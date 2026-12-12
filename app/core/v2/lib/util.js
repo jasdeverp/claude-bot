@@ -33,6 +33,11 @@ U.setOwner = (name) => { OWNER.name = String(name || '').trim() }
 U.guessOwner = (name) => { if (!OWNER.guess) OWNER.guess = name }
 U.owner = () => OWNER.name || OWNER.guess || 'właściciel'
 U.isOwner = (name) => !!name && String(name).toLowerCase() === U.owner().toLowerCase()
+/**
+ * Czy zadanie może samo dać sobie zgodę (rozbiórka, schody w dół)? Tylko gdy zlecił je właściciel albo bot sam
+ * (np. sprzątanie swoich bloków). Prośba innego gracza nigdy nie zdejmuje zabezpieczeń – także w środku zadania.
+ */
+U.trusted = (job) => !job || job.by === 'bot' || U.isOwner(job.for)
 
 U.readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) } catch (e) { return null } }
 U.writeJson = (f, obj, pretty) => {

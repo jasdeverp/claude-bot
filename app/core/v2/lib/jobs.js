@@ -296,6 +296,7 @@ J.demolish = {
     const b = world.building(job.args.id) || (job.args.pos && world.buildingAt(job.args.pos, 2))
     if (!b) return { ok: false, why: 'nie wiem, którą budowlę rozebrać' }
     const area = [b.min, b.max]
+    if (!U.trusted(job)) return { ok: false, why: 'rozbieram budowle tylko na polecenie gracza ' + U.owner() }
     job.grants = Object.assign({}, job.grants, { area, breakBuildings: true, digDown: true })
     if (!job.confirmed) {
       const n = (b.max[0] - b.min[0] + 1) * (b.max[1] - b.min[1] + 1) * (b.max[2] - b.min[2] + 1)
@@ -311,6 +312,7 @@ J.demolish = {
 J.stairs = {
   label: (a) => 'kopię schody w dół' + (a.depth ? ` (${a.depth})` : ''),
   run: async (ctx, job, sig) => {
+    if (!U.trusted(job)) return { ok: false, why: 'schody w dół kopię tylko na polecenie gracza ' + U.owner() }
     job.grants = Object.assign({}, job.grants, { digDown: true })
     const r = await ctx.act.stairsDown(sig, job.args, job)
     return r.ok ? { ok: true, say: `Zszedłem ${r.steps} stopni, jestem na y=${r.y}. Wrócę tą samą drogą.` } : r

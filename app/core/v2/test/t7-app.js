@@ -66,10 +66,13 @@ const wh = () => bot._whispers || []
   })
 
   await T('zgody (np. kopanie w dół) daje tylko właściciel; inny gracz dostaje zadanie bez zgód', async () => {
-    bot.emit('chat', 'Kolega', 'Claude kop schody w dół 5'); await sleep(50)
-    const j1 = c.brain.jobs().find(j => j.kind === 'stairs')
-    assert(j1 && j1.for === 'Kolega' && !j1.grants.digDown, JSON.stringify(j1 && j1.grants))
+    bot.emit('chat', 'Kolega', 'Claude kop schody w dół 5')
+    // też PO starcie zadania (dawniej zadanie samo dawało sobie zgodę w środku – przyczyna obejścia zasady)
+    await sleep(400)
+    const j1 = c.brain.jobs().concat(c.brain.history(10)).find(j => j.kind === 'stairs')
+    assert(j1 && (j1.status === 'nieudane' ? /tylko na polecenie/.test(j1.why) : (j1.for === 'Kolega' && !(j1.grants || {}).digDown)), JSON.stringify(j1))
     c.brain.cancel('all', 'test')
+    await sleep(50)
     bot.emit('chat', 'Piotrek', 'kop schody w dół 5'); await sleep(50)
     const j2 = c.brain.jobs().find(j => j.kind === 'stairs')
     assert(j2 && j2.grants.digDown)

@@ -1,7 +1,7 @@
 {
   "name": "claude-bot",
   "productName": "Claude Bot",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Claude Bot 2 – myślący bot-gracz do Minecrafta (rdzeń v2 z Claude Loadera) z wyborem modelu AI",
   "main": "app/main.js",
   "author": "Piotrek",
