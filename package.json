@@ -1,0 +1,28 @@
+{
+  "name": "claude-bot",
+  "productName": "Claude Bot",
+  "version": "1.2.0",
+  "description": "Inteligentny bot-gracz do Minecrafta 26.1.2 z wyborem modelu AI (Ollama, aplikacja Claude, API)",
+  "main": "app/main.js",
+  "author": "Piotrek",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "bot": "node app/core/cli.js",
+    "test": "node app/core/test/run.js && node app/core/test/providers.js && node app/core/test/options.js",
+    "pack:mac": "electron-packager . \"Claude Bot\" --platform=darwin --arch=arm64 --icon=build/icon.icns --app-bundle-id=pl.piotrek.claudebot --app-category-type=public.app-category.games --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --ignore=app/core/test",
+    "postpack:mac": "node build/trim.js \"dist/Claude Bot-darwin-arm64/Claude Bot.app\" && cp build/Zainstaluj.command build/PRZECZYTAJ.txt \"dist/Claude Bot-darwin-arm64/\" && chmod +x \"dist/Claude Bot-darwin-arm64/Zainstaluj.command\" && rm -f \"dist/Claude Bot-darwin-arm64/version\""
+  },
+  "dependencies": {
+    "minecraft-protocol": "^1.60.0",
+    "mineflayer": "^4.39.0",
+    "mineflayer-pathfinder": "^2.4.5",
+    "prismarine-recipe": "^1.3.1",
+    "prismarine-registry": "^1.11.0",
+    "vec3": "^0.1.10"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "electron": "^33.2.1"
+  }
+}

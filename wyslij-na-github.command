@@ -1,0 +1,45 @@
+#!/bin/bash
+# Wysyła Claude Bota na Twoje konto GitHub i uruchamia budowanie aplikacji.
+# Wymaga: git (jest na Macu) i gh (brew install gh). Przy pierwszym razie zaloguje Cię do GitHuba.
+cd "$(dirname "$0")" || exit 1
+set -e
+
+if ! command -v gh >/dev/null 2>&1; then
+  echo "→ Instaluję GitHub CLI (gh)…"
+  brew install gh
+fi
+if ! gh auth status >/dev/null 2>&1; then
+  echo "→ Logowanie do GitHuba (otworzy się przeglądarka)…"
+  gh auth login --web --git-protocol https
+fi
+
+NAZWA="${1:-claude-bot}"
+WERSJA="v$(node -p "require('./package.json').version" 2>/dev/null || echo 1.0.0)"
+
+if [ ! -d .git ]; then
+  git init -b main
+  git add .
+  git commit -m "Claude Bot ${WERSJA}"
+fi
+
+if ! git remote get-url origin >/dev/null 2>&1; then
+  read -r -p "Repozytorium publiczne (p) czy prywatne (r)? [p/r] " TYP
+  if [ "$TYP" = "r" ]; then WID="--private"; else WID="--public"; fi
+  echo "→ Tworzę repozytorium ${NAZWA} na GitHubie…"
+  gh repo create "$NAZWA" $WID --source . --remote origin --push --description "Inteligentny bot-gracz do Minecrafta – aplikacja na Maca"
+else
+  git add .
+  git commit -m "Aktualizacja ${WERSJA}" || true
+  git push
+fi
+
+echo "→ Wydanie ${WERSJA} (GitHub sam zbuduje aplikację)…"
+git tag -f "$WERSJA"
+git push -f origin "$WERSJA"
+
+URL="$(gh repo view --json url -q .url)"
+echo ""
+echo "✓ Gotowe! Repozytorium: $URL"
+echo "  Budowanie trwa ok. 5–10 minut: $URL/actions"
+echo "  Potem aplikacja będzie tu: $URL/releases"
+open "$URL/actions"
