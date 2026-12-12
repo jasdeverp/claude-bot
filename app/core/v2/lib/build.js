@@ -1,0 +1,291 @@
+// BUDOWA DOMU (zadanie `build`) — z JEDNEGO gatunku drewna (słupy, ściany, podłoga, dach, drzwi), fundament z bruku
+// (jak brak — deski tego samego gatunku), okna ze szkła (jak brak — zostają otwory). Stoi na prostych czynnościach:
+// projekt → miejsce → materiały (sam zbiera drewno) → teren → blok po bloku → sprawdzenie → wpis w pamięci (budowla).
+// Wznawialne: miejsce, gatunek i postęp w job.cp. „Popraw dom” = to samo zadanie na tej samej budowli (tylko braki).
+'use strict'
+const U = require('./util')
+const { Vec3 } = U
+
+function houseBlueprint (W, D, v2) {
+  const blocks = []
+  const add = (x, y, z, m, extra) => blocks.push(Object.assign({ p: [x, y, z], m }, extra || {}))
+  const isCorner = (x, z) => (x === 0 || x === W - 1) && (z === 0 || z === D - 1)
+  const isEdge = (x, z) => x === 0 || x === W - 1 || z === 0 || z === D - 1
+  const doorX = Math.floor(W / 2)
+  const windows = new Set([`0,${Math.floor(D / 2)}`, `${W - 1},${Math.floor(D / 2)}`, `${Math.floor(W / 2)},${D - 1}`])
+  if (W >= 7) { windows.add('1,0'); windows.add(`${W - 2},0`) }
+  for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) add(x, 0, z, isCorner(x, z) ? 'LOG' : isEdge(x, z) ? 'FOUND' : 'PLANKS')
+  for (let y = 1; y <= 3; y++) {
+    for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) {
+      if (!isEdge(x, z)) continue
+      if (x === doorX && z === 0 && y <= 2) continue
+      if (y === 2 && windows.has(`${x},${z}`)) { add(x, y, z, 'GLASS'); continue }
+      add(x, y, z, isCorner(x, z) ? 'LOG' : 'PLANKS')
+    }
+  }
+  // dach schodkowy z okapem
+  const layers = []
+  for (let inset = -1, layer = 4; layer <= 6; inset++, layer++) {
+    const x1 = inset, x2 = W - 1 - inset, z1 = inset, z2 = D - 1 - inset
+    if (x2 - x1 < 2 || z2 - z1 < 2) break
+    layers.push({ layer, x1, x2, z1, z2 })
+  }
+  layers.forEach((L, idx) => {
+    const full = idx === 0 || idx === layers.length - 1
+    for (let x = L.x1; x <= L.x2; x++) for (let z = L.z1; z <= L.z2; z++) {
+      // pierścień na 2 bloki: następna (węższa) warstwa ma pod sobą oparcie — inaczej dach „wisi” i się nie stawia
+      const edge = x <= L.x1 + 1 || x >= L.x2 - 1 || z <= L.z1 + 1 || z >= L.z2 - 1
+      if (!full && !edge) continue
+      const onWall = L.layer === 4 && (x === 0 || x === W - 1 || z === 0 || z === D - 1) && x >= 0 && x <= W - 1 && z >= 0 && z <= D - 1
+      add(x, L.layer, z, onWall && W >= 7 ? 'LOG' : 'PLANKS', { roof: true })
+    }
+  })
+  const furniture = [{ p: [1, 1, D - 2], m: 'TABLE' }, { p: [W - 2, 1, D - 2], m: 'CHEST' }, { p: [1, 1, 1], m: 'TORCH' }, { p: [W - 2, 1, 1], m: 'TORCH' }]
+  if (v2) { // nowe budowanie: piec w dużym domu i pochodnie dookoła (na zewnątrz nie spawnują się potwory)
+    if (W >= 7) furniture.push({ p: [W - 2, 1, D - 3], m: 'FURNACE' })
+    for (const p of [[doorX - 1, 1, -1], [doorX + 1, 1, -1], [-1, 1, -1], [W, 1, -1], [-1, 1, D], [W, 1, D]]) furniture.push({ p, m: 'TORCH', outside: true })
+  }
+  const top = Math.max(...blocks.map(b => b.p[1]))
+  return { W, D, blocks, furniture, door: [doorX, 1, 0], top, name: `dom ${W}x${D}` }
+}
+const PLANS = { dom: (v2) => houseBlueprint(5, 5, v2), duzy: (v2) => houseBlueprint(7, 7, v2), wielki: (v2) => houseBlueprint(9, 7, v2) }
+const PLAN_PL = { dom: 'mały dom', duzy: 'duży dom', wielki: 'wielki dom' }
+
+const woodOf = (n) => n.replace(/^stripped_/, '').replace(/_(log|stem|wood|hyphae|planks)$/, '')
+const logName = (w) => /^(crimson|warped)$/.test(w) ? w + '_stem' : w + '_log'
+
+function createBuildJob () {
+  const J = {}
+  J.build = {
+    label: (a) => (a.fix ? 'poprawiam ' : 'buduję ') + (PLAN_PL[a.plan] || 'dom') + (a.wood ? ' (' + a.wood + ')' : ''),
+    run: async (ctx, job, sig) => {
+      const { bot, act, world, brain } = ctx
+      const a = job.args; const cp = job.cp
+      const v2 = U.flag('build2')
+      const plan = (PLANS[a.plan] || PLANS.dom)(v2)
+      // --- budowla do poprawy: ta sama działka i gatunek ---
+      if (a.id && !cp.origin) {
+        const b = world.building(a.id); if (!b || !b.origin) return { ok: false, why: 'nie pamiętam tej budowy' }
+        cp.origin = b.origin; cp.wood = b.wood; cp.bid = b.id
+      }
+      // --- gatunek: z polecenia, albo ten, którego mam / widzę najwięcej (bez akacji, brzoza na końcu) ---
+      if (!cp.wood) cp.wood = a.wood || chooseWood(ctx)
+      const W = cp.wood
+      // --- miejsce ---
+      if (!cp.origin) {
+        const near = a.near ? U.v(a.near) : (ctx.ownerPos() ? ctx.ownerPos().pos : bot.entity.position)
+        const o = findSite(ctx, plan, near); if (!o) return { ok: false, why: 'nie znalazłem płaskiego, wolnego miejsca w pobliżu (spróbuj stanąć gdzie indziej)' }
+        cp.origin = U.arr(o)
+        const b = world.addBuilding({ name: (PLAN_PL[a.plan] || 'dom') + ' z ' + W, owner: U.owner(), made: 'Claude', plan: a.plan || 'dom', wood: W, origin: cp.origin,
+          min: [cp.origin[0] - 1, cp.origin[1], cp.origin[2] - 1], max: [cp.origin[0] + plan.W, cp.origin[1] + plan.top, cp.origin[2] + plan.D], doors: [], status: 'w budowie' })
+        cp.bid = b.id
+        if (job.by !== 'sonnet') ctx.chat.say(`Buduję ${PLAN_PL[a.plan] || 'dom'} z drewna ${W} na ${cp.origin.join(' ')}.`, { to: job.for })
+      }
+      const O = U.v(cp.origin)
+      const B = world.building(cp.bid)
+      job.grants = Object.assign({}, job.grants, { area: [[O.x - 1, O.y, O.z - 1], [O.x + plan.W, O.y + plan.top + 1, O.z + plan.D]], build: true })
+      const want = (m) => m === 'LOG' ? logName(W) : m === 'PLANKS' ? W + '_planks' : m === 'FOUND' ? (act.count('cobblestone') >= 4 || cp.found === 'cobblestone' ? 'cobblestone' : W + '_planks') : m === 'GLASS' ? 'glass' : null
+      const isDone = (b, item) => { const x = bot.blockAt(U.v(b)); return x && (x.name === item || (item === 'glass' && /glass/.test(x.name))) }
+      const todo = () => plan.blocks.filter(b => { const it = want(b.m); if (b.m === 'GLASS' && !act.count('glass')) return false; return !isDone(O.offset(...b.p), it) })
+
+      // --- materiały (liczone tylko na BRAKI) ---
+      for (let round = 0; round < 3; round++) {
+        U.check(sig)
+        const left = todo()
+        if (!left.length) break
+        const need = { LOG: 0, PLANKS: 0, FOUND: 0 }
+        for (const b of left) if (need[b.m] != null) need[b.m]++
+        if (!cp.found) cp.found = act.count('cobblestone') >= need.FOUND ? 'cobblestone' : 'planks'
+        let planks = need.PLANKS + (cp.found === 'planks' ? need.FOUND : 0)
+        if (!act.count(/_door$/) && !doorPlaced(ctx, O, plan)) planks += 6
+        if (!act.count('crafting_table') && !cp.table) planks += 4
+        if (!act.count('chest') && !cp.chest) planks += 8
+        planks += 2 // patyki na pochodnie
+        const logsNeed = need.LOG + Math.max(0, Math.ceil((planks - act.count(W + '_planks')) / 4))
+        const logsHave = act.count(logName(W))
+        if (logsHave < logsNeed) {
+          brain.step(`brakuje ${logsNeed - logsHave} kłód ${W} — zbieram`)
+          const sub = cp.sub || (cp.sub = { kind: 'collect', args: { count: logsNeed - logsHave + 2, species: W }, cp: {}, grants: {}, label: 'drewno na dom' })
+          const r = await ctx.JOBS.collect.run(ctx, sub, sig)
+          cp.sub = null
+          if (!r.ok) return { ok: false, why: 'za mało drewna ' + W + ': ' + r.why, keepBuilding: true }
+          continue
+        }
+        // deski i rzeczy do wyposażenia
+        const pl = planks - act.count(W + '_planks')
+        if (pl > 0) { const r = await act.craft(sig, { item: W + '_planks', count: pl }, job); if (!r.ok && act.count(W + '_planks') < planks - 12) return { ok: false, why: 'nie zrobiłem desek: ' + r.why } }
+        break
+      }
+      if (!act.count(/_door$/) && !doorPlaced(ctx, O, plan)) await act.craft(sig, { item: W + '_door', count: 1 }, job)
+      if (!act.count('crafting_table') && !cp.table) await act.craft(sig, { item: 'crafting_table', count: 1 }, job)
+      if (!act.count('chest') && !cp.chest) await act.craft(sig, { item: 'chest', count: 1 }, job)
+      const torchesNeed = plan.furniture.filter(f => f.m === 'TORCH').length
+      if (act.count('torch') < torchesNeed && (act.count('coal') || act.count('charcoal'))) { if (!act.count('stick')) await act.craft(sig, { item: 'stick', count: 4 }, job); await act.craft(sig, { item: 'torch', count: Math.ceil((torchesNeed - act.count('torch')) / 4) * 4 }, job) }
+      if (v2 && plan.furniture.some(f => f.m === 'FURNACE') && !act.count('furnace') && act.count(/^(cobblestone|cobbled_deepslate|blackstone)$/) >= 8) await act.craft(sig, { item: 'furnace', count: 1 }, job)
+
+      // --- teren: usuń to, co przeszkadza w obrysie (trawa, kwiaty, ziemia ponad poziomem) ---
+      if (!cp.cleared) {
+        brain.step('przygotowuję teren')
+        for (let y = O.y + plan.top + 1; y >= O.y; y--) for (let x = O.x - 1; x <= O.x + plan.W; x++) for (let z = O.z - 1; z <= O.z + plan.D; z++) {
+          U.check(sig)
+          const p = new Vec3(x, y, z); const b = bot.blockAt(p)
+          if (!b || /^(air|cave_air|water)$/.test(b.name)) continue
+          const inPlan = plan.blocks.find(q => q.p[0] === x - O.x && q.p[1] === y - O.y && q.p[2] === z - O.z)
+          if (inPlan && isDone(p, want(inPlan.m))) continue
+          if (y === O.y && !inPlan) continue // poziom fundamentu poza obrysem zostaje
+          // nigdy nie ruszaj wyposażenia, drzwi, łóżek, skrzyń (zawartość!) ani rzeczy postawionych przez Piotrka
+          if (/_door$|_bed$|chest|barrel|furnace|smoker|crafting_table|torch|lantern|shulker|anvil|enchanting|brewing|_sign$|_banner$|flower_pot|ladder/.test(b.name)) continue
+          if (!inPlan && world.isManMade(b.name)) continue // coś dobudowanego — nie moje, zostaje
+          if (b.boundingBox !== 'block' && !act.REPLACEABLE_RE.test(b.name)) { await act.dig(sig, { pos: U.arr(p), collect: false }, job); continue }
+          if (b.boundingBox === 'block') await act.dig(sig, { pos: U.arr(p), collect: true }, job)
+        }
+        cp.cleared = true
+      }
+
+      // --- nowe budowanie: pustki pod podłogą wypełnij do gruntu (dom nie wisi nad dziurą, nic się pod nim nie spawnuje) ---
+      if (v2 && !cp.filled) {
+        brain.step('dopełniam fundament do gruntu')
+        for (let x = 0; x < plan.W; x++) for (let z = 0; z < plan.D; z++) {
+          for (let dy = 1; dy <= 4; dy++) {
+            U.check(sig)
+            const p = O.offset(x, -dy, z); const b = bot.blockAt(p)
+            if (!b || b.boundingBox === 'block') break
+            if (!act.count('SCAFFOLD')) break
+            await act.place(sig, { pos: U.arr(p), item: 'SCAFFOLD', tag: 'fundament' }, job)
+          }
+        }
+        cp.filled = true
+      }
+
+      // --- budowa: warstwami od dołu, kilka przejść (dach potrzebuje podparcia) ---
+      const failed = {}
+      for (let pass = 0; pass < 3; pass++) {
+        const left = todo().sort((p, q) => p.p[1] - q.p[1] || (q.roof ? 0 : 0))
+        if (!left.length) break
+        job.progress = `${plan.blocks.length - left.length}/${plan.blocks.length}`
+        for (const b of left) {
+          U.check(sig)
+          const item = want(b.m)
+          if (!act.count(item)) { failed['brak ' + item] = (failed['brak ' + item] || 0) + 1; continue }
+          const p = O.offset(...b.p)
+          const cur = bot.blockAt(p)
+          if (cur && cur.boundingBox === 'block' && cur.name !== item) await act.dig(sig, { pos: U.arr(p), collect: true }, job)
+          const r = await act.place(sig, { pos: U.arr(p), item, tag: 'dom' }, job)
+          if (!r.ok) failed[r.why.split(' (')[0]] = (failed[r.why.split(' (')[0]] || 0) + 1
+          job.progress = `${plan.blocks.length - todo().length}/${plan.blocks.length}`
+        }
+      }
+      // --- drzwi i wyposażenie ---
+      if (!doorPlaced(ctx, O, plan) && act.count(/_door$/)) {
+        const dp = O.offset(...plan.door)
+        const out = O.offset(plan.door[0], 1, -2)
+        await ctx.move.goto(sig, out, 0).catch(() => {})
+        await act.place(sig, { pos: U.arr(dp), item: act.findItem(/_door$/).name, tag: 'dom' }, job)
+      }
+      for (const f of plan.furniture) {
+        U.check(sig)
+        const it = f.m === 'TABLE' ? 'crafting_table' : f.m === 'CHEST' ? 'chest' : f.m === 'FURNACE' ? 'furnace' : 'torch'
+        if (f.outside) { const g = bot.blockAt(O.offset(f.p[0], 0, f.p[2])); if (!g || g.boundingBox !== 'block') continue } // pochodnia na zewnątrz tylko na gruncie
+        const p = O.offset(...f.p)
+        const cur = bot.blockAt(p); if (cur && (cur.name === it || (it === 'torch' && /torch/.test(cur.name)))) { if (f.m === 'TABLE') cp.table = true; if (f.m === 'CHEST') cp.chest = true; continue }
+        if (!act.count(it)) continue
+        const r = await act.place(sig, { pos: U.arr(p), item: it, tag: 'dom' }, job)
+        if (r.ok && f.m === 'TABLE') cp.table = true
+        if (r.ok && f.m === 'CHEST') cp.chest = true
+      }
+      // --- sprawdzenie: liczę bloki na żywo, nie wierzę sobie na słowo ---
+      const left = todo()
+      const d = world.detectBuilding(O.offset(plan.door[0], 1, 0), { minBlocks: 10 })
+      const patch = { status: left.length ? 'niedokończony' : 'gotowy', missing: left.length, doors: d ? d.doors : B.doors, t: Date.now() }
+      world.updateBuilding(cp.bid, patch)
+      await ctx.JOBS.cleanup.run(ctx, Object.assign({}, job, { cp: {} }), sig).catch(() => {})
+      if (left.length && v2 && !cp.selfFix) { // nowe budowanie: sam sprawdza i raz dokańcza (z dozbieraniem materiałów)
+        cp.selfFix = true
+        brain.step(`brakuje ${left.length} bloków – dokańczam sam`)
+        return J.build.run(ctx, job, sig)
+      }
+      if (left.length) {
+        const why = Object.entries(failed).map(([k, v]) => `${k} (${v})`).join(', ') || 'nie wszystko się postawiło'
+        return { ok: false, why: `prawie gotowe — brakuje ${left.length} bloków (np. ${left.slice(0, 3).map(b => U.fmt(O.offset(...b.p))).join(', ')}): ${why}. Napisz „popraw dom”, dokończę`, missing: left.map(b => U.arr(O.offset(...b.p))) }
+      }
+      return { ok: true, say: `Dom gotowy (${plan.name}, ${W}). Drzwi od północy.` }
+    }
+  }
+
+  function doorPlaced (ctx, O, plan) { const b = ctx.bot.blockAt(O.offset(...plan.door)); return !!(b && /_door$/.test(b.name)) }
+
+  function chooseWood (ctx) {
+    const { bot, act, world } = ctx
+    const score = {}
+    for (const [n, c] of Object.entries(act.inventory())) if (/_log$|_stem$|_planks$/.test(n)) { const t = woodOf(n); score[t] = (score[t] || 0) + (/_planks$/.test(n) ? c : c * 4) }
+    const share = world.treeShare()
+    for (const [t, s] of Object.entries(share)) score[t] = (score[t] || 0) + s * 40
+    let best = null; let bs = -1
+    for (let [t, v] of Object.entries(score)) { if (t === 'acacia') continue; if (t === 'birch') v *= 0.35; if (v > bs) { bs = v; best = t } }
+    return best || 'oak'
+  }
+
+  /** Płaskie, wolne miejsce (bez drzew, wody i budowli) w spirali wokół punktu. */
+  function findSite (ctx, plan, near) {
+    const { bot, world } = ctx
+    const groundY = (x, z, y0) => {
+      for (let y = y0 + 8; y >= y0 - 8; y--) {
+        const b = bot.blockAt(new Vec3(x, y, z)); if (!b) return null
+        if (/water|lava/.test(b.name)) return null
+        if (b.boundingBox === 'block' && !/_leaves$|_log$|_stem$/.test(b.name)) return y
+        if (/_log$|_stem$/.test(b.name)) return null
+      }
+      return null
+    }
+    const cx = Math.floor(near.x), cz = Math.floor(near.z), cy = Math.floor(near.y)
+    for (let r = 4; r <= 24; r++) {
+      for (let k = 0; k < 16; k++) {
+        const x0 = Math.round(cx + Math.cos(k / 16 * Math.PI * 2) * r) - Math.floor(plan.W / 2)
+        const z0 = Math.round(cz + Math.sin(k / 16 * Math.PI * 2) * r) - Math.floor(plan.D / 2)
+        const hs = []; let bad = false
+        for (let x = x0 - 1; x <= x0 + plan.W && !bad; x++) for (let z = z0 - 1; z <= z0 + plan.D && !bad; z++) {
+          const g = groundY(x, z, cy); if (g == null) { bad = true; break }
+          hs.push(g)
+          if (world.buildingAt(new Vec3(x, g + 1, z), 2)) bad = true
+          for (let y = g + 1; y <= g + plan.top + 1 && !bad; y++) { const b = bot.blockAt(new Vec3(x, y, z)); if (b && b.boundingBox === 'block' && !/_leaves$/.test(b.name)) bad = true }
+        }
+        // nie buduj na sobie ani na Piotrku
+        for (const e of [bot.entity, ctx.ownerEntity()].filter(Boolean)) if (e.position.x >= x0 - 2 && e.position.x <= x0 + plan.W + 1 && e.position.z >= z0 - 2 && e.position.z <= z0 + plan.D + 1) bad = true
+        if (bad || Math.max(...hs) - Math.min(...hs) > 1) continue
+        const freq = {}; for (const h of hs) freq[h] = (freq[h] || 0) + 1
+        const g = +Object.entries(freq).sort((p, q) => q[1] - p[1])[0][0]
+        return new Vec3(x0, g + 1, z0)
+      }
+    }
+    return null
+  }
+
+  // ---------- ŁÓŻKO: zrób (3 wełny + 3 deski) i postaw w bazie / w domu ----------
+  J.bed = {
+    label: () => 'robię i stawiam swoje łóżko',
+    run: async (ctx, job, sig) => {
+      const { act, world, bot } = ctx
+      if (!act.count(/_bed$/)) {
+        const wool = Object.entries(act.inventory()).find(([n, c]) => /_wool$/.test(n) && c >= 3)
+        if (!wool) return { ok: false, why: 'na łóżko potrzebuję 3 wełny jednego koloru' }
+        if (act.count(/_planks$/) < 3) { const lg = act.findItem(/_log$|_stem$/); if (lg) await act.craft(sig, { item: woodOf(lg.name) + '_planks', count: 4 }, job) }
+        const r = await act.craft(sig, { item: wool[0].replace('_wool', '_bed'), count: 1 }, job); if (!r.ok) return r
+      }
+      const home = world.buildings().find(b => b.made === 'Claude' && b.status === 'gotowy') || world.buildingAt(bot.entity.position, 1)
+      const center = home && home.origin ? U.v(home.origin).offset(2, 1, 2) : (world.base() || bot.entity.position)
+      await ctx.move.goto(sig, center, 2)
+      for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [2, 0], [0, 2]]) {
+        U.check(sig)
+        const p = U.v(center).floored().offset(dx, 0, dz)
+        const b = bot.blockAt(p), u = bot.blockAt(p.offset(0, -1, 0))
+        if (!b || !u || b.name !== 'air' || u.boundingBox !== 'block') continue
+        const r = await act.place(sig, { pos: U.arr(p), item: act.findItem(/_bed$/).name, tag: 'łóżko' }, Object.assign({}, job, { grants: { build: true } }))
+        if (r.ok) { world.setBed('mine', p); return { ok: true, say: 'Łóżko stoi (' + U.fmt(p) + '). W nocy w nim śpię.' } }
+      }
+      return { ok: false, why: 'nie znalazłem miejsca na łóżko' }
+    }
+  }
+  return J
+}
+
+module.exports = { createBuildJob, houseBlueprint, PLANS }
