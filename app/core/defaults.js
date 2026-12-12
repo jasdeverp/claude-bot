@@ -36,12 +36,12 @@ module.exports = () => ({
 module.exports.LAB = {
   stage: 'alfa',
   algos: [
-    { id: '2.2', name: 'Algorytmy 2.2', date: '2026-12-12', changes: ['Niebezpieczne bloki: lista z „bólem” (malinowe krzaki, kaktusy, magma, pajęczyny…) – omija; gdy to jedyna droga, idzie tam, gdzie boli najmniej', 'Krzaki malin i pajęczyny przy sobie najpierw niszczy; stojąc w czymś, co rani, od razu wychodzi', 'Walka: cofanie i krążenie nie wchodzą w krzaki/kaktusy', 'Podnoszenie: ostatni krok prosto na przedmiot', 'Budowa: przeszkody po drodze (liście, krzaki, ziemia) usuwa sam – budowli nigdy'],
-      flags: { tools: true, chains: true, body: true, pickup: true, loops: true, danger: true, reach: true } },
+    { id: '2.2', name: 'Algorytmy 2.2', date: '2026-12-12', changes: ['Niebezpieczne bloki: lista z „bólem” (malinowe krzaki, kaktusy, magma, pajęczyny…) – omija; gdy to jedyna droga, idzie tam, gdzie boli najmniej', 'Krzaki malin i pajęczyny przy sobie najpierw niszczy; stojąc w czymś, co rani, od razu wychodzi', 'Walka: cofanie i krążenie nie wchodzą w krzaki/kaktusy', 'Podnoszenie: ostatni krok prosto na przedmiot', 'Budowa: przeszkody po drodze (liście, krzaki, ziemia) usuwa sam – budowli nigdy', 'Jedzenie: patrzy w niebo przy jedzeniu (jagody nie sadzą się pod nogami); brak jedzenia → sam je zdobywa (jagody, chleb, zwierzęta poza zagrodami, pieczenie, pole) zamiast prosić', 'Podnoszenie: czeka, aż kłody spadną, więcej czasu przy wielu przedmiotach, w dzienniku pisze, czego nie podniósł'],
+      flags: { tools: true, chains: true, body: true, pickup: true, loops: true, danger: true, reach: true, food: true } },
     { id: '2.1', name: 'Algorytmy 2.1', date: '2026-12-12', changes: ['Narzędzia przy pracy (robi kilof/siekierę sam)', 'Łańcuch problem → rozwiązanie przy materiałach, wykrywanie pętli', 'Ruch dla ciała 2-blokowego (stopy + głowa + podłoże)', 'Podnoszenie: czeka, aż przedmiot wypadnie, pomija niedostępne', 'Myśliciel przerywa, gdy kręci się w kółko'],
-      flags: { tools: true, chains: true, body: true, pickup: true, loops: true, danger: false, reach: false } },
+      flags: { tools: true, chains: true, body: true, pickup: true, loops: true, danger: false, reach: false, food: false } },
     { id: '2.0', name: 'Algorytmy 2.0 (poprzednie)', date: '2026-12-12', changes: ['Rdzeń z Claude Loadera v2 bez zmian z 2.1 – do porównania, gdy coś w 2.1 działa gorzej'],
-      flags: { tools: false, chains: false, body: false, pickup: false, loops: false, danger: false, reach: false } }
+      flags: { tools: false, chains: false, body: false, pickup: false, loops: false, danger: false, reach: false, food: false } }
   ],
   experiments: [
     { id: 'pvp2', name: 'Nowe PvP (walka z potworami)', desc: 'Łuk z wyprzedzeniem celu na dystans (creepery i szkielety z daleka), wybór celu po zagrożeniu (kto bije ciebie, creeper obok, łucznicy), odwrót, gdy wrogów jest za dużo jak na jego sprzęt. Graczy nadal nie atakuje.',

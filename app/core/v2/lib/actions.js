@@ -559,9 +559,12 @@ function createActions (ctx) {
     const fresh = () => Object.values(bot.entities).some(e => e.name === 'item' && !before.has(e.id) && e.position.distanceTo(c) <= r)
     if (a.settle) { const t = Date.now(); while (!fresh() && Date.now() - t < a.settle) { U.check(sig); await U.sleep(50) } }
     if (bot.inventory.emptySlotCount() === 0) return { ok: true, picked: 0, full: true }
-    while (Date.now() - t0 < (a.maxMs || 20000)) {
+    const count0 = Object.values(bot.entities).filter(e => e.name === 'item' && e.position.distanceTo(c) <= r).length
+    const budget = Math.min(60000, Math.max(a.maxMs || 20000, count0 * 4000)) // dużo przedmiotów = więcej czasu
+    let drops = []
+    while (Date.now() - t0 < budget) {
       U.check(sig)
-      const drops = Object.values(bot.entities).filter(e => e.name === 'item' && e.isValid !== false && !skip.has(e.id) && e.position.distanceTo(c) <= r && (!m || (() => { const it = e.getDroppedItem && e.getDroppedItem(); return it && m(it.name) })()))
+      drops = Object.values(bot.entities).filter(e => e.name === 'item' && e.isValid !== false && !skip.has(e.id) && e.position.distanceTo(c) <= r && (!m || (() => { const it = e.getDroppedItem && e.getDroppedItem(); return it && m(it.name) })()))
         .sort((x, y) => x.position.distanceTo(bot.entity.position) - y.position.distanceTo(bot.entity.position))
       if (!drops.length) break
       const d = drops[0]
@@ -579,7 +582,9 @@ function createActions (ctx) {
         if (bot.entities[d.id] && d.isValid) skip.add(d.id); else n++
       } else skip.add(d.id)
     }
-    return { ok: true, picked: n, unreachable: skip.size }
+    const left = Object.values(bot.entities).filter(e => e.name === 'item' && e.position.distanceTo(c) <= r && (!m || (() => { const it = e.getDroppedItem && e.getDroppedItem(); return it && m(it.name) })()))
+    if (left.length) U.log(`podnoszenie: zostało ${left.length} (${skip.size} nie do dojścia${Date.now() - t0 >= budget ? ', skończył się czas' : ''}) – np. ${left.slice(0, 3).map(e => U.fmt(e.position)).join(', ')}`)
+    return { ok: true, picked: n, unreachable: skip.size, left: left.length }
   }
   A.look = async (sig, a) => {
     if (a.pos) await bot.lookAt(U.v(a.pos).offset(0.5, 0.5, 0.5))
@@ -599,7 +604,9 @@ function createActions (ctx) {
     const f = foods[0]; if (!f) return fail('nie mam nic do jedzenia (ani w znanych skrzyniach)')
     if (bot.food >= 20 && !(a && a.urgent)) return { ok: true, already: true }
     step('jem ' + f.name)
-    await bot.equip(f, 'hand'); await bot.consume().catch(e => { throw new Error('nie zjadłem: ' + e.message) })
+    await bot.equip(f, 'hand')
+    await bot.look(bot.entity.yaw, Math.PI / 2, true).catch(() => {}) // w niebo: jedzenie, które da się posadzić, nie trafi w ziemię
+    await bot.consume().catch(e => { throw new Error('nie zjadłem: ' + e.message) })
     return { ok: true, ate: f.name }
   }
   A.sleep = async (sig, a, job) => {

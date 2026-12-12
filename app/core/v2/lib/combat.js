@@ -112,7 +112,7 @@ function createCombat (bot, ctx) {
     C.eating = true
     try {
       if (C.shieldUp) { try { bot.deactivateItem() } catch (e) {} C.shieldUp = false }
-      await bot.equip(food, 'hand'); await bot.consume()
+      await bot.equip(food, 'hand'); await bot.look(bot.entity.yaw, Math.PI / 2, true).catch(() => {}); await bot.consume()
     } catch (e) {} finally { C.eating = false; C.equipBest() }
   }
 

@@ -43,7 +43,7 @@ c.move.pf = async (sig, goal) => {
   return { ok: false, why: 'brak miejsca (test)' }
 }
 const tree = (x, z, h) => { for (let y = 64; y < 64 + h; y++) bot.setBlock(new Vec3(x, y, z), 'oak_log', null, true) }
-const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: {}, cp: {} })
+const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: {}, cp: {}, args: {} })
 
 
 ;(async () => {
@@ -151,6 +151,20 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     const r = await c.act.pickup(null, { radius: 8, maxMs: 4000 })
     c.move.pf = pf; bot.setControlState = () => {}
     assert(!bot.entities[931] && r.picked === 1, JSON.stringify(r))
+  })
+  await T('głodny bez jedzenia: sam zrywa jagody z krzaka i je (patrząc w niebo, żeby nie posadzić krzaka)', async () => {
+    inv.clear(); bot.food = 6
+    const bush = new Vec3(26, 64, 26); bot.setBlock(bush, 'sweet_berry_bush', { age: 3 })
+    bot.entity.position = new Vec3(24.5, 64, 26.5)
+    const act0 = bot.activateBlock
+    bot.activateBlock = async (b) => { if (b.name === 'sweet_berry_bush') give('sweet_berries', 3); else return act0(b) }
+    let pitch = null; bot.look = async (yaw, p) => { pitch = p }
+    bot.consume = async () => { if (pitch !== Math.PI / 2) throw new Error('patrzy w ziemię'); give(bot.heldItem.name, -1); bot.food += 2 }
+    const r = await c.JOBS.eat.run(c, job('eat'), U.signal())
+    bot.activateBlock = act0
+    assert(r.ok, JSON.stringify(r))
+    assert(bot.food > 6 && pitch === Math.PI / 2, 'zjadł patrząc w górę')
+    assert.strictEqual(bot.blockAt(bush).name, 'sweet_berry_bush', 'krzak został (zrywa, nie niszczy)')
   })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)

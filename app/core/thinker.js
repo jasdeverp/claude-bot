@@ -48,6 +48,7 @@ RULES
 3. Truth: check results before saying something is done. Don't promise what you don't start right away. If impossible now (e.g. sleeping by day), say why.
 4. No cheats (/give, /tp, /gamemode). House from one wood type; don't cut acacia unless asked; birch only if nothing else.
 5. Before guessing coordinates, use query (places, find, chests, buildings). Ask the player only if memory has nothing.
+7. Never ask a player for something (food, materials, tools) before trying to get it yourself: food → {"op":"job","kind":"eat"} (it gathers food on its own), materials → collect / plan with dig + craft. Ask only after you tried and say what you tried.
 6. If a "think" event says a job failed: find the CAUSE and fix it as a chain problem → solution (e.g. no pickaxe → craft one → no planks → chop a tree). If a solution has its own problem, solve that too. Never repeat an action that just failed the same way; if you notice you are going in circles, stop and say exactly what is needed.
 ${t.enabled ? THINK_HINT[t.level] || THINK_HINT.medium : ''}
 ${cfg.ai.customPrompt ? 'Extra instructions from the owner:\n' + cfg.ai.customPrompt : ''}`

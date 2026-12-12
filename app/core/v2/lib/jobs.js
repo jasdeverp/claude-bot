@@ -62,7 +62,59 @@ J.come = {
 }
 
 // ---------- jedzenie, sen ----------
-J.eat = { label: () => 'jem', run: async (ctx, job, sig) => { const r = await ctx.act.eat(sig, { urgent: job.args.urgent }); return r.ok ? { ok: true, say: job.by === 'bot-local' ? 'Zjadłem ' + (r.ate || '') + '.' : null } : r } }
+J.eat = {
+  label: () => 'jem',
+  run: async (ctx, job, sig) => {
+    let r = await ctx.act.eat(sig, { urgent: job.args.urgent })
+    if (!r.ok && /nie mam nic do jedzenia/.test(r.why) && U.flag('food')) { // problem: brak jedzenia → rozwiązanie: zdobądź
+      const g = await getFood(ctx, job, sig)
+      if (!g.ok) return { ok: false, why: 'nie mam jedzenia i nie dałem rady zdobyć: ' + g.why }
+      r = await ctx.act.eat(sig, { urgent: job.args.urgent })
+    }
+    return r.ok ? { ok: true, say: job.by === 'bot-local' ? 'Zjadłem ' + (r.ate || '') + '.' : null } : r
+  }
+}
+// ZDOBYWANIE JEDZENIA – po kolei od najprostszego: krzaki jagód → chleb z pszenicy → pieczenie mięsa → zwierzęta
+// (nie z zagród, zawsze zostawia parę) → zbiór z pola. Każdy krok sprawdza efekt (czy przybyło jedzenia).
+const FOOD_ANIMAL = /^(cow|pig|sheep|chicken|rabbit|mooshroom)$/
+const RAW_COOK = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', rabbit: 'cooked_rabbit', cod: 'cooked_cod', salmon: 'cooked_salmon', potato: 'baked_potato' }
+async function getFood (ctx, job, sig) {
+  const { bot, act, world } = ctx
+  const edible = () => bot.inventory.items().filter(i => act.FOOD_RE.test(i.name) && !/^(rotten_flesh|spider_eye|poisonous_potato|pufferfish|chicken)$/.test(i.name)).reduce((a, i) => a + i.count, 0)
+  const start = edible(); const tried = []
+  // a) dojrzałe krzaki jagód: zrywanie (prawy klik), krzak zostaje
+  const bushes = bot.findBlocks({ matching: (b) => b.name === 'sweet_berry_bush' && (b.getProperties().age || 0) >= 2, maxDistance: 24, count: 6 })
+  for (const p of bushes) {
+    U.check(sig); ctx.brain.step('zrywam jagody')
+    const b = bot.blockAt(p); if (!b) continue
+    const r = await act.goNear(sig, p); if (!r.ok) continue
+    await bot.activateBlock(b).catch(() => {}); await act.pickup(sig, { near: U.arr(p), radius: 3, maxMs: 2500, settle: 300 })
+    if (edible() - start >= 6) return { ok: true }
+  }
+  if (bushes.length) tried.push('jagody')
+  // b) chleb z pszenicy
+  if (act.count('wheat') >= 3) { ctx.brain.step('piekę chleb'); await act.craft(sig, { item: 'bread', count: Math.floor(act.count('wheat') / 3) }, job); if (edible() > start) return { ok: true }; tried.push('chleb') }
+  // c) zwierzęta (nie przy płotach – to czyjaś zagroda; zostaw co najmniej 2 danego gatunku)
+  const nearFence = (pos) => !!bot.findBlock({ matching: (b) => /_fence$|_fence_gate$|_wall$/.test(b.name), maxDistance: 3, point: pos })
+  for (let n = 0; n < 4 && edible() - start < 4; n++) {
+    U.check(sig)
+    const animals = Object.values(bot.entities).filter(e => FOOD_ANIMAL.test(e.name || '') && e.position.distanceTo(bot.entity.position) < 32)
+    const target = animals.filter(e => animals.filter(x => x.name === e.name).length >= 3 && !nearFence(e.position) && !world.buildingAt(e.position, 1))
+      .sort((x, y) => x.position.distanceTo(bot.entity.position) - y.position.distanceTo(bot.entity.position))[0]
+    if (!target) { if (!n) tried.push('brak zwierząt (poza zagrodami, min. 3 danego gatunku)'); break }
+    ctx.brain.step('poluję: ' + target.name)
+    const r = await act.attack(sig, { entity: target.id, hits: 6 }, job)
+    await act.pickup(sig, { near: U.arr(target.position), radius: 6, maxMs: 6000, settle: 500 })
+    if (!r.ok) tried.push(target.name + ': ' + r.why)
+  }
+  // d) upiecz surowe (jeśli jest czym palić); surowe mięso (poza kurczakiem) też da się zjeść
+  const raw = Object.keys(RAW_COOK).find(k => act.count(k) > 0)
+  if (raw && (act.count(/^(coal|charcoal)$/) || act.count(/_planks$/) >= 2 || act.count(/_log$/))) { ctx.brain.step('piekę ' + raw); await act.smelt(sig, { item: RAW_COOK[raw], count: act.count(raw) }, job).catch(() => {}) }
+  if (edible() > start) return { ok: true }
+  // e) pole: zbiór
+  if (world.places().farm) { ctx.brain.step('zbieram z pola'); await ctx.JOBS.farm.run(ctx, Object.assign({}, job, { args: { harvest: true }, cp: {} }), sig).catch(() => {}); if (act.count('wheat') >= 3) await act.craft(sig, { item: 'bread', count: Math.floor(act.count('wheat') / 3) }, job) }
+  return edible() > start ? { ok: true } : { ok: false, why: 'spróbowałem: ' + (tried.join(', ') || 'nic w pobliżu') }
+}
 J.sleep = {
   label: (a) => a.night ? 'śpię (noc)' : 'idę spać',
   run: async (ctx, job, sig) => {
@@ -226,7 +278,7 @@ async function chopTree (ctx, job, sig, tree) {
     }
   }
   await removeScaffold(ctx, job, sig)
-  await act.pickup(sig, { near: U.arr(tree.base), radius: 7, maxMs: 9000, item: /_log$|_stem$|_sapling$|^stick$|^apple$/ })
+  await act.pickup(sig, { near: U.arr(tree.base), radius: 8, maxMs: 20000, settle: 1200, item: /_log$|_stem$|_sapling$|^stick$|^apple$/ })
   // sadzonka w miejscu pnia
   const sap = act.findItem(tree.species + '_sapling')
   const under = bot.blockAt(tree.base.offset(0, -1, 0)); const at = bot.blockAt(tree.base)

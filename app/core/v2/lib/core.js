@@ -203,8 +203,13 @@ function needs (c, top) {
   const bot = c.bot; const CFG = c.CFG; const flags = c.flags
   if (c.brain.has(j => j.kind === 'sleep' || j.kind === 'eat')) return null
   // głód: zjedz, gdy jest co
-  if (bot.food <= 14 && Date.now() - (c._eatT || 0) > 30000 && bot.inventory.items().some(i => c.act.FOOD_RE.test(i.name) && !/rotten|spider_eye|poisonous|pufferfish/.test(i.name))) {
+  const hasFood = bot.inventory.items().some(i => c.act.FOOD_RE.test(i.name) && !/rotten|spider_eye|poisonous|pufferfish|^chicken$/.test(i.name))
+  if (bot.food <= 14 && Date.now() - (c._eatT || 0) > 30000 && hasFood) {
     c._eatT = Date.now(); return { kind: 'eat', args: {}, meta: { by: 'bot', for: 'ja', why: 'jestem głodny', label: 'jem (głód)' } }
+  }
+  // głodny i nic nie ma → zadanie „jem” samo zdobędzie jedzenie (problem → rozwiązanie), co najwyżej raz na 3 min
+  if (U.flag('food') && bot.food <= 10 && !hasFood && Date.now() - (c._eatT || 0) > 180000) {
+    c._eatT = Date.now(); return { kind: 'eat', args: {}, meta: { by: 'bot', for: 'ja', why: 'jestem głodny, a nie mam jedzenia', label: 'zdobywam jedzenie (głód)' } }
   }
   // noc: przerwij długą pracę i śpij (nie przy „chodź”/„czekaj”), rano wróć do pracy
   if (c.isNight() && !bot.isSleeping && Date.now() - (c._sleepT || 0) > 90000 && (c.world.bed('mine') || flags.sleepTonight)) {

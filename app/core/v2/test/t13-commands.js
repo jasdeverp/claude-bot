@@ -43,7 +43,7 @@ c.move.pf = async (sig, goal) => {
   return { ok: false, why: 'brak miejsca (test)' }
 }
 const tree = (x, z, h) => { for (let y = 64; y < 64 + h; y++) bot.setBlock(new Vec3(x, y, z), 'oak_log', null, true) }
-const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: {}, cp: {} })
+const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: {}, cp: {}, args: {} })
 
 
 
