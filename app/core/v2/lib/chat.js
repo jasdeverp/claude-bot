@@ -78,6 +78,18 @@ function createChat (bot, store, opts) {
     if (String(reason).includes('chat_validation')) { C.gap = 3500; U.log('Wolniejszy czat na 2 min (kick za walidację czatu)'); setTimeout(() => { C.gap = 1800 }, 120000) }
   }
   /** Czy Sonnet słucha (cb.py wait dotyka pliku `listening` co 10 s)? */
+  /** Komenda serwera (bez „/”). Zwraca obietnicę po wysłaniu. Kolejka osobna od rozmowy, szybka (OP nie ma limitu spamu). */
+  const cq = []; let cbusy = false
+  C.cmdGap = 120
+  C.cmd = (command) => new Promise((resolve) => { cq.push({ command: String(command).replace(/^\//, ''), resolve }); cpump() })
+  function cpump () {
+    if (cbusy || !cq.length) return
+    cbusy = true
+    const m = cq.shift()
+    try { bot.chat('/' + m.command) } catch (e) { U.log('komenda: ' + e.message) }
+    U.emit('bot_cmd', { command: m.command })
+    setTimeout(() => { cbusy = false; m.resolve(true); cpump() }, C.cmdGap)
+  }
   C.thinker = null // wbudowany „myśliciel” (Ollama/API) – ustawia aplikacja
   C.aiListening = () => { if (C.thinker && C.thinker.active()) return true; try { return Date.now() - fs.statSync(path.join(U.BRIDGE, 'listening')).mtimeMs < 180000 } catch (e) { return false } }
   return C

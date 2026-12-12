@@ -16,6 +16,9 @@ function setup (env) {
 
   // repozytorium aktualizacji wpisane na stałe (starsze ustawienia mogły mieć puste pole)
   if (!S().app.updateRepo) env.saveSettings({ ...S(), app: { ...S().app, updateRepo: 'piotrekkulik2014-byte/claude-bot' } })
+  // nowe algorytmy włączają się same, chyba że w „Alfie” świadomie wybrano starszą wersję (pinned)
+  { const LAB = require('./defaults').LAB; const lab = S().lab || {}
+    if (!lab.pinned && lab.algo !== LAB.algos[0].id) env.saveSettings({ ...S(), lab: { ...lab, algo: LAB.algos[0].id } }) }
   const runner = new BotRunner(S, { dataDir: env.dataDir, devMode: env.devMode, codeInfo: env.codeInfo })
   runner.on('status', (s) => send('status', Object.assign(s, { code: env.codeInfo })))
   runner.on('server', (s) => send('server', s))

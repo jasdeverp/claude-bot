@@ -50,8 +50,11 @@ function createActions (ctx) {
   }
 
   /** Podejdź na zasięg ręki. */
-  A.goNear = async (sig, p, o) => {
+  A.goNear = async (sig, p, o, job) => {
     p = U.v(p).floored()
+    // zadanie z zgodą „kopanie po drodze” (np. budowa domu): przeszkody naturalne (liście, ziemia, drzewa) usuwa;
+    // budowli i rzeczy właściciela nigdy (pathfinder ma je jako nie do rozkopania)
+    if (job && job.grants && job.grants.dig && U.flag('reach')) o = Object.assign({ dig: true }, o)
     if (bot.blockAt(p) && A.reachOk(p)) return { ok: true }
     // najpierw blisko; gdy tam nie stanę (np. dach, ściana), to z dalszej odległości, ale w zasięgu ręki
     let r = null
@@ -73,11 +76,11 @@ function createActions (ctx) {
   A.dig = async (sig, a, job) => {
     const p = U.v(a.pos).floored()
     let bl = bot.blockAt(p)
-    if (!bl) { const r = await A.goNear(sig, p); if (!r.ok) return r; bl = bot.blockAt(p) }
+    if (!bl) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r; bl = bot.blockAt(p) }
     if (!bl || AIR_RE.test(bl.name)) return { ok: true, already: true }
     if (/^(water|lava|bubble_column)$/.test(bl.name)) return fail('to ciecz (' + bl.name + ')')
     const pol = policy.canBreak(p, job, bl.name); if (!pol.ok) return fail(pol.why, { protected: !!pol.protected })
-    if (!A.reachOk(p)) { const r = await A.goNear(sig, p); if (!r.ok) return r }
+    if (!A.reachOk(p)) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r }
     bl = bot.blockAt(p)
     if (!bl || AIR_RE.test(bl.name)) return { ok: true, already: true }
     // narzędzie: problem „nie mam właściwego” → rozwiązanie „zrób je” (z materiałów, które też zdobędzie)
@@ -138,14 +141,15 @@ function createActions (ctx) {
   A.place = async (sig, a, job) => {
     const p = U.v(a.pos).floored()
     const pol = policy.canPlace(p, job); if (!pol.ok) return fail(pol.why)
+    if (!A.findItem(a.item) && A.creative() && reg.itemsByName[a.item]) await A.creativeGive(a.item, 64)
     const it = A.findItem(a.item); if (!it) return fail('nie mam: ' + a.item)
     let cur = bot.blockAt(p)
-    if (!cur) { const r = await A.goNear(sig, p); if (!r.ok) return r; cur = bot.blockAt(p) }
+    if (!cur) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r; cur = bot.blockAt(p) }
     if (!cur) return fail('nie widzę tego miejsca')
     if (!REPLACEABLE_RE.test(cur.name)) return cur.name === it.name || cur.name.startsWith(it.name.replace(/_(item)$/, '')) ? { ok: true, already: true } : fail('miejsce zajęte przez ' + cur.name)
     const findRef = () => { for (const f of FACES) { const rb = bot.blockAt(p.plus(f)); if (rb && rb.boundingBox === 'block' && !/_door$|_bed$|chest|furnace|crafting_table|barrel/.test(rb.name)) return { rb, face: f.scaled(-1) } } return null }
     if (!findRef()) return fail('nie ma się czego zaczepić (brak podparcia przy ' + U.fmt(p) + ')')
-    if (!A.reachOk(p, 4.3)) { const r = await A.goNear(sig, p); if (!r.ok) return r }
+    if (!A.reachOk(p, 4.3)) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r }
     // nie stój w miejscu, gdzie ma stanąć blok
     const me = bot.entity.position.floored()
     if ((me.x === p.x && me.z === p.z && (me.y === p.y || me.y + 1 === p.y))) {
@@ -215,7 +219,7 @@ function createActions (ctx) {
       const r = await A.place(sig, { pos: U.arr(spot), item: 'crafting_table', tag: 'stół' }, job); if (!r.ok) return r
       t = bot.blockAt(spot)
     }
-    if (!A.reachOk(t.position)) { const r = await A.goNear(sig, t.position); if (!r.ok) return r }
+    if (!A.reachOk(t.position)) { const r = await A.goNear(sig, t.position, null, job); if (!r.ok) return r }
     return { ok: true, block: t }
   }
 
@@ -317,12 +321,23 @@ function createActions (ctx) {
     return last ? fail('brakuje składników (' + chain[chain.length - 1] + '): ' + last.why, last) : fail('nie umiem zdobyć składników na ' + chain[chain.length - 1])
   }
 
-  /** Zdobądź count× item: mam → zrób → wykop z bloku, który go daje (najbliższy, niechroniony). */
+  // ---------- TRYB KREATYWNY (eksperyment „komendy”): bloki prosto z ekwipunku kreatywnego ----------
+  A.creative = () => U.flag('commands') && bot.game && bot.game.gameMode === 'creative' && !!bot.creative
+  A.creativeGive = async (name, count) => {
+    const it = reg.itemsByName[name]; if (!it || !A.creative()) return false
+    const Item = require('prismarine-item')(bot.registry)
+    const slots = bot.inventory.slots
+    let slot = 36; for (let i = 36; i <= 44; i++) if (!slots[i]) { slot = i; break }
+    try { await bot.creative.setInventorySlot(slot, new Item(it.id, Math.min(count || 1, it.stackSize || 64))); await U.sleep(80); return true } catch (e) { U.log('kreatywny: ' + e.message); return false }
+  }
+
+  /** Zdobądź count× item: mam → (kreatywny: weź) → zrób → wykop z bloku, który go daje (najbliższy, niechroniony). */
   A.obtain = async (sig, a, job) => {
     const chain = a._chain || []
     const it = reg.itemsByName[a.item]; if (!it) return fail('nie znam przedmiotu ' + a.item)
     const want = a.count || 1
     if (A.count(a.item) >= want) return { ok: true }
+    if (A.creative() && await A.creativeGive(a.item, want - A.count(a.item)) && A.count(a.item) >= Math.min(want, it.stackSize || 64)) return { ok: true }
     if (chain.includes(a.item)) return loopFail(chain, a.item)
     if (chain.length >= MAX_CHAIN) return fail('za długi łańcuch: ' + chain.concat([a.item]).join(' → '), { chain })
     if (bot.recipesAll(it.id, null, true).length) {
@@ -410,7 +425,7 @@ function createActions (ctx) {
       const r = await A.place(sig, { pos: U.arr(spot), item: 'furnace', tag: 'piec' }, job); if (!r.ok) return r
       f = bot.blockAt(spot)
     }
-    if (!A.reachOk(f.position)) { const r = await A.goNear(sig, f.position); if (!r.ok) return r }
+    if (!A.reachOk(f.position)) { const r = await A.goNear(sig, f.position, null, job); if (!r.ok) return r }
     const out = reg.itemsByName[a.item]
     const before = A.count(a.item)
     step(`przetapiam ${cnt}× ${inp.name}`)
@@ -451,7 +466,7 @@ function createActions (ctx) {
   A.open = async (sig, a, job) => {
     const p = U.v(a.pos).floored()
     let bl = bot.blockAt(p)
-    if (!bl || !A.reachOk(p)) { const r = await A.goNear(sig, p); if (!r.ok) return r; bl = bot.blockAt(p) }
+    if (!bl || !A.reachOk(p)) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r; bl = bot.blockAt(p) }
     if (!bl) return fail('nie widzę bloku')
     if (/_door$|_fence_gate$|_trapdoor$/.test(bl.name)) {
       if (bl.name === 'iron_door' || bl.name === 'iron_trapdoor') return fail('żelazne drzwi otwiera tylko redstone')
@@ -513,7 +528,7 @@ function createActions (ctx) {
     if (a.item) { const r = await A.equip(sig, { item: a.item, dest: 'hand' }); if (!r.ok) return r }
     if (a.pos) {
       const p = U.v(a.pos).floored()
-      if (!A.reachOk(p)) { const r = await A.goNear(sig, p); if (!r.ok) return r }
+      if (!A.reachOk(p)) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r }
       const bl = bot.blockAt(p); if (!bl) return fail('nie widzę bloku')
       await bot.lookAt(p.offset(0.5, 0.5, 0.5), true)
       await bot.activateBlock(bl)
@@ -553,6 +568,13 @@ function createActions (ctx) {
       // wejdź NA przedmiot (zasięg podnoszenia ~1 blok w poziomie), nie tylko w pobliże
       const res = d.position.distanceTo(bot.entity.position) < 1.2 ? { ok: true } : await move.pf(sig, new goals.GoalNear(d.position.x, d.position.y, d.position.z, 0.6), move.moves.safe, { maxMs: 8000, stuckMs: 3000 })
       if (res.ok) {
+        // ostatni krok prosto na przedmiot (pathfinder kończy na środku bloku, a przedmiot może leżeć przy krawędzi)
+        if (U.flag('pickup') && d.isValid && bot.entities[d.id] && d.position.distanceTo(bot.entity.position) > 0.6 && !(move.danger && move.danger(d.position) > 0)) {
+          await bot.lookAt(d.position.offset(0, 0.2, 0), true).catch(() => {})
+          bot.setControlState('forward', true)
+          const t2 = Date.now(); while (d.isValid && bot.entities[d.id] && Date.now() - t2 < 700) await U.sleep(50)
+          bot.setControlState('forward', false)
+        }
         const t1 = Date.now(); while (d.isValid && bot.entities[d.id] && Date.now() - t1 < 1200) await U.sleep(100)
         if (bot.entities[d.id] && d.isValid) skip.add(d.id); else n++
       } else skip.add(d.id)
@@ -589,7 +611,7 @@ function createActions (ctx) {
     if (!bed || !bot.isABed(bed)) bed = bot.findBlock({ matching: (b) => bot.isABed(b) && !world.isOwnerBed(b.position), maxDistance: 48 })
     if (!bed) return fail('nie znam wolnego łóżka (nie śpię w łóżku gracza ' + U.owner() + ')')
     if (world.isOwnerBed(bed.position)) return fail('to łóżko gracza ' + U.owner() + ' — w nim nie śpię')
-    if (!A.reachOk(bed.position, 3)) { const r = await A.goNear(sig, bed.position); if (!r.ok) return r }
+    if (!A.reachOk(bed.position, 3)) { const r = await A.goNear(sig, bed.position, null, job); if (!r.ok) return r }
     step('kładę się do łóżka')
     try { await bot.sleep(bed) } catch (e) { return fail(/monsters|potwor/i.test(e.message) ? 'potwory w pobliżu — nie da się spać' : /night|day|time/i.test(e.message) ? 'teraz nie da się spać (dzień)' : e.message) }
     if (!world.bed('mine')) world.setBed('mine', bed.position)

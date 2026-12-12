@@ -52,7 +52,7 @@ function createCore (bot, store, o) {
   c.combat = createCombat(bot, {
     goals: c.move.goals, log: U.log,
     getGoalKind: () => c._goalKind, setGoalKind: (k) => { c._goalKind = k },
-    ownerInDanger: () => false, critsEnabled: () => true, hasWeapon: c.hasWeapon,
+    ownerInDanger: () => false, critsEnabled: () => true, hasWeapon: c.hasWeapon, dangerAt: (p) => c.move.danger(p),
     retreatFrom: (e) => { bot.pathfinder.setGoal(new c.move.goals.GoalInvert(new c.move.goals.GoalFollow(e, 10)), true) }
   })
   bot.on('physicsTick', () => { try { c.combat.tick() } catch (e) { U.log('combat: ' + e.message) } })

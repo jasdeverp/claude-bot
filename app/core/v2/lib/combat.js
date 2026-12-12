@@ -80,6 +80,14 @@ function createCombat (bot, ctx) {
   }
 
   const ready = () => (C.t - C.lastAttack) >= K.cooldownTicks(heldName())
+  // kierunek klawisza → pole obok; w krzak malin / kaktus / lawę się nie cofa ani nie krąży
+  const dirCell = (key) => {
+    const y = bot.entity.yaw; const f = { x: -Math.sin(y), z: -Math.cos(y) }
+    const v = key === 'forward' ? f : key === 'back' ? { x: -f.x, z: -f.z } : key === 'right' ? { x: Math.cos(y), z: -Math.sin(y) } : { x: -Math.cos(y), z: Math.sin(y) }
+    return bot.entity.position.offset(Math.round(v.x), 0, Math.round(v.z))
+  }
+  const unsafe = (key) => !!ctx.dangerAt && U.flag('danger') && ctx.dangerAt(dirCell(key)) > 0
+  const press = (key, on) => bot.setControlState(key, !!on && !unsafe(key))
   const offhand = () => bot.inventory.slots[45]
   const hasShield = () => { const off = offhand(); return off && off.name === 'shield' }
   const inv = (n) => bot.inventory.items().find(i => i.name === n)
@@ -156,13 +164,13 @@ function createCombat (bot, ctx) {
     if (e.name === 'creeper') {
       if (C.retreat > 0) {
         C.retreat--
-        bot.setControlState('forward', false); bot.setControlState('back', true); bot.setControlState('sprint', false)
+        bot.setControlState('forward', false); press('back', true); bot.setControlState('sprint', false)
         shield(true)
         return
       }
       bot.setControlState('back', false)
       if (d > 3.0) { shield(false); approach(e, d); return }
-      if (ready()) { stopMove(); hit(e); C.retreat = 14 } else { bot.setControlState('back', true); shield(true) }
+      if (ready()) { stopMove(); hit(e); C.retreat = 14 } else { press('back', true); shield(true) }
       return
     }
 
@@ -173,9 +181,9 @@ function createCombat (bot, ctx) {
     if (!ready()) {
       bot.setControlState('sprint', false)
       bot.setControlState('forward', false)
-      bot.setControlState('back', d < 2.4)
-      if (C.t % 25 === 0) C.strafeDir = -C.strafeDir
-      bot.setControlState(C.strafeDir > 0 ? 'left' : 'right', true)
+      press('back', d < 2.4)
+      if (C.t % 25 === 0 || unsafe(C.strafeDir > 0 ? 'left' : 'right')) C.strafeDir = -C.strafeDir
+      press(C.strafeDir > 0 ? 'left' : 'right', true)
       bot.setControlState(C.strafeDir > 0 ? 'right' : 'left', false)
       if (d < 3.5 || K.RANGED.has(e.name)) shield(true)
       return

@@ -27,7 +27,7 @@ module.exports = () => ({
     ignorePlayers: [], chatPrefix: ['!']  // + nazwa bota i przezwiska
   },
   // ALFA: wersja algorytmów AI (bieżąca albo poprzednia) i eksperymenty do przetestowania przed pełnym wydaniem
-  lab: { algo: '2.1', pvp2: false, build2: false, instinct2: false },
+  lab: { algo: '2.2', pvp2: false, build2: false, instinct2: false, commands: false },
   app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/claude-bot' }
 })
 
@@ -35,10 +35,12 @@ module.exports = () => ({
 module.exports.LAB = {
   stage: 'alfa',
   algos: [
+    { id: '2.2', name: 'Algorytmy 2.2', date: '2026-12-12', changes: ['Niebezpieczne bloki: lista z „bólem” (malinowe krzaki, kaktusy, magma, pajęczyny…) – omija; gdy to jedyna droga, idzie tam, gdzie boli najmniej', 'Krzaki malin i pajęczyny przy sobie najpierw niszczy; stojąc w czymś, co rani, od razu wychodzi', 'Walka: cofanie i krążenie nie wchodzą w krzaki/kaktusy', 'Podnoszenie: ostatni krok prosto na przedmiot', 'Budowa: przeszkody po drodze (liście, krzaki, ziemia) usuwa sam – budowli nigdy'],
+      flags: { tools: true, chains: true, body: true, pickup: true, loops: true, danger: true, reach: true } },
     { id: '2.1', name: 'Algorytmy 2.1', date: '2026-12-12', changes: ['Narzędzia przy pracy (robi kilof/siekierę sam)', 'Łańcuch problem → rozwiązanie przy materiałach, wykrywanie pętli', 'Ruch dla ciała 2-blokowego (stopy + głowa + podłoże)', 'Podnoszenie: czeka, aż przedmiot wypadnie, pomija niedostępne', 'Myśliciel przerywa, gdy kręci się w kółko'],
-      flags: { tools: true, chains: true, body: true, pickup: true, loops: true } },
+      flags: { tools: true, chains: true, body: true, pickup: true, loops: true, danger: false, reach: false } },
     { id: '2.0', name: 'Algorytmy 2.0 (poprzednie)', date: '2026-12-12', changes: ['Rdzeń z Claude Loadera v2 bez zmian z 2.1 – do porównania, gdy coś w 2.1 działa gorzej'],
-      flags: { tools: false, chains: false, body: false, pickup: false, loops: false } }
+      flags: { tools: false, chains: false, body: false, pickup: false, loops: false, danger: false, reach: false } }
   ],
   experiments: [
     { id: 'pvp2', name: 'Nowe PvP (walka z potworami)', desc: 'Łuk z wyprzedzeniem celu na dystans (creepery i szkielety z daleka), wybór celu po zagrożeniu (kto bije ciebie, creeper obok, łucznicy), odwrót, gdy wrogów jest za dużo jak na jego sprzęt. Graczy nadal nie atakuje.',
@@ -46,6 +48,8 @@ module.exports.LAB = {
     { id: 'build2', name: 'Nowe budowanie', desc: 'Fundament dopełniany do gruntu (dom nie wisi nad dziurą), pochodnie dookoła domu (nie spawnują się potwory), piec w środku dużego domu, po skończeniu sam sprawdza i raz poprawia braki.',
       howto: 'Na nierównym terenie napisz „zbuduj duży dom”. Sprawdź fundament, pochodnie na zewnątrz i czy sam dokończył braki.' },
     { id: 'instinct2', name: 'Nowe instynkty', desc: 'Gdy wrogów jest za dużo i nie ma dokąd uciec – buduje słup 3 bloki w górę i broni się z góry; płonąc biegnie do wody obok; spadając z wysokości z wiadrem wody – ląduje w wodzie (MLG) i zabiera ją z powrotem.',
-      howto: 'Noc na otwartym terenie z kilkoma zombie wokół (bot ma bloki ziemi/bruku); skok z wysokości z wiadrem wody w ekwipunku.' }
+      howto: 'Noc na otwartym terenie z kilkoma zombie wokół (bot ma bloki ziemi/bruku); skok z wysokości z wiadrem wody w ekwipunku.' },
+    { id: 'commands', name: 'Tryb kreatywny i komendy', desc: 'W trybie kreatywnym bierze bloki prosto z ekwipunku kreatywnego (nie zbiera materiałów). Gdy ma uprawnienia do komend (OP), buduje dom komendami /fill i /setblock – w kilka sekund, a potem sprawdza każdy blok i poprawia braki. Właściciel może też kazać mu użyć komendy (np. /summon, /time). Tylko na Twoim świecie: inni gracze komend przez bota nie wydają.',
+      howto: 'Świat w trybie kreatywnym z kodami: /gamemode creative ' + '<nick bota> i /op <nick bota> (w LAN: „Zezwól na kody”). Napisz „zbuduj duży dom” i patrz, jak szybko stawia i czy niczego nie brakuje.' }
   ]
 }

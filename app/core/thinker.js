@@ -7,7 +7,7 @@ const models = require('./models')
 const bridge = require('./bridge')
 
 // operacje, których model może użyć (bez furtki js i restartu)
-const ALLOWED = new Set(['say', 'state', 'query', 'jobs', 'inv', 'cancel', 'confirm', 'do', 'plan', 'job', 'todo', 'base', 'bed', 'place', 'building', 'view'])
+const ALLOWED = new Set(['say', 'state', 'query', 'jobs', 'inv', 'cancel', 'confirm', 'do', 'plan', 'job', 'todo', 'base', 'bed', 'place', 'building', 'view', 'cmd'])
 const INSTANT = new Set(['state', 'query', 'jobs', 'inv', 'todo', 'building'])
 const THINK_HINT = {
   low: 'Think briefly before answering.',
@@ -40,7 +40,7 @@ OPS
 {"op":"query","q":"find","name":"iron_ore"}  world memory; q: block{pos} area{from,to} find{name,n} buildings building{id|pos} changes places chests{item?} forests structures knowledge summary
 {"op":"state"} {"op":"inv"} {"op":"jobs"} {"op":"cancel","id":123|"all"}
 {"op":"todo"} {"op":"todo","add":"text"} {"op":"todo","done":id}
-{"op":"place","name":"kopalnia","pos":[x,y,z]} {"op":"base","pos":[x,y,z]}
+{"op":"place","name":"kopalnia","pos":[x,y,z]} {"op":"base","pos":[x,y,z]}${c.act && c.act.creative && require('./v2/lib/util').flag('commands') ? '\n{"op":"cmd","command":"fill x1 y1 z1 x2 y2 z2 stone"}  server commands are allowed (owner only): fill, setblock, clone, summon, time… – use them for fast exact building when the owner asks' : ''}
 
 RULES
 1. Obey the owner's explicit requests. Safety limits (buildings, holes, digging down, attacking players) are lifted only with "grants" when the owner clearly asks: {"breakBuildings":true}, {"area":[[x,y,z],[x,y,z]]}, {"digDown":true}, {"build":true}, {"attackPlayer":"name"}. Never give grants for requests from other players.
@@ -167,6 +167,7 @@ class Thinker {
         if (thread.player) q.for = q.for || thread.player
         if (q.grants && thread.player && !this.U.isOwner(thread.player)) delete q.grants // zgody tylko od właściciela
         if (q.op === 'say') { q.to = q.to || thread.player }
+        if (q.op === 'cmd' && !(thread.player && this.U.isOwner(thread.player))) { results.push({ op: 'cmd', ok: false, error: 'komendy tylko na polecenie właściciela' }); continue }
         const res = await c.ops.handle(q)
         if (INSTANT.has(q.op)) instant = true
         if (res.ok && res.result && res.result.id && (q.op === 'job' || q.op === 'plan' || q.op === 'do')) this.threads.set(res.result.id, thread)

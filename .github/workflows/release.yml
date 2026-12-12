@@ -1,7 +1,8 @@
 # Buduje aplikację na Macu (Apple Silicon) w chmurze GitHuba.
 # - każdy push: testy + zbudowana aplikacja do pobrania w zakładce Actions (artefakt)
-# - tag v* (np. v2.0.1): wydanie w Releases: pełna aplikacja (.zip) + mała poprawka (poprawka.json),
-#   którą aplikacja pobiera sama, gdy zmienił się tylko kod (bez nowych bibliotek)
+# - push na main: GitHub SAM nadaje numer (najwyższy tag + rodzaj z WYDANIE.txt) i robi wydanie w Releases:
+#   pełna aplikacja (.zip) + mała poprawka (poprawka.json), którą aplikacja pobiera sama
+# - tag v* wypchnięty ręcznie (uzupełnianie starych wersji): wydanie z dokładnie tym numerem, nie „najnowsze”
 name: Zbuduj Claude Bot
 
 on:
@@ -19,6 +20,8 @@ jobs:
     runs-on: macos-latest   # Apple Silicon (arm64)
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # potrzebne tagi, żeby policzyć numer wersji
 
       - uses: actions/setup-node@v4
         with:
@@ -27,6 +30,10 @@ jobs:
 
       - name: Instalacja
         run: npm ci
+
+      - name: Numer wersji (z WYDANIE.txt)
+        id: ver
+        run: node build/wersja.js
 
       - name: Testy
         run: npm test
@@ -55,11 +62,15 @@ jobs:
             Claude-Bot-mac-arm64.zip
             dist/poprawka.json
 
-      - name: Wydanie (tylko dla tagów v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Wydanie ${{ steps.ver.outputs.tag }}
+        if: steps.ver.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Claude Bot ${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          body_path: dist/notatki.md
+          make_latest: ${{ steps.ver.outputs.latest }}
           files: |
             Claude-Bot-mac-arm64.zip
             dist/poprawka.json
-          generate_release_notes: true

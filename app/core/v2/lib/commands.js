@@ -39,6 +39,12 @@ function createCommands (ctx) {
   on(/^(co robisz|status|stan|co tam|jak tam|co jest)\??$/iu, () => brain.describe())
   on(/^(gdzie jeste[śs]|twoje kordy|kordy)\??$/iu, () => 'Jestem na ' + U.fmt(ctx.bot.entity.position) + ' (' + Math.round(ctx.bot.entity.position.distanceTo(ownerSpot())) + ' bloków od ciebie).')
   on(/^(co masz|ekwipunek|eq|plecak)\??$/iu, () => { const inv = ctx.act.inventory(); const s = Object.entries(inv).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => v + ' ' + k).join(', '); return s ? 'Mam: ' + s + '.' : 'Nic nie mam.' })
+  // eksperyment „komendy”: właściciel każe użyć komendy serwera, np. „komenda: time set day”
+  on(/^(komenda|wykonaj komend[ęe])[:,]? \/?(.+)$/iu, (m) => {
+    if (!U.flag('commands')) return 'Komendy mam wyłączone (aplikacja → Alfa).'
+    if (ctx._asker && !U.isOwner(ctx._asker)) return 'Komend używam tylko na polecenie ' + U.owner() + '.'
+    ctx.chat.cmd(m[2].trim()); return 'Wysłane: /' + m[2].trim()
+  })
   on(/^(wersja|jaka wersja|jak[aą] masz wersj[eę])\??$/iu, () => 'Mam wersję ' + (ctx.appVersion || 'nieznaną') + '.')
   on(/^(pomoc|co umiesz|komendy|help)\??$/iu, () => 'Rozumiem od razu: chodź, czekaj, stop, rób swoje, przyjdź, co robisz, co masz, zbierz drewno [ile] [gatunek], jedz, śpij, tu jest baza, wracaj do bazy, zapamiętaj miejsce X, idź do X, tu jest twoje łóżko, to moje łóżko, to mój dom, jakie pokoje, co się zmieniło, kop schody w dół, usuń bloki robocze, zniszcz/rozwal (dom), zaatakuj. Resztę po prostu napisz — pomyślę.')
 

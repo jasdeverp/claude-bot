@@ -6,7 +6,11 @@ const { Movements, goals } = require('mineflayer-pathfinder')
 const U = require('./util')
 const { Vec3 } = U
 
-const DANGER = ['lava', 'fire', 'soul_fire', 'magma_block', 'cactus', 'sweet_berry_bush', 'powder_snow', 'cobweb', 'wither_rose', 'campfire', 'soul_campfire', 'pointed_dripstone']
+// NIEBEZPIECZNE BLOKI – jedna lista dla całego bota. Wartość = jak bardzo boli „na dłuższą metę” (koszt przejścia).
+// Śmiertelne (lawa, ogień) – nigdy. Reszta – omijaj; gdy to jedyna droga (np. ucieczka), idź tędy, gdzie boli najmniej.
+const DANGER = { lava: Infinity, fire: Infinity, soul_fire: Infinity, campfire: 60, soul_campfire: 60, magma_block: 40, cactus: 40, powder_snow: 30, wither_rose: 30, sweet_berry_bush: 25, pointed_dripstone: 20, cobweb: 15 }
+// miękkie i bezpieczne do zniszczenia ręką: lepiej je usunąć niż przez nie przechodzić
+const BREAKABLE_DANGER_RE = /^(sweet_berry_bush|cobweb|wither_rose)$/
 const SCAFFOLD_RE = /^(dirt|coarse_dirt|cobblestone|cobbled_deepslate|netherrack|andesite|diorite|granite|tuff)$/
 
 function createMove (bot, world) {
@@ -35,8 +39,13 @@ function createMove (bot, world) {
     m.placeCost = 4
     m.maxDropDown = 3
     m.getMoveDown = () => {} // NIGDY nie kopie się pionowo w dół
-    m.exclusionAreasBreak.push((b) => (b && b.position && world.isProtected(b.position, b.name)) ? 100 : 0)
-    for (const n of DANGER) { const b = reg.blocksByName[n]; if (b) m.blocksToAvoid.add(b.id) }
+    // chronione (budowle, rzeczy właściciela) nie do rozkopania nawet „po drodze” – koszt praktycznie nieskończony
+    m.exclusionAreasBreak.push((b) => (b && b.position && world.isProtected(b.position, b.name)) ? 1e6 : 0)
+    // śmiertelne: zakaz; reszta: koszt (pathfinder obejdzie, a gdy nie ma innej drogi – wybierze najmniej bolesną)
+    m.blocksToAvoid.delete(reg.blocksByName.cobweb && reg.blocksByName.cobweb.id)
+    for (const [n, cost] of Object.entries(DANGER)) { const b = reg.blocksByName[n]; if (b && cost === Infinity) m.blocksToAvoid.add(b.id) }
+    // (sprawdzane przy każdym kroku, więc przełączenie algorytmów w zakładce „Alfa” działa od razu; 2.1 = praktycznie zakaz)
+    m.exclusionAreasStep.push((b) => { const c = b && DANGER[b.name]; return !c || c === Infinity ? 0 : (U.flag('danger') ? c : 1e6) })
     m.scafoldingBlocks = Object.values(reg.itemsByName).filter(i => SCAFFOLD_RE.test(i.name) || /_planks$/.test(i.name)).map(i => i.id)
     Object.assign(m, o)
     return m
@@ -92,7 +101,7 @@ function createMove (bot, world) {
 
   // ---------- CIAŁO 2 bloki wysokości: jedna miara „czy się tu zmieszczę” dla całego bota ----------
   const SOFT_RE = /_leaves$|^(short_grass|tall_grass|fern|large_fern|vine|snow|dead_bush|sweet_berry_bush|cobweb)$/
-  const BAD_RE = /lava|fire|magma|cactus|powder_snow|pointed_dripstone/
+  const BAD_RE = new RegExp('^(' + Object.keys(DANGER).join('|') + ')$')
   const free = (b) => !!b && b.boundingBox === 'empty' && !BAD_RE.test(b.name) && !/water/.test(b.name)
   /** Czy bot (stopy + głowa) zmieści się w p i ma tam bezpieczne podłoże? */
   M.fits = (p) => {
@@ -100,6 +109,26 @@ function createMove (bot, world) {
     const floor = bot.blockAt(p.offset(0, -1, 0)), feet = bot.blockAt(p), head = bot.blockAt(p.offset(0, 1, 0))
     return !!floor && floor.boundingBox === 'block' && !BAD_RE.test(floor.name) && free(feet) && free(head)
   }
+  /** Ile „boli” stanie w p (stopy + głowa): 0 = bezpiecznie, Infinity = śmiertelne. */
+  M.danger = (p) => {
+    p = U.v(p).floored()
+    let d = 0
+    for (const c of [p, p.offset(0, 1, 0)]) { const b = bot.blockAt(c); if (b && DANGER[b.name]) d = Math.max(d, DANGER[b.name]) }
+    const floor = bot.blockAt(p.offset(0, -1, 0)); if (floor && (floor.name === 'magma_block' || floor.name === 'campfire')) d = Math.max(d, DANGER[floor.name])
+    return d
+  }
+  M.DANGER = DANGER
+  /** Najpierw usuń: krzaki malin, pajęczyny, róże witherowe przy ciele (nie chronione) – zamiast przez nie iść. */
+  M.clearDanger = async (sig, r) => {
+    const me = bot.entity.position.floored(); let n = 0
+    for (let dx = -(r || 1); dx <= (r || 1); dx++) for (let dz = -(r || 1); dz <= (r || 1); dz++) for (const dy of [0, 1]) {
+      if (sig && sig.aborted) return n
+      const b = bot.blockAt(me.offset(dx, dy, dz))
+      if (b && BREAKABLE_DANGER_RE.test(b.name) && !world.isProtected(b.position, b.name)) { try { await bot.dig(b, true); n++ } catch (e) {} }
+    }
+    return n
+  }
+
   /** Co blokuje przejście do p: lista bloków na wysokości stóp/głowy (i nad głową przy wskakiwaniu). */
   M.blockers = (p, jump) => {
     p = U.v(p).floored()

@@ -302,6 +302,7 @@ async function fillLab () {
 }
 function collectLab () {
   const lab = { algo: (document.querySelector('input[name=lab-algo]:checked') || {}).value || LAB.algos[0].id }
+  lab.pinned = lab.algo !== LAB.algos[0].id // starsza wersja wybrana świadomie – nie przełączaj przy aktualizacji
   for (const e of LAB.experiments) lab[e.id] = $('lab-' + e.id).checked
   return lab
 }

@@ -54,6 +54,47 @@ const PLAN_PL = { dom: 'mały dom', duzy: 'duży dom', wielki: 'wielki dom' }
 const woodOf = (n) => n.replace(/^stripped_/, '').replace(/_(log|stem|wood|hyphae|planks)$/, '')
 const logName = (w) => /^(crimson|warped)$/.test(w) ? w + '_stem' : w + '_log'
 
+/** Budowa komendami: czyszczenie obrysu, fundament, bloki ciągami /fill, drzwi i wyposażenie /setblock. */
+async function cmdBuild (ctx, job, sig, O, plan, W) {
+  const { bot, chat } = ctx
+  const P = (v) => `${v.x} ${v.y} ${v.z}`
+  const mat = (m) => m === 'LOG' ? logName(W) : m === 'PLANKS' ? W + '_planks' : m === 'FOUND' ? 'cobblestone' : m === 'GLASS' ? 'glass' : null
+  const at = (p) => O.offset(p[0], p[1], p[2])
+  // próba uprawnień: pierwszy blok podłogi
+  const first = plan.blocks.find(b => b.p[1] === 0)
+  await chat.cmd(`setblock ${P(at(first.p))} ${mat(first.m)}`)
+  await U.wait(sig, 900)
+  const fb = bot.blockAt(at(first.p))
+  if (!fb || fb.name !== mat(first.m)) return { ok: false, noPerm: true }
+  ctx.brain.step('buduję komendami')
+  await chat.cmd(`fill ${P(O.offset(-1, 1, -1))} ${P(O.offset(plan.W, plan.top + 1, plan.D))} air`) // obrys wolny
+  if (U.flag('build2')) await chat.cmd(`fill ${P(O.offset(0, -4, 0))} ${P(O.offset(plan.W - 1, -1, plan.D - 1))} dirt replace air`) // fundament do gruntu
+  // ciągi wzdłuż x tego samego bloku → jedna komenda /fill
+  const rows = {}
+  for (const b of plan.blocks) { const k = b.p[1] + ',' + b.p[2] + ',' + mat(b.m); (rows[k] = rows[k] || []).push(b.p[0]) }
+  for (const [k, xs] of Object.entries(rows).sort((a, b) => Number(a[0].split(',')[0]) - Number(b[0].split(',')[0]))) {
+    U.check(sig)
+    const [y, z, m] = k.split(','); xs.sort((a, b) => a - b)
+    let s = xs[0]
+    for (let i = 1; i <= xs.length; i++) {
+      if (i < xs.length && xs[i] === xs[i - 1] + 1) continue
+      const a = O.offset(s, Number(y), Number(z)); const e = O.offset(xs[i - 1], Number(y), Number(z))
+      await chat.cmd(s === xs[i - 1] ? `setblock ${P(a)} ${m}` : `fill ${P(a)} ${P(e)} ${m}`)
+      s = xs[i]
+    }
+  }
+  const d = plan.door
+  await chat.cmd(`setblock ${P(at(d))} ${W}_door[facing=south,half=lower]`)
+  await chat.cmd(`setblock ${P(at([d[0], d[1] + 1, d[2]]))} ${W}_door[facing=south,half=upper]`)
+  for (const f of plan.furniture) {
+    const it = f.m === 'TABLE' ? 'crafting_table' : f.m === 'CHEST' ? 'chest[facing=north]' : f.m === 'FURNACE' ? 'furnace[facing=north]' : 'torch'
+    if (f.outside) { const g = bot.blockAt(O.offset(f.p[0], 0, f.p[2])); if (!g || g.boundingBox !== 'block') continue }
+    await chat.cmd(`setblock ${P(at(f.p))} ${it}`)
+  }
+  await U.wait(sig, 1500) // serwer stawia, klient dostaje zmiany
+  return { ok: true }
+}
+
 function createBuildJob () {
   const J = {}
   J.build = {
@@ -83,7 +124,15 @@ function createBuildJob () {
       }
       const O = U.v(cp.origin)
       const B = world.building(cp.bid)
-      job.grants = Object.assign({}, job.grants, { area: [[O.x - 1, O.y, O.z - 1], [O.x + plan.W, O.y + plan.top + 1, O.z + plan.D]], build: true })
+      // dig: przeszkody po drodze (liście, krzaki, ziemia, drzewa obok budowy) może usuwać – budowli nigdy
+      job.grants = Object.assign({}, job.grants, { area: [[O.x - 1, O.y, O.z - 1], [O.x + plan.W, O.y + plan.top + 1, O.z + plan.D]], build: true, dig: true })
+      // --- eksperyment „komendy”: z uprawnieniami OP buduje /fill i /setblock w kilka sekund, potem sprawdza każdy blok ---
+      if (U.flag('commands') && !cp.cmdTried) {
+        cp.cmdTried = true
+        const r = await cmdBuild(ctx, job, sig, O, plan, W)
+        if (r.noPerm) ctx.chat.say('Nie mam uprawnień do komend (OP) – buduję normalnie.', { to: job.for })
+        else { cp.cleared = true; cp.filled = true; cp.table = cp.chest = true; cp.found = 'cobblestone'; brain.step('sprawdzam każdy blok po komendach') }
+      }
       const want = (m) => m === 'LOG' ? logName(W) : m === 'PLANKS' ? W + '_planks' : m === 'FOUND' ? (act.count('cobblestone') >= 4 || cp.found === 'cobblestone' ? 'cobblestone' : W + '_planks') : m === 'GLASS' ? 'glass' : null
       const isDone = (b, item) => { const x = bot.blockAt(U.v(b)); return x && (x.name === item || (item === 'glass' && /glass/.test(x.name))) }
       const todo = () => plan.blocks.filter(b => { const it = want(b.m); if (b.m === 'GLASS' && !act.count('glass')) return false; return !isDone(O.offset(...b.p), it) })
@@ -173,6 +222,8 @@ function createBuildJob () {
           const r = await act.place(sig, { pos: U.arr(p), item, tag: 'dom' }, job)
           if (!r.ok) failed[r.why.split(' (')[0]] = (failed[r.why.split(' (')[0]] || 0) + 1
           job.progress = `${plan.blocks.length - todo().length}/${plan.blocks.length}`
+          // ważne zadanie: co 5 bloków zapis postępu na dysk + w pamięci budowli (po restarcie/kicku wraca dokładnie tu)
+          if ((cp.placed = (cp.placed || 0) + 1) % 5 === 0) { brain.checkpoint && brain.checkpoint(); world.updateBuilding(cp.bid, { progress: job.progress, t: Date.now() }) }
         }
       }
       // --- drzwi i wyposażenie ---

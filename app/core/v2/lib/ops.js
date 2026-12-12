@@ -57,6 +57,12 @@ function createOps (ctx) {
       return world.buildings()
     },
     inv: () => act.inventory(),
+    /** Komenda serwera (eksperyment „komendy”, tylko dla właściciela): {"op":"cmd","command":"summon zombie ~ ~ ~"} */
+    cmd: async (q) => {
+      if (!U.flag('commands')) return { error: 'komendy są wyłączone (aplikacja → Alfa → Tryb kreatywny i komendy)' }
+      if (q.for && !U.isOwner(q.for)) return { error: 'komend używam tylko na polecenie właściciela' }
+      await chat.cmd(String(q.command || '')); return 'wysłane: /' + String(q.command || '').replace(/^\//, '')
+    },
     /** Lista rzeczy do zrobienia od Piotrka: {"op":"todo"} | {"op":"todo","add":"tekst"} | {"op":"todo","done":id} */
     todo: (q) => {
       const t = ctx.store.get('todo', () => ({ list: [], next: 1 }))

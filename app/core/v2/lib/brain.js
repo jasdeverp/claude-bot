@@ -16,6 +16,8 @@ function createBrain (ctx) {
   for (const j of S.jobs) if (j.status === 'trwa') j.status = 'wstrzymane'
   const save = () => store.mark('zadania')
   const B = { cur: null, lastFail: null, stepText: null, stepT: 0, lastFailSay: {} }
+  /** Zapis postępu od razu na dysk (ważne zadania: budowa – po kilku blokach, żeby po wyrzuceniu/restarcie nic nie zginęło). */
+  B.checkpoint = () => { save(); try { store.flush() } catch (e) {} }
   let JOBS = ctx.JOBS
   B.setJobs = (J) => { JOBS = J }
 

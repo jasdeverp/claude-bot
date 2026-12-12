@@ -64,7 +64,7 @@ async function stan () {
     const m = s.mind || {}
     $('head').textContent = `${s.state} · świat: ${s.world || '—'} · myślenie: ${m.claudeListening ? 'Claude z aplikacji' : m.thinker ? s.mind.provider : 'tylko proste polecenia'}${m.thinking ? ' (myśli…)' : ''}`
     if (s.code) $('ver').textContent = 'Claude Bot ' + s.code.version + (s.code.kind === 'patch' ? ' (poprawka)' : s.code.kind === 'dev' ? ' (tryb dewelopera)' : '')
-    if (s.lab) { const on = ['pvp2', 'build2', 'instinct2'].filter(k => s.lab[k]).map(k => ({ pvp2: 'nowe PvP', build2: 'nowe budowanie', instinct2: 'nowe instynkty' })[k]); $('ver').textContent += ' · algorytmy ' + (s.lab.algo || '2.1') + (on.length ? ' · 🧪 ' + on.join(', ') : '') }
+    if (s.lab) { const on = ['pvp2', 'build2', 'instinct2', 'commands'].filter(k => s.lab[k]).map(k => ({ pvp2: 'nowe PvP', build2: 'nowe budowanie', instinct2: 'nowe instynkty', commands: 'komendy' })[k]); $('ver').textContent += ' · algorytmy ' + (s.lab.algo || '2.1') + (on.length ? ' · 🧪 ' + on.join(', ') : '') }
     $('doing').textContent = s.doing || '—'
     $('step').textContent = [s.step, s.job ? 'dla: ' + s.job.for + ' (' + s.job.by + ')' : '', s.lastFail ? 'ostatnio nie wyszło: ' + s.lastFail.label + ' – ' + s.lastFail.why : ''].filter(Boolean).join(' · ') || '—'
     const q = $('queue'); q.innerHTML = ''; for (const j of s.queue || []) q.append(el('li', `${j.label} [${j.status}]`))

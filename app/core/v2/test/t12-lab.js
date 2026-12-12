@@ -31,7 +31,7 @@ bot.placeBlock = async (ref, face) => { bot.setBlock(ref.position.plus(face), bo
 bot.equip = async (it) => { bot.heldItem = it }
 
 const store = createStore(U.MEM)
-const settings = { lab: { algo: '2.1' } }
+const settings = { lab: { algo: '2.2' } }
 const c = createCore(bot, store, { CFG: { leashFar: 100, leashNear: 60 }, flags: { idleWork: false }, settings: () => settings })
 c.chat.gap = 5; c.act.settleMs = 0
 const standable = (p) => c.move.fits(p)
@@ -53,7 +53,7 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     inv.clear(); give('oak_log', 3); bot.setBlock(new Vec3(3, 64, 0), 'stone')
     let r = await c.act.dig(null, { pos: [3, 64, 0] }, job('prim'))
     assert(!r.ok && /kilofa/.test(r.why) && !inv.get('wooden_pickaxe'), JSON.stringify(r))
-    settings.lab.algo = '2.1'
+    settings.lab.algo = '2.2'
     r = await c.act.dig(null, { pos: [3, 64, 0] }, job('prim'))
     assert(r.ok && inv.get('wooden_pickaxe') === 1)
   })
@@ -104,6 +104,53 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     const r = c.instinct.check(null)
     assert(r && (r.kind === 'woda' || r.kind === 'lawa'), JSON.stringify(r && r.kind))
     bot.entity.onFire = false
+  })
+
+  await T('niebezpieczne bloki: krzak malin to „ból 25” (omija), lawa śmiertelna; 2.1 = zakaz', () => {
+    const p = new Vec3(14, 64, 2); bot.setBlock(p, 'sweet_berry_bush', { age: 3 })
+    assert.strictEqual(c.move.danger(p), 25); assert(!c.move.fits(p), 'tu nie stanie')
+    const step = c.move.moves.safe.exclusionAreasStep.map(f => f(bot.blockAt(p))).reduce((a, b) => a + b, 0)
+    assert.strictEqual(step, 25, 'koszt przejścia w 2.2')
+    settings.lab.algo = '2.1'
+    assert.strictEqual(c.move.moves.safe.exclusionAreasStep.map(f => f(bot.blockAt(p))).reduce((a, b) => a + b, 0), 1e6)
+    settings.lab.algo = '2.2'
+    bot.setBlock(p, 'air')
+  })
+  await T('stoi w krzaku malin → odruch: najpierw niszczy krzak (zamiast tracić HP)', async () => {
+    const p = new Vec3(16, 64, 4); bot.setBlock(p, 'sweet_berry_bush', { age: 3 }); bot.entity.position = p.offset(0.5, 0, 0.5)
+    c.instinct.last = {}
+    const r = c.instinct.check(null)
+    assert(r && r.kind === 'kolce', JSON.stringify(r && r.kind))
+    await r.run({ aborted: false })
+    assert.strictEqual(bot.blockAt(p).name, 'air', 'krzak zniszczony')
+  })
+  await T('walka: nie cofa się w krzak malin (ani w kaktus)', () => {
+    bot.entity.position = new Vec3(18.5, 64, 6.5); bot.entity.yaw = 0 // patrzy na północ (-z), „do tyłu” = +z
+    bot.setBlock(new Vec3(18, 64, 7), 'sweet_berry_bush', { age: 3 })
+    const pressed = {}; bot.setControlState = (k, v) => { pressed[k] = v }
+    const z = zombie(921, 18.5, 4.5); z.velocity = new Vec3(0, 0, 0)
+    c.combat.engage(z, 'test'); c.combat.lastAttack = c.combat.t // pasek ataku się ładuje → cofanie/krążenie
+    c.combat.tick()
+    assert.strictEqual(pressed.back, false, 'cofnąłby się w krzak: ' + JSON.stringify(pressed))
+    c.combat.stop(); delete bot.entities[921]; bot.setControlState = () => {}
+  })
+  await T('budowa: dojście do bloku może usuwać przeszkody po drodze (zgoda dig), zwykłe zadanie nie', async () => {
+    const calls = []; const goto = c.move.goto
+    c.move.goto = async (sig, p, range, o) => { calls.push(!!(o && o.dig)); return { ok: false, why: 'test' } }
+    await c.act.goNear(null, [40, 64, 40], null, Object.assign(job('build'), { grants: { dig: true } }))
+    await c.act.goNear(null, [40, 64, 40], null, job('prim'))
+    c.move.goto = goto
+    assert(calls.slice(0, 4).every(x => x === true) && calls.slice(4).every(x => x === false), JSON.stringify(calls))
+  })
+  await T('podnoszenie: przedmiot przy krawędzi bloku – ostatni krok prosto na niego', async () => {
+    bot.entity.position = new Vec3(30.5, 64, 30.5)
+    const it = { id: 931, name: 'item', position: new Vec3(33.95, 64, 30.5), isValid: true }; bot.entities[931] = it
+    const pf = c.move.pf
+    c.move.pf = async (sig, goal) => { bot.entity.position = new Vec3(goal.x + 0.5 - 1, 64, goal.z + 0.5); return { ok: true } } // staje blok obok (jak pathfinder przy krawędzi)
+    bot.setControlState = (k, v) => { if (k === 'forward' && v) { bot.entity.position = it.position.clone(); it.isValid = false; delete bot.entities[931] } }
+    const r = await c.act.pickup(null, { radius: 8, maxMs: 4000 })
+    c.move.pf = pf; bot.setControlState = () => {}
+    assert(!bot.entities[931] && r.picked === 1, JSON.stringify(r))
   })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)

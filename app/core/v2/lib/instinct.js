@@ -20,7 +20,7 @@ function createInstinct (ctx) {
     const me = bot.entity.position.floored(); let best = null, bd = 1e9
     for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) for (let dy = -1; dy <= 2; dy++) {
       const p = me.offset(dx, dy, dz)
-      if (!ctx.move.fits(p)) continue // ta sama miara ciała (stopy + głowa + podłoże) co w ruchu
+      if (!ctx.move.fits(p)) continue // ta sama miara ciała (stopy + głowa + podłoże) co w ruchu (bez niebezpiecznych bloków)
       const d = Math.abs(dx) + Math.abs(dz) + Math.abs(dy) * 1.5
       if (d < bd) { bd = d; best = p }
     }
@@ -42,6 +42,7 @@ function createInstinct (ctx) {
     try { await bot.equip(g, 'hand'); await bot.consume(); return true } catch (e) { return false }
   }
   async function flee (sig, from, ms) {
+    if (U.flag('danger')) await move.clearDanger(sig, 1) // krzaki malin przy nogach – zanim zaczną ranić w ucieczce
     const base = world.base()
     const me = bot.entity.position
     if (base && base.distanceTo(me) > 8 && (!from || base.distanceTo(from.position) > 10)) bot.pathfinder.setGoal(new goals.GoalNear(base.x, base.y, base.z, 2))
@@ -121,6 +122,15 @@ function createInstinct (ctx) {
     if (U.flag('instinct2') && e.onFire && !e.isInWater && !cool('woda', 4000)) {
       const w = bot.findBlock({ matching: (b) => b.name === 'water', maxDistance: 8 })
       if (w) { I.last.woda = Date.now(); return { kind: 'woda', urgent: true, label: 'płonę – biegnę do wody', run: (sig) => dash(sig, w.position, 3000) } }
+    }
+    // 1d) stoję w czymś, co rani (krzak malin, kaktus obok, magma…) → najpierw usuń (krzak/pajęczyna), inaczej wyjdź
+    //     na najbliższe pole bez niebezpieczeństwa (zamiast stać i tracić HP, także w trakcie ucieczki)
+    if (U.flag('danger') && move.danger(e.position) > 0 && move.danger(e.position) !== Infinity && !cool('kolce', 1500)) {
+      I.last.kolce = Date.now()
+      return { kind: 'kolce', urgent: true, label: 'wychodzę z ' + ((blk(0) || {}).name || 'niebezpiecznego miejsca'), run: async (sig) => {
+        await move.clearDanger(sig, 1)
+        if (move.danger(bot.entity.position) > 0) { const s = safeSpot(3); if (s) await dash(sig, s, 2000) }
+      } }
     }
     // 2) tonięcie
     if (bot.oxygenLevel != null && bot.oxygenLevel < 8 && head && /water/.test(head.name) && !cool('tonę', 1500)) {
