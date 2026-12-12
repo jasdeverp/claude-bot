@@ -75,7 +75,7 @@ function createInstinct (ctx) {
       const ref = bot.blockAt(new Vec3(Math.floor(bot.entity.position.x), y0 - 1, Math.floor(bot.entity.position.z)))
       try { if (ref && below && below.boundingBox !== 'block') await bot.placeBlock(ref, new Vec3(0, 1, 0)) } catch (e) {}
       bot.setControlState('jump', false); await U.sleep(250)
-      if (ctx.world && ctx.world.expect) ctx.world.expect(new Vec3(Math.floor(bot.entity.position.x), y0, Math.floor(bot.entity.position.z)), 'słup (osaczony)', 'rusztowanie')
+      if (ctx.world && ctx.world.expect) ctx.world.expect(new Vec3(Math.floor(bot.entity.position.x), y0, Math.floor(bot.entity.position.z)), 'słup (osaczony)', 'temp')
     }
   }
 

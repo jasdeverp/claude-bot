@@ -180,6 +180,7 @@ function createWorld (bot, store, opts) {
   for (const e of CH.other.concat(CH.mine)) lastChange.set(e.p.join(','), e)
   const expected = new Map() // pozycja -> {who, why, tag, t}  (akcje bota zapowiadają zmianę)
   W.expect = (pos, why, tag) => { expected.set(U.key(pos), { why: why || '', tag: tag || '', t: Date.now() }) }
+  W.isExpected = (pos) => { const e = expected.get(U.key(pos)); return !!(e && Date.now() - e.t <= 8000) }
 
   function logChange (oldB, newB) {
     if (oldB.name === newB.name) return // tylko zmiana stanu (drzwi, piec…)

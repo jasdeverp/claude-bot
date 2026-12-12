@@ -372,22 +372,70 @@ J.stairs = {
 }
 
 // ---------- ODZYSKIWANIE RZECZY PO ŚMIERCI ----------
+// ---------- PO RZECZY PO ŚMIERCI – ze strategią, nie „podejdź i zgiń drugi raz” ----------
+// Przedmioty znikają po 5 min, więc czas gra rolę. Kolejno: przepadły? → uzbrój się (skrzynie: broń, zbroja, jedzenie)
+// → podejdź na 12 bloków i oceń, ilu wrogów pilnuje rzeczy → ilu dam radę: walcz; za dużo: odciągnij część (podejdź,
+// cofnij się – idą za tobą – walcz z nimi z dala od rzeczy) → pochodnie wokół (mniej nowych potworów) → szybko zbierz
+// → wycofaj się. Nie poddaje się po jednej próbie: próbuje, dopóki rzeczy nie znikną.
 J.recover = {
   label: () => 'idę po swoje rzeczy (po śmierci)',
   run: async (ctx, job, sig) => {
+    const { bot, act, move, combat, world } = ctx
     const p = U.v(job.args.pos)
+    const left = () => 5 * 60000 - 15000 - (Date.now() - job.args.t)
     if (job.args.reason && /lava|lawa|void|pustk|burned|spalił/i.test(job.args.reason)) return { ok: false, why: 'rzeczy przepadły (' + job.args.reason + ')' }
-    if (Date.now() - job.args.t > 4.5 * 60000) return { ok: false, why: 'minęło za dużo czasu — rzeczy już zniknęły' }
-    const r = await ctx.move.goto(sig, p, 3)
-    if (!r.ok) return { ok: false, why: 'nie dochodzę do miejsca śmierci (' + r.why + ')', tried: r.tried }
-    const before = ctx.bot.inventory.items().length
-    await ctx.act.pickup(sig, { near: job.args.pos, radius: 8, maxMs: 25000 })
-    const n = ctx.bot.inventory.items().length - before
-    return n > 0 ? { ok: true, say: 'Mam z powrotem swoje rzeczy.' } : { ok: false, why: 'nic tam nie leży' }
+    if (left() < 0) return { ok: false, why: 'minęło za dużo czasu — rzeczy już zniknęły' }
+    const smart = U.flag('recover')
+    const before = bot.inventory.items().reduce((a, i) => a + i.count, 0)
+    const got = () => bot.inventory.items().reduce((a, i) => a + i.count, 0) - before
+    if (smart && !job.cp.geared) { // uzbrój się z pobliskich skrzyń (nie dalej niż 48 bloków, max ~40 s)
+      job.cp.geared = true
+      const t0 = Date.now()
+      for (const re of [/_(sword|axe)$/, /_(helmet|chestplate|leggings|boots)$/, /^(shield|bow|arrow)$/, act.FOOD_RE]) {
+        if (Date.now() - t0 > 40000 || left() < 150000) break
+        if (re !== act.FOOD_RE && bot.inventory.items().some(i => re.test(i.name))) continue
+        const c = world.findInChests(re).map(x => Object.assign(x, { d: U.v(x.chest).distanceTo(bot.entity.position) })).filter(x => x.d < 48).sort((a, b) => a.d - b.d)[0]
+        if (c) { ctx.brain.step('biorę ze skrzyni: ' + c.item); await act.take(sig, { pos: c.chest, item: c.item, count: re === act.FOOD_RE ? 8 : 1 }).catch(() => {}) }
+      }
+      if (bot.food < 18) await act.eat(sig, {}).catch(() => {})
+    }
+    const foesAt = (r) => Object.values(bot.entities).filter(e => combat.isEnemy(e) && e.position.distanceTo(p) < r)
+    for (let round = 0; round < 8 && left() > 0; round++) {
+      U.check(sig)
+      ctx.brain.step(`po rzeczy: podejście ${round + 1} (zostało ${Math.round(left() / 1000)} s)`)
+      if (smart) {
+        const r = await move.goto(sig, p, 12); if (!r.ok && bot.entity.position.distanceTo(p) > 20) return { ok: false, why: 'nie dochodzę do miejsca śmierci (' + r.why + ')', tried: r.tried }
+        let foes = foesAt(10)
+        if (foes.length && !combat.canTake(foes.length)) {
+          // za dużo: odciągnij – podejdź, aż zauważą, cofnij się 12 bloków, walcz z tymi, które poszły za tobą
+          ctx.brain.step(`odciągam potwory od rzeczy (${foes.length})`)
+          await move.goto(sig, p, 7).catch(() => {})
+          const away = bot.entity.position.minus(p); const len = Math.max(1, Math.hypot(away.x, away.z))
+          await move.goto(sig, bot.entity.position.offset(away.x / len * 12, 0, away.z / len * 12), 2).catch(() => {})
+          for (const e of Object.values(bot.entities).filter(e => combat.isEnemy(e) && e.position.distanceTo(bot.entity.position) < 8).slice(0, 3)) {
+            if (!combat.canTake(1)) break
+            await act.attack(sig, { entity: e.id, maxMs: 20000 }, job).catch(() => {})
+          }
+          continue
+        }
+        for (const e of foes) { if (!combat.canTake(1)) break; await act.attack(sig, { entity: e.id, maxMs: 20000 }, job).catch(() => {}) }
+        if (bot.health < 8) { await act.eat(sig, { urgent: true }).catch(() => {}); if (bot.health < 6) { ctx.brain.step('za mało HP – chwilę odpoczywam'); await U.wait(sig, 8000); continue } }
+        // pochodnie wokół rzeczy (mniej nowych potworów), potem szybkie zbieranie
+        if (act.count('torch')) for (const [dx, dz] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) { const t = p.offset(dx, 0, dz); if (move.fits(t)) await act.place(sig, { pos: U.arr(t), item: 'torch', tag: 'światło' }, job).catch(() => {}) }
+      } else {
+        const r = await move.goto(sig, p, 3)
+        if (!r.ok) return { ok: false, why: 'nie dochodzę do miejsca śmierci (' + r.why + ')', tried: r.tried }
+      }
+      await act.pickup(sig, { near: job.args.pos, radius: 8, maxMs: 25000 })
+      const items = Object.values(bot.entities).filter(e => e.name === 'item' && e.position.distanceTo(p) < 8).length
+      if (!items) break
+      if (!smart) break
+    }
+    return got() > 0 ? { ok: true, say: 'Mam z powrotem swoje rzeczy.' } : { ok: false, why: left() < 0 ? 'nie zdążyłem – rzeczy zniknęły' : 'nic tam nie leży' }
   }
 }
 
-module.exports = { JOBS: J, PRIM, PL_WOOD }
+module.exports = { JOBS: J, PRIM, PL_WOOD, chopTree }
 
 // ---------- FARMA PSZENICY: pole przy wodzie, zbiór dojrzałej i ponowne sadzenie, nasiona z trawy ----------
 J.farm = {

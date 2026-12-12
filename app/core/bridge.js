@@ -88,7 +88,7 @@ function web (runner, U, o) {
         return json(res, Object.assign(runner.status(), c ? { situation: c.situation(), memory: c.world.summary(), recent_chat: c.chat.recent(12), session_note: (runner.getCfg().ai || {}).sessionNote || '' } : {}))
       }
       if (url.pathname === '/api/mapa') {
-        const r = runner.view(url.searchParams.get('tryb') === 'side' ? 'side' : 'top', url.searchParams.get('gdzie') || 'bot')
+        const tryb = url.searchParams.get('tryb'); const r = runner.view(['side', 'eye', 'cube'].includes(tryb) ? tryb : 'top', url.searchParams.get('gdzie') || 'bot')
         if (!r.ok) { res.writeHead(404); return res.end(r.error) }
         res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(r.file))
       }

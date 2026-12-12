@@ -166,6 +166,57 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     assert(bot.food > 6 && pitch === Math.PI / 2, 'zjadł patrząc w górę')
     assert.strictEqual(bot.blockAt(bush).name, 'sweet_berry_bush', 'krzak został (zrywa, nie niszczy)')
   })
+  await T('style domów: 4 style, żaden blok nie wisi, sufit (pierwsza warstwa dachu) pełny i równy', () => {
+    const { styledBlueprint, STYLES } = require('../lib/build')
+    for (const st of Object.keys(STYLES)) for (const [W, D] of [[5, 5], [7, 6], [9, 7]]) {
+      const p = styledBlueprint(W, D, st); const sup = new Set(p.blocks.filter(b => b.p[1] === 0).map(b => b.p.join(',')))
+      let grew = true; while (grew) { grew = false; for (const b of p.blocks) { const k = b.p.join(','); if (sup.has(k)) continue; const [x, y, z] = b.p; if ([[x, y - 1, z], [x + 1, y, z], [x - 1, y, z], [x, y, z + 1], [x, y, z - 1]].some(a => sup.has(a.join(',')))) { sup.add(k); grew = true } } }
+      assert.strictEqual(p.blocks.filter(b => !sup.has(b.p.join(','))).length, 0, st + ' ' + W + 'x' + D + ': wiszące bloki')
+      for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) assert(p.blocks.some(b => b.p[0] === x && b.p[1] === 4 && b.p[2] === z), st + ': dziura w suficie ' + x + ',' + z)
+    }
+  })
+  await T('rusztowanie postawione przez pathfinder po drodze = blok roboczy bota (sprzątany po zadaniu)', async () => {
+    const ref = bot.blockAt(new Vec3(-20, 63, -20)); const p = new Vec3(-20, 64, -20)
+    const before = c.world.myTempBlocks().length
+    bot.heldItem = { name: 'dirt' }; give('dirt', 1)
+    await bot.placeBlock(ref, new Vec3(0, 1, 0)) // tak stawia pathfinder (bez zapowiedzi)
+    assert(c.world.myTempBlocks().some(e => e.p.join(',') === '-20,64,-20'), 'w blokach roboczych: ' + (c.world.myTempBlocks().length - before))
+    bot.setBlock(p, 'air')
+  })
+  await T('creeper: zapalony za blisko i za mało czasu → ucieka sprintem; niezapalony, pasek gotowy → uderza', () => {
+    bot.entity.position = new Vec3(0.5, 64, -10.5); bot.entity.yaw = 0
+    const pressed = {}; bot.setControlState = (k, v) => { pressed[k] = v }
+    let hits = 0; bot.attack = () => { hits++ }
+    const cr = zombie(941, 0.5, -12.5, 'creeper'); cr.metadata = { 16: 1 } // syczy
+    c.combat.engage(cr, 'test'); c.combat.fuse = { 941: c.combat.t - 25 } // zostało ~5 ticków
+    c.combat.tick()
+    assert(pressed.forward === true && pressed.sprint === true && hits === 0, 'ucieka: ' + JSON.stringify(pressed))
+    c.combat.stop(); cr.metadata = { 16: -1 }; c.combat.fuse = {}
+    c.combat.engage(cr, 'test'); c.combat.lastAttack = -100; c.combat.retreat = 0
+    c.combat.tick()
+    assert.strictEqual(hits, 1, 'uderza, gdy ma czas')
+    c.combat.stop(); delete bot.entities[941]; bot.setControlState = () => {}
+  })
+  await T('drzwi: otwarte przez bota zamyka za sobą, nawet gdy właściciel stoi obok (nie w progu)', async () => {
+    const d0 = new Vec3(-10, 64, -10)
+    bot.setBlock(d0, 'oak_door', { facing: 'north', half: 'lower', hinge: 'left', open: false, powered: false })
+    bot.setBlock(d0.offset(0, 1, 0), 'oak_door', { facing: 'north', half: 'upper', hinge: 'left', open: false, powered: false })
+    bot.entity.position = new Vec3(-9.5, 64, -11.5)
+    bot.players.Piotrek = { username: 'Piotrek', entity: { position: new Vec3(-8.5, 64, -8.5), height: 1.8, type: 'player', username: 'Piotrek', isValid: true } } // obok, ale nie w drzwiach
+    await bot.activateBlock(bot.blockAt(d0)) // bot otwiera (jak pathfinder)
+    assert.strictEqual(bot.blockAt(d0).getProperties().open, true)
+    bot.entity.position = new Vec3(-9.5, 64, -7.5) // przeszedł na drugą stronę
+    await sleep(500)
+    assert.strictEqual(bot.blockAt(d0).getProperties().open, false, 'zamknięte za sobą')
+  })
+  await T('„nie wchodź do domu”: środek budowli z zakazem jest dla pathfindera nie do przejścia', () => {
+    const b = c.world.addBuilding({ name: 'dom testowy', owner: 'Piotrek', made: 'Piotrek', min: [-20, 63, 20], max: [-14, 68, 26], doors: [] })
+    const inside = bot.blockAt(new Vec3(-17, 64, 23))
+    const cost = () => c.move.moves.safe.exclusionAreasStep.map(f => f(inside)).reduce((a, x) => a + x, 0)
+    assert.strictEqual(cost(), 0)
+    c.world.updateBuilding(b.id, { noEnter: true })
+    assert(cost() >= 1e6, 'zakaz: ' + cost())
+  })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)
 })()

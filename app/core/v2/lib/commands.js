@@ -39,6 +39,19 @@ function createCommands (ctx) {
   on(/^(co robisz|status|stan|co tam|jak tam|co jest)\??$/iu, () => brain.describe())
   on(/^(gdzie jeste[śs]|twoje kordy|kordy)\??$/iu, () => 'Jestem na ' + U.fmt(ctx.bot.entity.position) + ' (' + Math.round(ctx.bot.entity.position.distanceTo(ownerSpot())) + ' bloków od ciebie).')
   on(/^(co masz|ekwipunek|eq|plecak)\??$/iu, () => { const inv = ctx.act.inventory(); const s = Object.entries(inv).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => v + ' ' + k).join(', '); return s ? 'Mam: ' + s + '.' : 'Nic nie mam.' })
+  // zakaz / zgoda na wchodzenie do budowli (dom, przy którym stoi właściciel, albo jego dom)
+  on(/^(nie wchod[źz]|zakaz wchodzenia)( do| w)? ?(mojego |naszego |tego )?(domu|budynku|[śs]rodka)?/iu, () => {
+    if (ctx._asker && !U.isOwner(ctx._asker)) return 'Zakazy ustawia ' + U.owner() + '.'
+    const b = world.buildingAt(ownerSpot(), 3) || world.buildings().find(x => x.owner === U.owner())
+    if (!b) return 'Nie wiem, o który dom chodzi – stań w nim albo napisz „to mój dom”.'
+    world.updateBuilding(b.id, { noEnter: true })
+    if (world.buildingAt(ctx.bot.entity.position, 0) === b) brain.add('goto', { pos: U.arr(ownerSpot().offset(0, 0, -6)), range: 3 }, L({ label: 'wychodzę z domu' }))
+    return 'Dobra, do ' + b.name + ' nie wchodzę.'
+  })
+  on(/^(mo[żz]esz wchodzi[ćc]|wchod[źz] (do domu|[śs]mia[łl]o))/iu, () => {
+    const b = world.buildingAt(ownerSpot(), 3) || world.buildings().find(x => x.owner === U.owner()); if (!b) return false
+    world.updateBuilding(b.id, { noEnter: false }); return 'OK, mogę wchodzić do ' + b.name + '.'
+  })
   // eksperyment „komendy”: właściciel każe użyć komendy serwera, np. „komenda: time set day”
   on(/^(komenda|wykonaj komend[ęe])[:,]? \/?(.+)$/iu, (m) => {
     if (!U.flag('commands')) return 'Komendy mam wyłączone (aplikacja → Alfa).'
@@ -118,10 +131,12 @@ function createCommands (ctx) {
   on(/^(zbuduj|postaw|wybuduj) ?(nam |mi )?(nowy |drugi |kolejny )?(mały |maly |duży |duzy |większy |wiekszy |wielki )?(dom|domek|chatk[ęe])(.*)$/iu, (m) => {
     const plan = /du[żz]y|wi[ęe]kszy/i.test(m[4] || '') ? 'duzy' : /wielki/i.test(m[4] || '') ? 'wielki' : 'dom'
     const sp = wood(m[6] || '')
+    const stTxt = (m[5] || '') + ' ' + (m[6] || '')
+    const style = /chat|bal|drewnian/i.test(stTxt) ? 'chata' : /kamien|dworek/i.test(stTxt) ? 'dworek' : /nowoczesn|modern/i.test(stTxt) ? 'nowoczesny' : /klasyczn/i.test(stTxt) ? 'klasyczny' : null
     const unfinished = !m[3] && lastHouse() && lastHouse().status !== 'gotowy' ? lastHouse() : null
     if (brain.has(j => j.kind === 'build')) return 'Już buduję — jak chcesz nowy, najpierw „stop”.'
     if (unfinished) { brain.add('build', { plan: unfinished.plan, id: unfinished.id, fix: true }, L()); return 'Kończę niedokończony dom na ' + unfinished.origin.join(' ') + '.' }
-    brain.add('build', { plan, wood: sp, near: U.arr(ownerSpot()) }, L()); return null
+    brain.add('build', { plan, wood: sp, style, near: U.arr(ownerSpot()) }, L()); return null
   })
   on(/^(popraw|dokończ|dokoncz|napraw|uzupełnij|uzupelnij)( ten| nasz| m[óo]j)? (dom|domek|budow[ęe])|^(dodaj|zr[óo]b|po[łl]ó[żz]) dach/iu, () => {
     const h = world.buildingAt(ownerSpot(), 3) && world.buildingAt(ownerSpot(), 3).made === 'Claude' ? world.buildingAt(ownerSpot(), 3) : lastHouse()

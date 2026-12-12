@@ -162,6 +162,22 @@ function createCombat (bot, ctx) {
 
     // creeper: uderz i odskocz (tarcza blokuje wybuch z przodu)
     if (e.name === 'creeper') {
+      // CREEPER: czas i odległość RAZEM. Zapalony wybucha po 30 tickach (1,5 s); bezpiecznie jest od ~6 bloków.
+      // Ucieczka sprintem to ~0,28 bloku/tick → potrzebuję (6 − odległość) / 0,28 ticków. Gdy zostało mniej (z zapasem)
+      // → uciekaj teraz (odwrócony, sprint do przodu, nie w krzaki). Gdy czasu dużo i pasek gotowy → uderz (odrzut) i odskocz.
+      if (U.flag('creeper')) {
+        const lit = Object.values(e.metadata || {}).some((v, i) => i >= 15 && i <= 17 && v === 1)
+        C.fuse = C.fuse || {}
+        if (lit) { if (C.fuse[e.id] == null) C.fuse[e.id] = C.t } else delete C.fuse[e.id]
+        const left = lit ? 30 - (C.t - C.fuse[e.id]) : Infinity
+        const need = Math.max(0, 6 - d) / 0.28
+        if (lit && left <= need + 4) { escape(e); return }
+        if (C.retreat > 0) { C.retreat--; escape(e); return }
+        stopMove()
+        if (d > 3.0) { if (!lit || d > 6) { shield(false); approach(e, d) } else escape(e); return }
+        if (ready() && left > need + 8) { hit(e); C.retreat = 12 } else { escape(e) }
+        return
+      }
       if (C.retreat > 0) {
         C.retreat--
         bot.setControlState('forward', false); press('back', true); bot.setControlState('sprint', false)
@@ -226,6 +242,16 @@ function createCombat (bot, ctx) {
     if (!C.bowDrawn) { try { bot.activateItem() } catch (err) {} C.bowDrawn = C.t; return true }
     if (C.t - C.bowDrawn >= 22) { try { bot.deactivateItem() } catch (err) {} C.bowDrawn = 0; C.lastAttack = C.t }
     return true
+  }
+
+  /** Ucieczka od celu: odwróć się i sprintuj do przodu (do tyłu nie da się sprintować); tarcza gdy jest; nie w krzaki. */
+  function escape (e) {
+    if (ctx.getGoalKind() === 'combat' && bot.pathfinder.goal) { bot.pathfinder.setGoal(null); ctx.setGoalKind(null) }
+    const me = bot.entity.position; const away = me.minus(e.position); const L = Math.max(0.1, Math.hypot(away.x, away.z))
+    bot.lookAt(me.offset(away.x / L * 4, 1.6, away.z / L * 4), true).catch(() => {})
+    bot.setControlState('back', false); bot.setControlState('left', false); bot.setControlState('right', false)
+    press('forward', true); bot.setControlState('sprint', !unsafe('forward'))
+    if (unsafe('forward')) press(unsafe('left') ? 'right' : 'left', true)
   }
 
   function approach (e, d) {

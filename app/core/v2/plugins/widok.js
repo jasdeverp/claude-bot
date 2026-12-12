@@ -48,8 +48,71 @@ module.exports = (ctx) => {
     const o = api.ownerPos(); return o ? o.pos.floored() : bot.entity.position.floored()
   }
 
+  // ---- ZDJĘCIE „OCZAMI BOTA” (jak zrzut ekranu, mała rozdzielczość): promień z oczu przez każdy piksel ----
+  // Bloki z kolorami, cieniowanie po ścianie i odległości, potwory na czerwono, gracze na fioletowo, niebo/ciemność.
+  function eye (o) {
+    const w = Math.max(16, Math.min(160, o.w || 48)); const h = Math.max(12, Math.min(120, o.h || Math.round(w * 0.66)))
+    const from = (o.from || bot.entity.position.offset(0, 1.62, 0))
+    const yaw = o.yaw != null ? o.yaw : bot.entity.yaw; const pitch = o.pitch != null ? o.pitch : bot.entity.pitch
+    const fov = (o.fov || 90) * Math.PI / 180; const tan = Math.tan(fov / 2)
+    const fwd = new Vec3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch))
+    const right = new Vec3(Math.cos(yaw), 0, -Math.sin(yaw))
+    const up = new Vec3(right.y * fwd.z - right.z * fwd.y, right.z * fwd.x - right.x * fwd.z, right.x * fwd.y - right.y * fwd.x)
+    const ents = Object.values(bot.entities).filter(e => e !== bot.entity && e.position && e.position.distanceTo(from) < 48)
+    const night = bot.time && bot.time.timeOfDay > 12540 && bot.time.timeOfDay < 23460
+    const rgb = Buffer.alloc(w * h * 3)
+    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+      const sx = (2 * (px + 0.5) / w - 1) * tan; const sy = (1 - 2 * (py + 0.5) / h) * tan * h / w
+      let d = fwd.plus(right.scaled(sx)).plus(up.scaled(sy)); const L = Math.hypot(d.x, d.y, d.z); d = d.scaled(1 / L)
+      let col = night ? [18, 22, 40] : (d.y > 0 ? [120, 167, 255] : [150, 180, 230])
+      // DDA przez kratki
+      let x = Math.floor(from.x), y = Math.floor(from.y), z = Math.floor(from.z)
+      const sX = Math.sign(d.x), sY = Math.sign(d.y), sZ = Math.sign(d.z)
+      const tdx = Math.abs(1 / d.x), tdy = Math.abs(1 / d.y), tdz = Math.abs(1 / d.z)
+      let tx = (sX > 0 ? x + 1 - from.x : from.x - x) * tdx, ty = (sY > 0 ? y + 1 - from.y : from.y - y) * tdy, tz = (sZ > 0 ? z + 1 - from.z : from.z - z) * tdz
+      let t = 0; let face = 1; let hitT = Infinity
+      for (let i = 0; i < 160 && t < 48; i++) {
+        if (tx < ty && tx < tz) { x += sX; t = tx; tx += tdx; face = 0 } else if (ty < tz) { y += sY; t = ty; ty += tdy; face = 1 } else { z += sZ; t = tz; tz += tdz; face = 2 }
+        const b = blockAt(new Vec3(x, y, z)); if (!b) continue
+        if (b.name === 'air' || b.name === 'cave_air' || (b.boundingBox === 'empty' && !/water|lava|torch|flower|grass|fern|bush|door/.test(b.name))) continue
+        const c = colorOf(b.name); const shade = (face === 1 ? (sY < 0 ? 1 : 0.55) : face === 0 ? 0.8 : 0.68) * Math.max(0.35, 1 - t / 60) * (night ? 0.55 : 1)
+        col = [c[0] * shade, c[1] * shade, c[2] * shade]; hitT = t; break
+      }
+      for (const e of ents) { // byty: prosty prostopadłościan
+        const hw = (e.width || 0.6) / 2; const eh = e.height || 1.8
+        const mn = [e.position.x - hw, e.position.y, e.position.z - hw]; const mx = [e.position.x + hw, e.position.y + eh, e.position.z + hw]
+        let t0 = 0, t1 = hitT; const o3 = [from.x, from.y, from.z], d3 = [d.x, d.y, d.z]; let ok = true
+        for (let k = 0; k < 3 && ok; k++) { if (Math.abs(d3[k]) < 1e-9) { if (o3[k] < mn[k] || o3[k] > mx[k]) ok = false; continue } let a = (mn[k] - o3[k]) / d3[k], bb = (mx[k] - o3[k]) / d3[k]; if (a > bb) [a, bb] = [bb, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, bb); if (t0 > t1) ok = false }
+        if (ok) { col = e.type === 'player' ? [200, 60, 230] : e.name === 'item' ? [255, 255, 255] : (/zombie|skeleton|creeper|spider|drowned|witch|enderman|husk|stray|phantom|slime/.test(e.name || '') ? [235, 30, 30] : [240, 190, 120]); hitT = t0 }
+      }
+      const i3 = (py * w + px) * 3; rgb[i3] = col[0]; rgb[i3 + 1] = col[1]; rgb[i3 + 2] = col[2]
+    }
+    return { w, h, rgb }
+  }
+  /** Zdjęcie albo „kostka” 6 zdjęć (N, E, S, W, góra, dół) z jednego miejsca – do obejrzenia budowli z każdej strony. */
+  function photo (opts) {
+    opts = opts || {}
+    const dir = opts.dir || OUT
+    const at = opts.at && opts.at !== 'bot' ? centerOf(opts.at).offset(0.5, 1.62, 0.5) : bot.entity.position.offset(0, 1.62, 0)
+    if (opts.mode === 'eye') {
+      const im = eye({ from: at, yaw: opts.yaw, pitch: opts.pitch, w: opts.w, fov: opts.fov })
+      const file = path.join(dir, opts.file || 'oczami.png'); fs.writeFileSync(file, png(im.w, im.h, im.rgb))
+      return { file, w: im.w, h: im.h }
+    }
+    const w = Math.max(16, Math.min(96, opts.w || 32))
+    const views = [['N', Math.PI * 0, 0], ['E', -Math.PI / 2, 0], ['S', Math.PI, 0], ['W', Math.PI / 2, 0], ['góra', 0, Math.PI / 2 - 0.001], ['dół', 0, -Math.PI / 2 + 0.001]]
+    const tiles = views.map(([n, yaw, pitch]) => Object.assign(eye({ from: at, yaw, pitch, w, h: w, fov: 90 }), { n }))
+    // arkusz 3×2 z odstępami
+    const G = 2; const SW = w * 3 + G * 2, SH = w * 2 + G
+    const sheet = Buffer.alloc(SW * SH * 3, 30)
+    tiles.forEach((t, i) => { const ox = (i % 3) * (w + G), oy = Math.floor(i / 3) * (w + G); for (let y = 0; y < w; y++) t.rgb.copy(sheet, ((oy + y) * SW + ox) * 3, y * w * 3, (y + 1) * w * 3) })
+    const file = path.join(dir, opts.file || 'kostka.png'); fs.writeFileSync(file, png(SW, SH, sheet))
+    return { file, w: SW, h: SH, order: 'górny rząd: N, E, S; dolny: W, góra, dół', at: U.arr(at) }
+  }
+
   function render (opts) {
     opts = opts || {}
+    if (opts.mode === 'eye' || opts.mode === 'cube') return photo(opts)
     const c = centerOf(opts.at || 'owner')
     const r = Math.max(8, Math.min(64, opts.r || 24))
     const S = opts.mode === 'side' ? 10 : 8 // pikseli na blok
@@ -123,6 +186,7 @@ module.exports = (ctx) => {
     ops: { view: async (q) => render(q) },
     commands: [
       [/^(pokaż|pokaz) (mapę|mape|widok|teren)/i, () => { const r = render({ at: 'owner', mode: 'top', r: 32 }); api.emit('view', r); return 'Narysowałem mapę wokół ciebie (plik widok/mapa.png).' }],
+      [/^(zr[óo]b )?(zdj[ęe]ci[ae]|zrzut|fot[kp][aię]?)( kostk[aęi])?/i, (m) => { const r = photo({ mode: m[3] ? 'cube' : 'eye' }); api.emit('view', r); return 'Zrobiłem ' + (m[3] ? 'kostkę zdjęć (6 stron)' : 'zdjęcie') + ' (plik widok/' + require('path').basename(r.file) + ').' }],
       [/^(pokaż|pokaz) przekr[óo]j/i, () => { const r = render({ at: 'owner', mode: 'side', r: 16 }); api.emit('view', r); return 'Narysowałem przekrój (plik widok/przekroj.png).' }]
     ]
   }

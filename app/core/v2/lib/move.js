@@ -46,11 +46,25 @@ function createMove (bot, world) {
     for (const [n, cost] of Object.entries(DANGER)) { const b = reg.blocksByName[n]; if (b && cost === Infinity) m.blocksToAvoid.add(b.id) }
     // (sprawdzane przy każdym kroku, więc przełączenie algorytmów w zakładce „Alfa” działa od razu; 2.1 = praktycznie zakaz)
     m.exclusionAreasStep.push((b) => { const c = b && DANGER[b.name]; return !c || c === Infinity ? 0 : (U.flag('danger') ? c : 1e6) })
+    // „nie wchodź do domu”: środek budowli z zakazem jest dla pathfindera nie do przejścia
+    m.exclusionAreasStep.push((b) => { if (!b || !b.position) return 0; const bd = world.buildingAt(b.position, 0); return bd && bd.noEnter ? 1e6 : 0 })
     m.scafoldingBlocks = Object.values(reg.itemsByName).filter(i => SCAFFOLD_RE.test(i.name) || /_planks$/.test(i.name)).map(i => i.id)
     Object.assign(m, o)
     return m
   }
   const M = {}
+  // PRZYCZYNA „kupek drewna/ziemi w losowych miejscach”: pathfinder stawiał rusztowanie (deski, ziemia) po drodze,
+  // a świat nie wiedział, że to bot – blok uchodził za cudzy i nikt go nie sprzątał. Teraz każdy blok postawiony
+  // bez zapowiedzi (czyli przez pathfinder) jest blokiem roboczym bota i znika przy sprzątaniu po zadaniu.
+  if (bot.placeBlock && !bot.placeBlock.__tracked) {
+    const orig = bot.placeBlock.bind(bot)
+    const wrapped = async (ref, face, ...rest) => {
+      try { const p = ref.position.plus(face); if (U.flag('tidy') && !world.isExpected(p)) world.expect(p, 'rusztowanie po drodze', 'temp') } catch (e) {}
+      return orig(ref, face, ...rest)
+    }
+    wrapped.__tracked = true
+    bot.placeBlock = wrapped
+  }
   M.moves = {
     safe: mk({ canDig: false, allow1by1towers: false }), // domyślny: bez kopania i stawiania
     work: mk({ canDig: true, allow1by1towers: true }) // tylko gdy zadanie ma zgodę
@@ -74,6 +88,15 @@ function createMove (bot, world) {
 
   // ---------- zamykanie drzwi za sobą ----------
   const doorWatch = new Map() // klucz -> {closedSeen, openedByMe, t, pos}
+  // drzwi otwarte przez bota (także przez pathfinder) – zapamiętaj, żeby na pewno zamknąć za sobą
+  if (bot.activateBlock && !bot.activateBlock.__doors) {
+    const origA = bot.activateBlock.bind(bot)
+    const wa = async (b, ...rest) => {
+      try { if (b && doorIds.has(b.type)) { const pr = b.getProperties(); const base = pr.half === 'upper' ? b.position.offset(0, -1, 0) : b.position; if (!pr.open) doorWatch.set(U.key(base), { pos: base, t: Date.now(), closedSeen: true, openedByMe: true, byMe: true }) } } catch (e) {}
+      return origA(b, ...rest)
+    }
+    wa.__doors = true; bot.activateBlock = wa
+  }
   const doorTimer = setInterval(() => {
     if (!bot.entity) return
     const me = bot.entity.position
@@ -82,7 +105,7 @@ function createMove (bot, world) {
       const pr = bl.getProperties(); if (pr.half === 'upper') continue
       const k = U.key(p); const w = doorWatch.get(k) || { pos: p, t: Date.now() }
       w.t = Date.now()
-      if (!pr.open) { w.closedSeen = true; w.openedByMe = false } else if (w.closedSeen && !ownerNear(p, 3)) w.openedByMe = true
+      if (!pr.open) { w.closedSeen = true; w.openedByMe = false; w.byMe = false } else if (w.closedSeen && (w.byMe || !ownerNear(p, 3))) w.openedByMe = true
       doorWatch.set(k, w)
     }
     for (const [k, w] of doorWatch) {
@@ -91,12 +114,13 @@ function createMove (bot, world) {
       const d = w.pos.offset(0.5, 0, 0.5).distanceTo(me)
       const bl = bot.blockAt(w.pos)
       if (!bl || !bl.getProperties().open) { doorWatch.delete(k); continue }
-      if (d > 1.8 && d < 4.3 && !ownerNear(w.pos, 1.5)) {
+      // zamknij, gdy już przeszedł (nie stoi w drzwiach), a jeszcze sięga ręką; nie zamykaj komuś przed nosem (ktoś w progu)
+      if (d > (U.flag('doors') ? 1.4 : 1.8) && d < 4.4 && !ownerNear(w.pos, U.flag('doors') ? 0.9 : 1.5)) {
         doorWatch.delete(k)
         bot.activateBlock(bl).catch(() => {})
       }
     }
-  }, 300)
+  }, U.flag('doors') ? 150 : 300)
   const ownerNear = (p, r) => Object.values(bot.players).some(pl => pl.entity && pl.username !== bot.username && pl.entity.position.distanceTo(p.offset(0.5, 0, 0.5)) < r)
 
   // ---------- CIAŁO 2 bloki wysokości: jedna miara „czy się tu zmieszczę” dla całego bota ----------

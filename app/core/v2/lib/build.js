@@ -48,7 +48,66 @@ function houseBlueprint (W, D, v2) {
   const top = Math.max(...blocks.map(b => b.p[1]))
   return { W, D, blocks, furniture, door: [doorX, 1, 0], top, name: `dom ${W}x${D}` }
 }
-const PLANS = { dom: (v2) => houseBlueprint(5, 5, v2), duzy: (v2) => houseBlueprint(7, 7, v2), wielki: (v2) => houseBlueprint(9, 7, v2) }
+// ---------- STYLE (nowe budowanie): najpierw styl, potem projekt – za każdym razem trochę inny dom ----------
+// Materiały: jeden gatunek drewna (kłody, deski) + bruk + szkło – tak jak zasada „dom z jednego drewna”.
+// Dachy schodkowe zawsze opierają się na warstwie niżej (każda warstwa węższa o 1) – równy sufit i nic nie wisi.
+const STYLES = {
+  klasyczny: { name: 'klasyczny', roof: 'hip', wall: () => 'PLANKS', win: 'single' },
+  chata: { name: 'chata z bali', roof: 'gable', wall: () => 'LOG', win: 'single' },
+  dworek: { name: 'kamienny dworek', roof: 'hip', wall: (y) => y === 1 ? 'FOUND' : 'PLANKS', win: 'double' },
+  nowoczesny: { name: 'nowoczesny', roof: 'flat', wall: (y) => y === 3 ? 'PLANKS' : 'FOUND', win: 'strip' }
+}
+const STYLE_PL = { klasyczny: 'klasyczny', chata: 'chata', bale: 'chata', drewniany: 'chata', kamienny: 'dworek', dworek: 'dworek', nowoczesny: 'nowoczesny', modern: 'nowoczesny' }
+function styledBlueprint (W, D, styleId) {
+  const st = STYLES[styleId] || STYLES.klasyczny
+  const blocks = []; const seen = new Set()
+  const add = (x, y, z, m, extra) => { const k = x + ',' + y + ',' + z; if (seen.has(k)) return; seen.add(k); blocks.push(Object.assign({ p: [x, y, z], m }, extra || {})) }
+  const isCorner = (x, z) => (x === 0 || x === W - 1) && (z === 0 || z === D - 1)
+  const isEdge = (x, z) => x === 0 || x === W - 1 || z === 0 || z === D - 1
+  const doorX = Math.floor(W / 2)
+  const win = (x, z, y) => {
+    if (isCorner(x, z) || (x === doorX && z === 0)) return false
+    if (st.win === 'strip') return y === 2 && (x % 2 === 1 || z % 2 === 1)
+    const mid = (z === 0 || z === D - 1) ? Math.abs(x - doorX) === 2 || (st.win === 'double' && Math.abs(x - doorX) === 3) : Math.abs(z - Math.floor(D / 2)) <= (st.win === 'double' ? 1 : 0)
+    return y === 2 && mid
+  }
+  for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) add(x, 0, z, isCorner(x, z) ? 'LOG' : isEdge(x, z) ? 'FOUND' : 'PLANKS')
+  for (let y = 1; y <= 3; y++) for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) {
+    if (!isEdge(x, z)) continue
+    if (x === doorX && z === 0 && y <= 2) continue
+    if (win(x, z, y)) { add(x, y, z, 'GLASS'); continue }
+    add(x, y, z, isCorner(x, z) ? 'LOG' : st.wall(y))
+  }
+  if (st.roof === 'flat') { // płaski strop + attyka
+    for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) add(x, 4, z, 'PLANKS', { roof: true })
+    for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) if (isEdge(x, z)) add(x, 5, z, 'FOUND', { roof: true })
+  } else if (st.roof === 'gable') { // dwuspadowy: warstwy węższe w osi z, szczyty zamknięte
+    for (let k = 0; ; k++) {
+      const z1 = -1 + k, z2 = D - k; if (z1 > z2) break
+      for (let x = -1; x <= W; x++) for (let z = z1; z <= z2; z++) {
+        const edge = z <= z1 + 1 || z >= z2 - 1 || x <= 0 || x >= W - 1
+        if (k === 0 || edge || z2 - z1 <= 2) add(x, 4 + k, z, (x === -1 || x === W) && k > 0 ? 'PLANKS' : 'PLANKS', { roof: true })
+      }
+    }
+  } else { // czterospadowy schodkowy (jak klasyczny), każda warstwa na pełnej warstwie niżej
+    for (let k = 0; ; k++) {
+      const x1 = -1 + k, x2 = W - k, z1 = -1 + k, z2 = D - k
+      if (x2 - x1 < 0 || z2 - z1 < 0) break
+      for (let x = x1; x <= x2; x++) for (let z = z1; z <= z2; z++) {
+        const edge = x <= x1 + 1 || x >= x2 - 1 || z <= z1 + 1 || z >= z2 - 1
+        if (k === 0 || edge) add(x, 4 + k, z, k === 0 && (x === -1 || x === W || z === -1 || z === D) ? 'PLANKS' : 'PLANKS', { roof: true })
+      }
+    }
+  }
+  const furniture = [{ p: [1, 1, D - 2], m: 'TABLE' }, { p: [W - 2, 1, D - 2], m: 'CHEST' }, { p: [1, 1, 1], m: 'TORCH' }, { p: [W - 2, 1, 1], m: 'TORCH' }]
+  if (W >= 7) furniture.push({ p: [W - 2, 1, D - 3], m: 'FURNACE' })
+  for (const p of [[doorX - 1, 1, -1], [doorX + 1, 1, -1], [-1, 1, -1], [W, 1, -1], [-1, 1, D], [W, 1, D]]) furniture.push({ p, m: 'TORCH', outside: true })
+  const top = Math.max(...blocks.map(b => b.p[1]))
+  return { W, D, blocks, furniture, door: [doorX, 1, 0], top, name: `${st.name} ${W}x${D}`, style: styleId }
+}
+// rozmiary: lekko różne za każdym razem (styl i wymiary losowane, ale nie taki sam jak poprzedni dom)
+const SIZES = { dom: [[5, 5], [5, 6], [6, 5]], duzy: [[7, 7], [7, 6], [8, 7]], wielki: [[9, 7], [9, 8], [10, 7]] }
+const PLANS = { dom: (v2, st, sz) => v2 ? styledBlueprint(...(sz || [5, 5]), st) : houseBlueprint(5, 5, v2), duzy: (v2, st, sz) => v2 ? styledBlueprint(...(sz || [7, 7]), st) : houseBlueprint(7, 7, v2), wielki: (v2, st, sz) => v2 ? styledBlueprint(...(sz || [9, 7]), st) : houseBlueprint(9, 7, v2) }
 const PLAN_PL = { dom: 'mały dom', duzy: 'duży dom', wielki: 'wielki dom' }
 
 const woodOf = (n) => n.replace(/^stripped_/, '').replace(/_(log|stem|wood|hyphae|planks)$/, '')
@@ -103,7 +162,15 @@ function createBuildJob () {
       const { bot, act, world, brain } = ctx
       const a = job.args; const cp = job.cp
       const v2 = U.flag('build2')
-      const plan = (PLANS[a.plan] || PLANS.dom)(v2)
+      // nowe budowanie: najpierw styl i wymiary (z polecenia albo inny niż ostatnio) – zapamiętane w postępie zadania
+      if (v2 && !cp.style) {
+        const hist = ctx.store.get('style', () => ({ last: [] }))
+        const keys = Object.keys(STYLES)
+        cp.style = (a.style && STYLE_PL[a.style]) || keys.filter(k => !hist.last.includes(k))[Math.floor(Math.random() * Math.max(1, keys.filter(k => !hist.last.includes(k)).length))] || 'klasyczny'
+        const opts = SIZES[a.plan] || SIZES.dom; cp.size = opts[Math.floor(Math.random() * opts.length)]
+        hist.last = [cp.style].concat(hist.last).slice(0, 2); ctx.store.mark('style')
+      }
+      const plan = (PLANS[a.plan] || PLANS.dom)(v2, cp.style, cp.size)
       // --- budowla do poprawy: ta sama działka i gatunek ---
       if (a.id && !cp.origin) {
         const b = world.building(a.id); if (!b || !b.origin) return { ok: false, why: 'nie pamiętam tej budowy' }
@@ -171,6 +238,29 @@ function createBuildJob () {
       const torchesNeed = plan.furniture.filter(f => f.m === 'TORCH').length
       if (act.count('torch') < torchesNeed && (act.count('coal') || act.count('charcoal'))) { if (!act.count('stick')) await act.craft(sig, { item: 'stick', count: 4 }, job); await act.craft(sig, { item: 'torch', count: Math.ceil((torchesNeed - act.count('torch')) / 4) * 4 }, job) }
       if (v2 && plan.furniture.some(f => f.m === 'FURNACE') && !act.count('furnace') && act.count(/^(cobblestone|cobbled_deepslate|blackstone)$/) >= 8) await act.craft(sig, { item: 'furnace', count: 1 }, job)
+
+      // --- drzewa w obrysie i tuż przy nim: CAŁE (nie tylko gałęzie/liście w obrysie – inaczej zostaje pół drzewa przy ścianie) ---
+      if (!cp.trees && U.flag('tidy')) {
+        cp.removedTrees = cp.removedTrees || []
+        const { chopTree } = require('./jobs')
+        for (let guard = 0; guard < 12; guard++) {
+          U.check(sig)
+          let log = null
+          for (let y = O.y; y <= O.y + plan.top + 6 && !log; y++) for (let x = O.x - 2; x <= O.x + plan.W + 1 && !log; x++) for (let z = O.z - 2; z <= O.z + plan.D + 1 && !log; z++) {
+            const b = bot.blockAt(new Vec3(x, y, z)); if (b && /_log$|_stem$/.test(b.name) && !world.isProtected(b.position, b.name) && !world.isManMade(b.name)) log = b
+          }
+          if (!log) break
+          const species = log.name.replace(/_(log|stem)$/, '')
+          // pień: najniższa kłoda tego gatunku połączona z tą (gałąź w obrysie może należeć do drzewa obok)
+          let base = log.position; const seen = new Set([U.key(base)]); const q = [base]
+          while (q.length && seen.size < 120) { const p = q.shift(); if (p.y < base.y) base = p; for (const [dx, dy, dz] of [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [1, -1, 0], [-1, -1, 0], [0, -1, 1], [0, -1, -1]]) { const n = p.offset(dx, dy, dz); const k = U.key(n); if (seen.has(k)) continue; seen.add(k); const nb = bot.blockAt(n); if (nb && nb.name === log.name) q.push(n) } }
+          brain.step('ścinam całe drzewo przy budowie (' + U.fmt(base) + ')')
+          await chopTree(ctx, job, sig, { base, species })
+          cp.removedTrees.push({ pos: U.arr(base), species })
+          const still = bot.blockAt(log.position); if (still && still.name === log.name) break // nie dał rady – nie kręć się
+        }
+        cp.trees = true
+      }
 
       // --- teren: usuń to, co przeszkadza w obrysie (trawa, kwiaty, ziemia ponad poziomem) ---
       if (!cp.cleared) {
@@ -245,6 +335,21 @@ function createBuildJob () {
         if (r.ok && f.m === 'TABLE') cp.table = true
         if (r.ok && f.m === 'CHEST') cp.chest = true
       }
+      // --- nowe budowanie: za każde ścięte drzewo sadzonka kawałek od domu (wygląd), nie na drodze do drzwi ---
+      if (v2 && (cp.removedTrees || []).length && !cp.replanted) {
+        for (const t of cp.removedTrees) {
+          U.check(sig)
+          const sap = act.findItem(new RegExp('^' + t.species + '_sapling$')) || act.findItem(/_sapling$/); if (!sap) break
+          let spot = null
+          for (let r = 4; r <= 8 && !spot; r++) for (let k = 0; k < 12 && !spot; k++) {
+            const x = Math.round(O.x + plan.W / 2 + Math.cos(k / 12 * Math.PI * 2 + r) * (plan.W / 2 + r)); const z = Math.round(O.z + plan.D / 2 + Math.sin(k / 12 * Math.PI * 2 + r) * (plan.D / 2 + r))
+            if (z < O.z && Math.abs(x - (O.x + plan.door[0])) <= 2) continue // przed drzwiami zostaw przejście
+            for (let y = O.y + 2; y >= O.y - 3; y--) { const g = bot.blockAt(new Vec3(x, y, z)); const up = bot.blockAt(new Vec3(x, y + 1, z)); const up2 = bot.blockAt(new Vec3(x, y + 2, z)); if (g && /^(grass_block|dirt|podzol|coarse_dirt|rooted_dirt)$/.test(g.name) && up && up.name === 'air' && up2 && up2.name === 'air') { spot = new Vec3(x, y + 1, z); break } }
+          }
+          if (spot) await act.place(sig, { pos: U.arr(spot), item: sap.name, tag: 'drzewo' }, job)
+        }
+        cp.replanted = true
+      }
       // --- sprawdzenie: liczę bloki na żywo, nie wierzę sobie na słowo ---
       const left = todo()
       const d = world.detectBuilding(O.offset(plan.door[0], 1, 0), { minBlocks: 10 })
@@ -260,7 +365,7 @@ function createBuildJob () {
         const why = Object.entries(failed).map(([k, v]) => `${k} (${v})`).join(', ') || 'nie wszystko się postawiło'
         return { ok: false, why: `prawie gotowe — brakuje ${left.length} bloków (np. ${left.slice(0, 3).map(b => U.fmt(O.offset(...b.p))).join(', ')}): ${why}. Napisz „popraw dom”, dokończę`, missing: left.map(b => U.arr(O.offset(...b.p))) }
       }
-      return { ok: true, say: `Dom gotowy (${plan.name}, ${W}). Drzwi od północy.` }
+      return { ok: true, say: `Dom gotowy (${plan.name}, ${W}${cp.style ? ', styl: ' + (STYLES[cp.style] || {}).name : ''}). Drzwi od północy.` }
     }
   }
 
@@ -340,4 +445,4 @@ function createBuildJob () {
   return J
 }
 
-module.exports = { createBuildJob, houseBlueprint, PLANS }
+module.exports = { createBuildJob, houseBlueprint, styledBlueprint, PLANS, STYLES }
