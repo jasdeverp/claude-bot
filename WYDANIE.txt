@@ -1,0 +1,8 @@
+# RODZAJ WYDANIA – numer wersji nadaje GitHub sam (od ostatniego wydania w Releases):
+#   poprawka      → np. 2.5.2 → 2.5.3   (same naprawy błędów)
+#   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
+#   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
+rodzaj: poprawka
+
+# Co nowego (trafia do opisu wydania na GitHubie):
+- Spójne nazwy: każdy commit, przebieg budowania i wydanie nazywa się „Claude Bot vX.Y.Z”
