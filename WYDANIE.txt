@@ -1,0 +1,10 @@
+# RODZAJ WYDANIA – numer wersji nadaje GitHub sam (od ostatniego wydania w Releases):
+#   poprawka      → np. 2.5.2 → 2.5.3   (same naprawy błędów)
+#   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
+#   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
+rodzaj: poprawka
+
+# Co nowego (trafia do opisu wydania na GitHubie):
+- Kostka zdjęć od nowa: 12 prawdziwych zdjęć 3D budowli – najpierw 6 z zewnątrz (z ukosa, trochę z góry, z okolicą), potem 6 od środka (góra, dół, przód, tył, lewo, prawo); dokładne dane o dziurach i nierównościach w opisie; nowy projekt nadpisuje stary
+- Aktualizacje: przycisk zależy od rodzaju wydania – „Dodaj poprawkę”, „Zaktualizuj” albo „Zaktualizuj (duża aktualizacja)”; usunięty zbędny przycisk „Wróć do wersji z aplikacji”
+- Numer wersji nadaje GitHub sam na podstawie pliku WYDANIE.txt

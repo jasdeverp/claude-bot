@@ -1,0 +1,214 @@
+// JEDEN MÓZG DECYZJI. Priorytety: INSTYNKT (lawa, tonięcie, wrogowie, mało HP — co tick) → POLECENIA/ZADANIA (stos:
+// najnowsze polecenie na górze) → RUTYNA (pilnuje bazy, śpi w nocy, je, trzyma się blisko Piotrka).
+// Ciałem steruje zawsze TYLKO jedna rzecz naraz (bieżąca). Zmiana = przerwij bieżącą, poczekaj aż puści ciało, zacznij nową.
+// Zawsze jest jeden stan: co robię, po co i dla kogo (+ bieżący krok). Zadania mają id; przerwane wracają same,
+// a gotowe / anulowane NIGDY nie wracają.
+'use strict'
+const U = require('./util')
+
+const OPEN = new Set(['czeka', 'trwa', 'wstrzymane'])
+const TERMINAL = new Set(['gotowe', 'nieudane', 'anulowane'])
+
+function createBrain (ctx) {
+  const { bot, world, move, store, chat } = ctx
+  const S = store.get('zadania', () => ({ jobs: [], hist: [], nextId: 1 }))
+  // po restarcie: to, co trwało, jest wstrzymane (wznowi się samo)
+  for (const j of S.jobs) if (j.status === 'trwa') j.status = 'wstrzymane'
+  const save = () => store.mark('zadania')
+  const B = { cur: null, lastFail: null, stepText: null, stepT: 0, lastFailSay: {} }
+  /** Zapis postępu od razu na dysk (ważne zadania: budowa – po kilku blokach, żeby po wyrzuceniu/restarcie nic nie zginęło). */
+  B.checkpoint = () => { save(); try { store.flush() } catch (e) {} }
+  let JOBS = ctx.JOBS
+  B.setJobs = (J) => { JOBS = J }
+
+  // ---------- stan (prawda o sobie) ----------
+  B.step = (t) => { B.stepText = t; B.stepT = Date.now() }
+  B.describe = () => {
+    const parts = []
+    const e = bot.entity
+    if (bot.isSleeping) parts.push('leżę w łóżku')
+    else if (e && e.isInWater) parts.push('pływam')
+    else if (bot.pathfinder.isMoving()) parts.push('idę')
+    else parts.push('stoję')
+    const c = B.cur
+    if (c && c.type === 'reflex') parts.push(c.label)
+    else if (c && c.type === 'job') {
+      const j = c.job
+      parts.push(j.label + (j.progress ? ` (${j.progress})` : '') + (j.for && j.for !== 'ja' ? ` — dla ${j.for}` : '') + (j.why ? `, bo ${j.why}` : ''))
+      if (B.stepText && Date.now() - B.stepT < 20000) parts.push('teraz: ' + B.stepText)
+    } else parts.push(routineText())
+    const held = bot.heldItem ? bot.heldItem.name : null
+    if (held) parts.push('w ręce: ' + held)
+    const paused = S.jobs.filter(j => j.status === 'wstrzymane' && (!c || c.job !== j))
+    if (paused.length) parts.push('wstrzymane: ' + paused.map(j => j.label).join(', '))
+    const asking = S.jobs.find(j => j.status === 'pyta'); if (asking) parts.push('czekam na odpowiedź: ' + asking.question)
+    return parts.join('; ')
+  }
+  B.brief = () => ({
+    doing: B.cur ? (B.cur.type === 'job' ? B.cur.job.label : B.cur.type === 'reflex' ? B.cur.label : routineText()) : 'nic',
+    job: B.cur && B.cur.job ? { id: B.cur.job.id, kind: B.cur.job.kind, for: B.cur.job.for, by: B.cur.job.by, progress: B.cur.job.progress } : null,
+    step: B.stepText, queue: S.jobs.filter(j => OPEN.has(j.status) || j.status === 'pyta').map(j => ({ id: j.id, label: j.label, status: j.status })),
+    last_fail: B.lastFail, text: B.describe()
+  })
+  let routineState = 'pilnuję bazy'
+  const routineText = () => routineState
+
+  // ---------- zadania ----------
+  /** Dodaj zadanie na górę stosu (wyprzedza bieżące; bieżące wróci po nim). */
+  B.add = (kind, args, meta) => {
+    meta = meta || {}
+    if (!JOBS[kind]) throw new Error('nieznane zadanie: ' + kind)
+    // tryby otwarte (chodź/czekaj) zastępują się nawzajem, nie piętrzą
+    if (JOBS[kind].open) for (const j of S.jobs) if (OPEN.has(j.status) && JOBS[j.kind] && JOBS[j.kind].open) endJob(j, 'anulowane', 'zastąpione')
+    const job = {
+      id: S.nextId++, kind, args: args || {}, label: meta.label || JOBS[kind].label(args || {}), why: meta.why || null,
+      for: meta.for || U.owner(), by: meta.by || 'bot', grants: meta.grants || {}, status: 'czeka', t: Date.now(), cp: {}
+    }
+    S.jobs.push(job); save()
+    U.emit('job_added', { id: job.id, kind, label: job.label, by: job.by })
+    kick()
+    return job
+  }
+  B.get = (id) => S.jobs.find(j => j.id === id) || S.hist.find(j => j.id === id) || null
+  B.jobs = () => S.jobs
+  B.history = (n) => S.hist.slice(-(n || 10))
+  B.top = () => { for (let i = S.jobs.length - 1; i >= 0; i--) if (OPEN.has(S.jobs[i].status)) return S.jobs[i]; return null }
+  B.has = (pred) => S.jobs.some(j => OPEN.has(j.status) && pred(j))
+
+  function endJob (job, status, why, res) {
+    if (TERMINAL.has(job.status)) return
+    job.status = status; job.end = Date.now(); if (why) job.result = why
+    S.jobs = S.jobs.filter(j => j !== job)
+    S.hist.push({ id: job.id, kind: job.kind, label: job.label, status, why: why || null, by: job.by, t: job.t, end: job.end })
+    if (S.hist.length > 80) S.hist.splice(0, S.hist.length - 80)
+    save()
+    if (status !== 'anulowane' || job.kind === 'build') { try { ctx.afterJob && ctx.afterJob(job, status) } catch (e) { U.log('afterJob: ' + e.message) } }
+    U.emit('job_done', { id: job.id, kind: job.kind, label: job.label, status, ok: status === 'gotowe', why: why || null, by: job.by, result: res ? strip(res) : undefined })
+    if (B.cur && B.cur.job === job && !B.cur.done) { B.cur.sig.abort(status); move.stop() }
+  }
+  const strip = (r) => { try { const o = Object.assign({}, r); delete o.window; return JSON.parse(JSON.stringify(o)) } catch (e) { return null } }
+  /** Anuluj zadanie (id), kilka (predykat) albo wszystko ('all'). Anulowane nigdy nie wraca. */
+  B.cancel = (sel, why) => {
+    const list = S.jobs.filter(j => (OPEN.has(j.status) || j.status === 'pyta') && (sel === 'all' || j.id === sel || (typeof sel === 'function' && sel(j))))
+    for (const j of list) endJob(j, 'anulowane', why || 'polecenie')
+    kick()
+    return list.map(j => j.label)
+  }
+  /** Zapytaj „na pewno?” — zadanie czeka (inne mogą iść), aż Piotrek odpowie. */
+  B.ask = (job, question) => {
+    job.status = 'pyta'; job.question = question; job.askT = Date.now(); save()
+    chat.say(question, { to: job.for })
+    U.emit('confirm_needed', { id: job.id, label: job.label, question })
+    throw new U.Abort('czekam na potwierdzenie')
+  }
+  B.pendingQuestion = () => S.jobs.find(j => j.status === 'pyta') || null
+  B.answer = (yes) => {
+    const j = B.pendingQuestion(); if (!j) return null
+    if (yes) { j.confirmed = true; j.status = 'czeka'; save(); kick(); return j }
+    endJob(j, 'anulowane', 'brak potwierdzenia'); return j
+  }
+
+  // ---------- wykonawca: jedna rzecz naraz ----------
+  let switching = false
+  const instinct = ctx.instinct
+  let kickT = null
+  const kick = () => { clearTimeout(kickT); kickT = setTimeout(() => tick().catch(e => U.log('brain: ' + (e.stack || e.message))), 0) }
+  async function tick () {
+    if (switching || !bot.entity) return
+    // potwierdzenia, które wiszą za długo
+    for (const j of S.jobs) if (j.status === 'pyta' && Date.now() - j.askT > 180000) { endJob(j, 'anulowane', 'brak odpowiedzi na pytanie'); chat.say('Nie dostałem odpowiedzi — nie robię: ' + j.label + '.', { to: j.for }) }
+    let want = null
+    const r = instinct && instinct.check(B.cur)
+    if (r) want = { type: 'reflex', key: 'r:' + r.kind, label: r.label, run: r.run, kind: r.kind }
+    else {
+      const sj = ctx.needs && ctx.needs(B.top())
+      if (sj) B.add(sj.kind, sj.args, sj.meta)
+      const j = B.top()
+      want = j ? { type: 'job', key: 'j:' + j.id, job: j } : { type: 'routine', key: 'routine' }
+    }
+    const c = B.cur
+    if (c && !c.done) {
+      if (c.key === want.key) return
+      if (c.type === 'reflex' && want.type !== 'reflex') return // odruch kończy się sam (krótki)
+      if (c.type === 'reflex' && want.type === 'reflex' && !r.urgent) return
+    }
+    switching = true
+    try {
+      if (c && !c.done) {
+        c.sig.abort(want.type === 'reflex' ? 'odruch: ' + want.label : 'coś ważniejszego')
+        move.stop()
+        await Promise.race([c.promise, U.sleep(4000)])
+        if (c.job && OPEN.has(c.job.status)) { c.job.status = 'wstrzymane'; c.job.pausedBy = want.type === 'job' ? want.job.by : want.type; save() }
+      }
+      start(want)
+    } finally { switching = false }
+  }
+  function start (w) {
+    const sig = U.signal()
+    const cur = Object.assign({ sig, t: Date.now(), done: false }, w)
+    B.cur = cur; B.stepText = null
+    let p
+    if (w.type === 'job') {
+      const j = w.job
+      if (j.status !== 'trwa') {
+        // „Wracam do…” tylko po przerwie od polecenia Piotrka — nie po każdej walce, jedzeniu czy śnie (bez spamu)
+        const resumed = j.status === 'wstrzymane'; const by = j.pausedBy; j.status = 'trwa'; j.pausedBy = null
+        if (resumed && j.by !== 'sonnet' && j.by !== 'bot' && !JOBS[j.kind].open && (by === 'bot-local' || by === 'sonnet')) chat.say('Wracam do: ' + j.label + '.', { to: j.for })
+        save()
+      }
+      p = Promise.resolve().then(async () => { if (bot.isSleeping && j.kind !== 'sleep') await bot.wake().catch(() => {}); return JOBS[j.kind].run(ctx, j, sig) })
+    } else if (w.type === 'reflex') {
+      const shot = /lawa|tonę|uciekam|creeper/.test(w.kind) && ctx.photo ? ctx.photo(w.kind) : null
+      U.emit('reflex', { kind: w.kind, label: w.label, hp: Math.round(bot.health), pos: U.arr(bot.entity.position), job: B.top() ? B.top().label : null, photo: shot })
+      p = Promise.resolve().then(() => w.run(sig))
+    } else p = routine(sig)
+    cur.promise = p.then((res) => done(cur, res, null), (err) => done(cur, null, err))
+  }
+  function done (cur, res, err) {
+    cur.done = true
+    if (B.cur === cur) { move.stop() }
+    const j = cur.job
+    if (j && !TERMINAL.has(j.status)) {
+      if (err && err.abort) { if (j.status === 'trwa') j.status = 'wstrzymane'; save() } else if (err) {
+        U.log('zadanie ' + j.label + ' — błąd: ' + (err.stack || err.message))
+        failJob(j, 'błąd: ' + err.message)
+      } else if (res && res.ok === false) failJob(j, res.why || 'nie wyszło', res)
+      else if (res && res.keep) { j.status = 'wstrzymane'; save() } else {
+        endJob(j, 'gotowe', null, res)
+        if (j.by !== 'sonnet' && res && res.say) chat.say(res.say, { to: j.for })
+      }
+    }
+    if (B.cur === cur) B.cur = null
+    kick()
+  }
+  function failJob (j, why, res) {
+    B.lastFail = { label: j.label, why, t: Date.now() }
+    endJob(j, 'nieudane', why, res)
+    // zadania, które bot zaczął sam (sen, jedzenie): mów o porażce najwyżej raz na 5 min, żeby nie spamować
+    const quiet = j.by === 'bot' && Date.now() - (B.lastFailSay[j.kind] || 0) < 300000
+    if (j.by !== 'sonnet' && !quiet) { chat.say(`Nie wyszło: ${j.label} — ${why}.`, { to: j.for }); if (j.by === 'bot') B.lastFailSay[j.kind] = Date.now() }
+    // do przemyślenia: Sonnet dostaje problem z sytuacją i może zaproponować inny sposób
+    U.emit('think', { problem: j.label + ': ' + why, job: { id: j.id, kind: j.kind, args: j.args, by: j.by, for: j.for }, tried: res && res.tried, situation: ctx.situation() })
+  }
+
+  // ---------- rutyna (gdy nie ma zadań) ----------
+  async function routine (sig) {
+    let lastLook = 0
+    while (true) {
+      U.check(sig)
+      const r = ctx.routineStep && await ctx.routineStep(sig, (t) => { routineState = t })
+      if (!r) {
+        if (Date.now() - lastLook > 3000) { lastLook = Date.now(); const o = ctx.ownerEntity(); if (o && o.position.distanceTo(bot.entity.position) < 16) bot.lookAt(o.position.offset(0, 1.6, 0)).catch(() => {}) }
+        await U.wait(sig, 700)
+      }
+    }
+  }
+
+  const timer = setInterval(() => tick().catch(e => U.log('brain: ' + (e.stack || e.message))), 200)
+  B.stop = () => { clearInterval(timer); if (B.cur && !B.cur.done) B.cur.sig.abort('wyłączam się') }
+  B.kick = kick
+  B.isBusy = () => !!(B.cur && B.cur.type !== 'routine')
+  return B
+}
+
+module.exports = { createBrain, OPEN, TERMINAL }
