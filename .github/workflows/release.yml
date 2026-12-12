@@ -1,0 +1,65 @@
+# Buduje aplikację na Macu (Apple Silicon) w chmurze GitHuba.
+# - każdy push: testy + zbudowana aplikacja do pobrania w zakładce Actions (artefakt)
+# - tag v* (np. v2.0.1): wydanie w Releases: pełna aplikacja (.zip) + mała poprawka (poprawka.json),
+#   którą aplikacja pobiera sama, gdy zmienił się tylko kod (bez nowych bibliotek)
+name: Zbuduj Claude Bot
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-latest   # Apple Silicon (arm64)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalacja
+        run: npm ci
+
+      - name: Testy
+        run: npm test
+
+      - name: Skąd brać aplikacji aktualizacje (to repozytorium)
+        run: echo "{\"repo\":\"${{ github.repository }}\"}" > app/update-repo.json
+
+      - name: Budowanie aplikacji
+        run: npm run pack:mac
+
+      - name: Poprawka (sam kod, kilkaset KB)
+        run: npm run patch
+
+      - name: Podpis ad-hoc (żeby macOS na Apple Silicon uruchomił aplikację)
+        run: codesign --force --deep --sign - "dist/Claude Bot-darwin-arm64/Claude Bot.app"
+
+      - name: Pakowanie
+        run: |
+          cd dist
+          ditto -c -k --keepParent "Claude Bot-darwin-arm64" "../Claude-Bot-mac-arm64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Claude-Bot-mac-arm64
+          path: |
+            Claude-Bot-mac-arm64.zip
+            dist/poprawka.json
+
+      - name: Wydanie (tylko dla tagów v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Claude-Bot-mac-arm64.zip
+            dist/poprawka.json
+          generate_release_notes: true

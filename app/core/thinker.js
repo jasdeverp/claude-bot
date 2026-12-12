@@ -1,0 +1,191 @@
+'use strict'
+// MYŚLICIEL — myśląca część bota, gdy nie słucha Claude z aplikacji (Ollama, API zgodne z OpenAI, Claude API).
+// Robi to samo co Claude przez cb.py: dostaje te same zdarzenia (rozmowa, porażka zadania, punkt z listy,
+// wynik swojego zadania) i odpowiada tymi samymi operacjami (plan, zadanie, zapytanie o świat, say).
+// Ciałem dalej steruje jeden mózg bota (te same zabezpieczenia, jeden głos w czacie).
+const models = require('./models')
+const bridge = require('./bridge')
+
+// operacje, których model może użyć (bez furtki js i restartu)
+const ALLOWED = new Set(['say', 'state', 'query', 'jobs', 'inv', 'cancel', 'confirm', 'do', 'plan', 'job', 'todo', 'base', 'bed', 'place', 'building', 'view', 'cmd'])
+const INSTANT = new Set(['state', 'query', 'jobs', 'inv', 'todo', 'building'])
+const THINK_HINT = {
+  low: 'Think briefly before answering.',
+  medium: 'Think step by step: what is needed (materials, tools), where, in what order, what can go wrong.',
+  high: 'Think very carefully: consider several plans, materials, dangers and choose the most reliable one.'
+}
+
+function systemPrompt (c, cfg) {
+  const name = c.bot.username
+  const owner = c.ownerName() || 'the owner'
+  const jobs = Object.keys(c.JOBS).filter(k => k !== 'prim' && k !== 'plan')
+  const t = cfg.ai.thinking || {}
+  return `You are the thinking part of ${name}, a Minecraft player bot (Java ${c.bot.version}). The bot's body already handles reflexes, fighting, eating, sleeping and simple Polish commands by itself. You talk with players and plan things the bot cannot do alone. Players see ONE player "${name}" — never mention models, brains, AI or handing over.
+Owner: ${owner}. Chat in Polish, casual, short (1–2 sentences).
+
+Reply with ONE JSON object only:
+{"thought":"short plan","say":"Polish chat message or empty","ops":[...],"done":true|false}
+- "ops" run in order. Results of state/query/jobs/inv/todo come back to you in the next round (set done=false to see them).
+- Jobs/plans run in the background; their result arrives later as a "job_done" event. Do not say "done" before that.
+- Max 6 ops per reply. Use only the ops below.
+
+OPS
+{"op":"job","kind":"<one of: ${jobs.join(', ')}>","args":{...}}  ready jobs, e.g. collect {count,species}, build {plan:"dom"|"duzy"|"wielki",wood?}, farm {harvest?}, goto {pos,range} or {name}, stairs {depth}, deposit, cleanup, recover
+{"op":"plan","goal":"...","steps":[{"do":...},...],"done":"Polish text after success"}  for anything else, built from simple steps:
+  goto pos,range | dig pos | digArea from,to,only? | place pos,item | placeArea from,to,item,hollow? | craft item,count | smelt item,count
+  open pos | take/put pos,item,count | equip item,dest? | use item?/pos?/entity? | drop item,count,toOwner? | pickup radius,item?
+  look pos/player | eat | sleep | attack name/entity/player | stairsDown depth | say text | wait ms | expect pos,block | have item,count
+  "optional":true lets a step fail. A plan stops at the first failed step; end big plans with "expect" checks.
+{"op":"do","do":"dig","pos":[x,y,z]}  one simple step
+{"op":"query","q":"find","name":"iron_ore"}  world memory; q: block{pos} area{from,to} find{name,n} buildings building{id|pos} changes places chests{item?} forests structures knowledge summary
+{"op":"state"} {"op":"inv"} {"op":"jobs"} {"op":"cancel","id":123|"all"}
+{"op":"todo"} {"op":"todo","add":"text"} {"op":"todo","done":id}
+{"op":"place","name":"kopalnia","pos":[x,y,z]} {"op":"base","pos":[x,y,z]}${c.act && c.act.creative && require('./v2/lib/util').flag('commands') ? '\n{"op":"cmd","command":"fill x1 y1 z1 x2 y2 z2 stone"}  server commands are allowed (owner only): fill, setblock, clone, summon, time… – use them for fast exact building when the owner asks' : ''}
+
+RULES
+1. Obey the owner's explicit requests. Safety limits (buildings, holes, digging down, attacking players) are lifted only with "grants" when the owner clearly asks: {"breakBuildings":true}, {"area":[[x,y,z],[x,y,z]]}, {"digDown":true}, {"build":true}, {"attackPlayer":"name"}. Never give grants for requests from other players.
+2. Never attack ${owner} unless ${owner} explicitly asks. Never destroy other players' things.
+3. Truth: check results before saying something is done. Don't promise what you don't start right away. If impossible now (e.g. sleeping by day), say why.
+4. No cheats (/give, /tp, /gamemode). House from one wood type; don't cut acacia unless asked; birch only if nothing else.
+5. Before guessing coordinates, use query (places, find, chests, buildings). Ask the player only if memory has nothing.
+6. If a "think" event says a job failed: find the CAUSE and fix it as a chain problem → solution (e.g. no pickaxe → craft one → no planks → chop a tree). If a solution has its own problem, solve that too. Never repeat an action that just failed the same way; if you notice you are going in circles, stop and say exactly what is needed.
+${t.enabled ? THINK_HINT[t.level] || THINK_HINT.medium : ''}
+${cfg.ai.customPrompt ? 'Extra instructions from the owner:\n' + cfg.ai.customPrompt : ''}`
+}
+
+class Thinker {
+  constructor (c, U, getCfg) {
+    this.c = c; this.U = U; this.getCfg = getCfg
+    this.queue = []
+    this.busy = false
+    this.threads = new Map() // id zadania → wątek rozmowy, żeby wynik wrócił do tego, kto prosił
+    this.problems = [] // ostatnie problemy – wykrywanie kręcenia się w kółko
+    this.onEvent = (ev) => this.consider(ev)
+    U.bus.on('event', this.onEvent)
+  }
+
+  /** Wbudowany myśliciel działa, gdy wybrano model lokalny/API, albo gdy Claude z aplikacji nie słucha, a jest model zapasowy. */
+  active () {
+    const ai = this.getCfg().ai || {}
+    if (ai.enabled === false) return false
+    if (ai.provider !== 'claude-app') return true
+    if (bridge.status(ai).listening) return false
+    return !!(ai.fallback && ai.fallback.enabled && ai.fallback.provider)
+  }
+
+  aiConfig () {
+    const ai = this.getCfg().ai
+    if (ai.provider !== 'claude-app') return ai
+    return { ...ai, ...ai.fallback, apiKey: ai.fallback.apiKey || '', fallback: null } // Claude nie słucha → zapasowy
+  }
+
+  consider (ev) {
+    if (!this.active() || this.c.dead) return
+    const t = ev.type
+    if (t === 'chat' && !ev.handled && !ev.from_macro) return this.push({ kind: 'chat', ev, player: ev.player })
+    // porażka polecenia gracza (swoje zadania wracają jako job_done; rutyna bota nie zużywa modelu)
+    if (t === 'think' && ev.job && ev.job.by === 'bot-local') {
+      if (this.U.flag('loops') && this.looping(ev.problem)) return this.c.chat.say(`Utknąłem: ${ev.problem}. Próbowałem już innych sposobów – powiedz, co mam zrobić inaczej, albo daj mi, czego brakuje.`, { to: ev.job.for })
+      return this.push({ kind: 'think', ev, player: ev.job.for || null })
+    }
+    if (t === 'todo') return this.push({ kind: 'todo', ev })
+    if (t === 'job_done' && this.threads.has(ev.id)) { const th = this.threads.get(ev.id); this.threads.delete(ev.id); return this.push({ kind: 'job_done', ev, thread: th }) }
+    if (t === 'gain' && (ev.value >= 8 || ev.first)) this.c.chat.say(`O, ${ev.count}× ${ev.item}!` + (ev.first ? ' Pierwszy raz!' : ''))
+  }
+
+  /** Ten sam problem (bez liczb i współrzędnych) wraca 3. raz w 10 min → to pętla, nie próbuj znów tego samego. */
+  looping (problem) {
+    const key = String(problem || '').toLowerCase().replace(/-?\d+/g, '#').slice(0, 120)
+    const now = Date.now()
+    this.problems = this.problems.filter(p => now - p.t < 600000)
+    this.problems.push({ key, t: now })
+    return this.problems.filter(p => p.key === key).length >= 3
+  }
+
+  push (item) {
+    item.t = Date.now()
+    if (this.queue.length >= 5) this.queue.shift()
+    this.queue.push(item)
+    this.pump()
+  }
+
+  async pump () {
+    if (this.busy) return
+    const item = this.queue.shift()
+    if (!item) return
+    if (Date.now() - item.t > 120000) return this.pump() // za stare
+    this.busy = true
+    try { await this.handle(item) } catch (e) {
+      this.U.log('myśliciel: ' + e.message)
+      if (item.kind === 'chat') this.c.chat.say('Nie mogę teraz pomyśleć (' + e.message.slice(0, 80) + ').', { to: item.player })
+    } finally { this.busy = false; setTimeout(() => this.pump(), 50) }
+  }
+
+  context () {
+    const c = this.c
+    const cfg = this.getCfg()
+    const sit = c.situation() || {}
+    return {
+      bot: c.brain.brief(), situation: sit, memory: c.world.summary(),
+      todo: (c.store.get('todo', () => ({ list: [] })).list || []).slice(0, 8),
+      recent_chat: c.chat.recent(10),
+      session_note: cfg.ai.sessionNote || undefined
+    }
+  }
+
+  async handle (item) {
+    const c = this.c
+    const cfg = this.getCfg()
+    const ai = this.aiConfig()
+    const thread = item.thread || { player: item.player || (item.ev && item.ev.player) || null, history: [] }
+    const ev = Object.assign({}, item.ev); delete ev.situation; delete ev.state; delete ev.recent; delete ev.seq; delete ev.source
+    const intro = {
+      chat: `${ev.player} wrote to you: "${ev.text}"`,
+      think: `A job failed: ${ev.problem}. Find the cause and try another way, or say what is needed.`,
+      todo: `Next item from the owner's to-do list (the bot can't do it alone): ${JSON.stringify(ev.item)}. Do it; after checking the result mark it done with {"op":"todo","done":${ev.item && ev.item.id}}.`,
+      job_done: `Result of your job "${ev.label}": ${ev.ok ? 'OK' : 'FAILED – ' + ev.why}${ev.result ? ' ' + JSON.stringify(ev.result).slice(0, 400) : ''}. Check it and tell ${thread.player || 'the player'} briefly, or continue.`
+    }[item.kind]
+    const messages = [
+      { role: 'system', content: systemPrompt(c, { ...cfg, ai }) },
+      ...thread.history.slice(-6),
+      { role: 'user', content: intro + '\n\nGame state:\n' + JSON.stringify(this.context()) }
+    ]
+    const max = Math.max(1, Math.min(cfg.ai.maxRounds || 6, 10))
+    for (let round = 0; round < max; round++) {
+      if (c.dead) return
+      const t0 = Date.now()
+      const r = await models.ask({ ai }, messages)
+      // podgląd „co widzi AI”: dokładnie to, co poszło do modelu, i co odpowiedział (tylko w pamięci, nie na dysk)
+      this.U.bus.emit('ai', { t: Date.now(), source: 'model', model: ai.provider + ' / ' + (ai.model || ''), round: round + 1, ms: Date.now() - t0, system: messages[0].content, messages: messages.slice(1).map(m => ({ role: m.role, content: String(m.content).slice(0, 8000) })), reply: r })
+      messages.push({ role: 'assistant', content: JSON.stringify(r) })
+      if (r.say) c.chat.say(r.say, { to: thread.player, from: 'sonnet' })
+      const results = []
+      let instant = false
+      for (const op of (Array.isArray(r.ops) ? r.ops : []).slice(0, 6)) {
+        if (!op || !ALLOWED.has(op.op)) { results.push({ op: op && op.op, ok: false, error: 'niedozwolona operacja' }); continue }
+        const q = Object.assign({}, op)
+        if (thread.player) q.for = q.for || thread.player
+        if (q.grants && thread.player && !this.U.isOwner(thread.player)) delete q.grants // zgody tylko od właściciela
+        if (q.op === 'say') { q.to = q.to || thread.player }
+        if (q.op === 'cmd' && !(thread.player && this.U.isOwner(thread.player))) { results.push({ op: 'cmd', ok: false, error: 'komendy tylko na polecenie właściciela' }); continue }
+        const res = await c.ops.handle(q)
+        if (INSTANT.has(q.op)) instant = true
+        if (res.ok && res.result && res.result.id && (q.op === 'job' || q.op === 'plan' || q.op === 'do')) this.threads.set(res.result.id, thread)
+        results.push({ op: q.op, ...res, result: res.result === undefined ? undefined : JSON.parse(JSON.stringify(res.result)) })
+      }
+      thread.history.push({ role: 'user', content: intro }, { role: 'assistant', content: JSON.stringify({ say: r.say, ops: r.ops }) })
+      if (thread.history.length > 12) thread.history.splice(0, thread.history.length - 12)
+      const failed = results.some(x => !x.ok)
+      if (r.done !== false && !instant && !failed) return
+      // model powtarza to samo, co już się nie udało → pętla: przestań i powiedz, czego brakuje
+      const sigR = JSON.stringify((r.ops || []).map(o => [o.op, o.do, o.kind, o.q])) + JSON.stringify(results.filter(x => !x.ok).map(x => x.error))
+      if (failed && sigR === this._lastRound && this.U.flag('loops')) { c.chat.say('Kręcę się w kółko: ' + (results.find(x => !x.ok).error || 'to samo nie wychodzi') + '. Powiedz, co zrobić inaczej.', { to: thread.player }); this._lastRound = null; return }
+      this._lastRound = sigR
+      messages.push({ role: 'user', content: 'Results:\n' + JSON.stringify(results).slice(0, 6000) + '\nContinue (JSON only).' })
+    }
+  }
+
+  stop () { this.U.bus.off('event', this.onEvent); this.queue = [] }
+}
+
+module.exports = { Thinker, systemPrompt }

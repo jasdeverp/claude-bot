@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Co widzi AI – Claude Bot</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #121214; --card: #1c1c20; --line: #2c2c32; --text: #e8e8ec; --mute: #9a9aa6; --acc: #e8875a; --ok: #4cc38a; --bad: #e5534b; --warn: #e5b84b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2; }
+  header b { font-size: 15px; } header .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--mute); display: inline-block; }
+  .grid { display: grid; grid-template-columns: 340px 1fr 420px; gap: 12px; padding: 12px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); margin: 0 0 8px; display: flex; justify-content: space-between; }
+  .big { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+  .mute { color: var(--mute); } .ok { color: var(--ok); } .bad { color: var(--bad); }
+  ul { list-style: none; margin: 0; padding: 0; } li { padding: 3px 0; border-bottom: 1px solid var(--line); }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 2px 8px; } .kv span:nth-child(odd) { color: var(--mute); }
+  img.map { width: 100%; image-rendering: pixelated; border-radius: 8px; background: #000; min-height: 120px; }
+  button { background: #2a2a30; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; cursor: pointer; font-size: 12px; }
+  button.on { border-color: var(--acc); color: var(--acc); }
+  #events li { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; }
+  #events, #ai { max-height: calc(100vh - 120px); overflow: auto; }
+  .ex { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 10px; }
+  .ex .who { color: var(--acc); font-weight: 600; }
+  pre { white-space: pre-wrap; word-break: break-word; font: 11.5px/1.4 ui-monospace, Menlo, monospace; margin: 4px 0; background: #16161a; padding: 6px; border-radius: 6px; max-height: 320px; overflow: auto; }
+  details summary { cursor: pointer; color: var(--mute); }
+  .t { color: var(--mute); margin-right: 6px; }
+  @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><span class="dot" id="dot"></span><b>Co widzi AI</b><span class="mute" id="ver"></span><span class="mute" id="head">łączę…</span></header>
+<div class="grid">
+  <div>
+    <div class="card"><h2>Co robię</h2><div class="big" id="doing">—</div><div class="mute" id="step">—</div><ul id="queue"></ul></div>
+    <div class="card"><h2>Sytuacja</h2><div class="kv" id="sit"></div></div>
+    <div class="card"><h2>Narzędzia i broń</h2><div id="tools" class="mute">—</div></div>
+    <div class="card"><h2>Ekwipunek</h2><div id="inv" class="mute">—</div></div>
+    <div class="card"><h2>Pamięć świata</h2><div class="kv" id="mem"></div><ul id="buildings"></ul></div>
+  </div>
+  <div>
+    <div class="card"><h2>Mapa <span><button data-m="top" class="on">z góry</button> <button data-m="side">przekrój</button> <button data-g="bot" class="on">przy bocie</button> <button data-g="owner">przy tobie</button></span></h2>
+      <img class="map" id="map" alt="" style="display:none"><div id="map-off" class="mute">Mapa pojawi się, gdy bot będzie w grze.</div><div class="mute">C – bot, P – ty, M – potwory. Rysowane z tego, co bot widzi i pamięta (odświeża się co 3 s).</div></div>
+    <div class="card"><h2>Rozmowa z AI <span class="mute" id="ai-count"></span></h2><div id="ai" class="mute">Tu pojawi się dokładnie to, co dostaje model (albo Claude z aplikacji), i to, co odpowiada.</div></div>
+  </div>
+  <div>
+    <div class="card"><h2>Czat (ostatnie)</h2><ul id="chat"></ul></div>
+    <div class="card"><h2>Zdarzenia na żywo</h2><ul id="events"></ul></div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id)
+const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e }
+const hhmm = (t) => new Date(t || Date.now()).toTimeString().slice(0, 8)
+const kv = (box, rows) => { box.innerHTML = ''; for (const [k, v] of rows) { box.append(el('span', k), el('span', v == null || v === '' ? '—' : String(v))) } }
+let mode = 'top', where = 'bot'
+
+async function stan () {
+  try {
+    const s = await (await fetch('/api/stan')).json()
+    $('dot').style.background = s.state === 'online' ? 'var(--ok)' : s.state === 'offline' ? 'var(--bad)' : 'var(--warn)'
+    const m = s.mind || {}
+    $('head').textContent = `${s.state} · świat: ${s.world || '—'} · myślenie: ${m.claudeListening ? 'Claude z aplikacji' : m.thinker ? s.mind.provider : 'tylko proste polecenia'}${m.thinking ? ' (myśli…)' : ''}`
+    if (s.code) $('ver').textContent = 'Claude Bot ' + s.code.version + (s.code.kind === 'patch' ? ' (poprawka)' : s.code.kind === 'dev' ? ' (tryb dewelopera)' : '')
+    if (s.lab) { const on = ['pvp2', 'build2', 'instinct2', 'commands'].filter(k => s.lab[k]).map(k => ({ pvp2: 'nowe PvP', build2: 'nowe budowanie', instinct2: 'nowe instynkty', commands: 'komendy' })[k]); $('ver').textContent += ' · algorytmy ' + (s.lab.algo || '2.1') + (on.length ? ' · 🧪 ' + on.join(', ') : '') }
+    $('doing').textContent = s.doing || '—'
+    $('step').textContent = [s.step, s.job ? 'dla: ' + s.job.for + ' (' + s.job.by + ')' : '', s.lastFail ? 'ostatnio nie wyszło: ' + s.lastFail.label + ' – ' + s.lastFail.why : ''].filter(Boolean).join(' · ') || '—'
+    const q = $('queue'); q.innerHTML = ''; for (const j of s.queue || []) q.append(el('li', `${j.label} [${j.status}]`))
+    const x = s.situation || {}
+    kv($('sit'), [['pozycja', (x.pos || []).join(' ')], ['życie / głód', x.hp != null ? `${x.hp}/20 · ${x.food}/20` : ''], ['noc', x.night ? 'tak' : 'nie'], ['pod nogami', x.below], ['stopy / głowa', x.feet ? x.feet + ' / ' + x.head : ''], ['w wodzie', x.in_water ? 'tak' : 'nie'], ['w budowli', x.in_building], ['właściciel', x.owner ? (x.owner.pos || []).join(' ') + ' (' + x.owner.dist + ' bl.)' : 'nie widzę'], ['wrogowie', (x.enemies || []).join(', ') || 'brak']])
+    $('tools').textContent = Object.keys(x.inv || {}).filter(k => /_(pickaxe|axe|shovel|hoe|sword)$|^(shears|bow|crossbow|trident|shield|fishing_rod|flint_and_steel)$/.test(k)).join(', ') || 'brak – zrobi sobie, gdy będą potrzebne'
+    $('inv').textContent = Object.entries(x.inv || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => v + '× ' + k).join(', ') || 'pusto'
+    const P = s.places || {}; const mem = s.memory || {}
+    kv($('mem'), [['baza', (P.base || []).join(' ')], ['moje łóżko', P.beds && P.beds.mine && P.beds.mine.join(' ')], ['łóżko właściciela', P.beds && P.beds.owner && P.beds.owner.join(' ')], ['skrzynie', P.chests], ['pole', P.farm && P.farm.join(' ')], ['miejsca', (P.named || []).join(', ')], ['znane chunki', mem.chunks || mem.columns], ['notatka sesji', s.session_note]])
+    const b = $('buildings'); b.innerHTML = ''; for (const y of s.buildings || []) b.append(el('li', `${y.name} (${y.owner}${y.status ? ', ' + y.status : ''})`))
+    const c = $('chat'); c.innerHTML = ''; for (const l of s.recent_chat || []) c.append(el('li', l))
+  } catch (e) { $('dot').style.background = 'var(--bad)'; $('head').textContent = 'aplikacja nie odpowiada' }
+}
+function mapa () { const i = new Image(); i.onload = () => { $('map').src = i.src; $('map').style.display = ''; $('map-off').style.display = 'none' }; i.onerror = () => { $('map').style.display = 'none'; $('map-off').style.display = '' }; i.src = `/api/mapa?tryb=${mode}&gdzie=${where}&t=${Date.now()}` }
+document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === b)); mapa() })
+document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { where = b.dataset.g; document.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('on', x === b)); mapa() })
+
+let nAi = 0
+function showAi (x) {
+  const box = $('ai'); if (!nAi) { box.innerHTML = ''; box.classList.remove('mute') }
+  nAi++; $('ai-count').textContent = nAi + ' wymian'
+  const ex = el('div', null, 'ex')
+  if (x.source === 'claude') {
+    ex.append(el('div', `${hhmm(x.t)} · Claude z aplikacji → bot`, 'who'))
+    ex.append(el('pre', JSON.stringify(x.request, null, 1)))
+    const d = el('details'); d.append(el('summary', 'odpowiedź bota (to widzi Claude)'), el('pre', JSON.stringify(x.reply, null, 1))); ex.append(d)
+  } else {
+    ex.append(el('div', `${hhmm(x.t)} · ${x.model} · runda ${x.round} · ${(x.ms / 1000).toFixed(1)} s`, 'who'))
+    const s = el('details'); s.append(el('summary', 'instrukcje (system)'), el('pre', x.system)); ex.append(s)
+    for (const m of x.messages || []) ex.append(el('div', m.role === 'user' ? 'dostał:' : 'wcześniej odpowiedział:', 'mute'), el('pre', m.content))
+    ex.append(el('div', 'odpowiedział:', 'mute'), el('pre', JSON.stringify(x.reply, null, 1)))
+  }
+  box.prepend(ex); while (box.children.length > 30) box.lastChild.remove()
+}
+function showEvent (ev) {
+  const ul = $('events')
+  const d = Object.assign({}, ev); for (const k of ['seq', 't', 'type', 'source', 'situation', 'state', 'recent']) delete d[k]
+  const li = el('li'); li.append(el('span', hhmm(ev.t), 't'), el('b', ev.type + ' '), document.createTextNode(JSON.stringify(d).slice(0, 260)))
+  if (/fail|died|kicked|think/.test(ev.type) || ev.ok === false) li.classList.add('bad')
+  ul.prepend(li); while (ul.children.length > 150) ul.lastChild.remove()
+}
+const es = new EventSource('/api/na-zywo')
+es.onmessage = (m) => { const { kind, data } = JSON.parse(m.data); if (kind === 'ai') showAi(data); else if (kind === 'event') showEvent(data); else if (kind === 'log') showEvent({ t: Date.now(), type: 'log', text: data }) }
+stan(); mapa(); setInterval(stan, 1000); setInterval(mapa, 3000)
+</script>
+</body>
+</html>
