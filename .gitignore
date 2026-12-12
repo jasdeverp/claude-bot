@@ -1,0 +1,7 @@
+node_modules/
+dist/
+app/core/data/
+*.log
+.DS_Store
+settings.json
+memory.json

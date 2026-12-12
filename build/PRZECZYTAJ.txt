@@ -1,0 +1,30 @@
+CLAUDE BOT – aplikacja na Maca (Apple Silicon)
+
+INSTALACJA (Terminal – najpewniej, macOS nie blokuje)
+  cd ~/Downloads/"Claude Bot-darwin-arm64"
+  xattr -cr .
+  ./Zainstaluj.command
+Albo ręcznie:
+  cp -R "Claude Bot.app" /Applications/
+  xattr -cr "/Applications/Claude Bot.app"
+  codesign --force --deep --sign - "/Applications/Claude Bot.app"
+
+PIERWSZE URUCHOMIENIE – kreator w 4 krokach
+1. Twój nick w Minecrafcie i nazwa bota.
+2. Serwer: IP (np. 192.168.1.23) albo domena (np. mojserwer.pl) – rekordy SRV też działają.
+   Konto bota:
+   - bez konta: serwer własny/domowy z online-mode=false,
+   - Microsoft: serwery publiczne – bot potrzebuje WŁASNEGO kupionego konta Minecraft
+     (aplikacja pokaże kod do wpisania na stronie Microsoftu). Sprawdź regulamin serwera – boty bywają zakazane.
+3. Mózg: lokalny model (Ollama), aplikacja Claude albo później API.
+4. Gotowe – bot dołącza sam, gdy wejdziesz na serwer. W grze: „<nazwa bota>, pomoc”.
+Wersja Minecrafta wykrywa się sama (obsługiwane 1.8 – 26.1.x). Kreator otworzysz ponownie z paska bocznego.
+
+LISTA ZADAŃ
+Zakładka „Lista zadań” albo w grze „Claude, dodaj do listy: …”. Bot robi je sam w wolnym czasie.
+
+APLIKACJA CLAUDE JAKO MÓZG (bez klucza API)
+Model AI → Aplikacja Claude → „pokaż w Finderze” (folder ~/ClaudeBotBridge).
+W aplikacji Claude: nowy czat → + → Dodaj folder → ClaudeBotBridge, potem napisz /most-bota-minecraft.
+
+Dane bota (pamięć, dziennik, konta): ~/Library/Application Support/Claude Bot/

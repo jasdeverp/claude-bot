@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Claude Bot</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="drag"></div>
+<aside>
+  <div class="brand"><div class="logo">✳</div><div><b>Claude Bot</b><small id="side-state">offline</small></div></div>
+  <nav>
+    <button data-tab="panel" class="active">🏠 Panel</button>
+    <button data-tab="tasks">📋 Lista zadań</button>
+    <button data-tab="model">🧠 Model AI</button>
+    <button data-tab="server">🌍 Serwer i gracz</button>
+    <button data-tab="behavior">⚙️ Zachowanie</button>
+  </nav>
+  <div class="side-foot"><button class="link" id="open-wizard">Kreator konfiguracji</button><br><button class="link" id="open-data">Folder danych bota</button></div>
+</aside>
+
+<main>
+  <!-- PANEL -->
+  <section id="tab-panel" class="tab active">
+    <h1>Panel</h1>
+    <div class="cards">
+      <div class="card">
+        <div class="card-title">Bot</div>
+        <div class="big" id="bot-state">Offline</div>
+        <div class="muted" id="bot-detail">—</div>
+        <div class="row">
+          <button class="primary" id="btn-start">Dołącz teraz</button>
+          <button id="btn-stop">Wyjdź</button>
+        </div>
+        <label class="switch"><input type="checkbox" id="auto-join"><span></span> Dołączaj sam, gdy wejdę na serwer</label>
+      </div>
+      <div class="card">
+        <div class="card-title">Serwer</div>
+        <div class="big" id="srv-state">Sprawdzam…</div>
+        <div class="muted" id="srv-detail">—</div>
+        <div class="row"><button id="btn-ping">Odśwież</button></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Mózg</div>
+        <div class="big" id="ai-state">—</div>
+        <div class="muted" id="ai-detail">—</div>
+        <div class="row"><button id="btn-test-panel">Testuj model</button></div>
+      </div>
+    </div>
+
+    <div class="card wide">
+      <div class="card-title">Napisz na czacie jako Claude</div>
+      <form id="say-form" class="row"><input id="say-input" placeholder="np. Cześć wszystkim!" maxlength="240"><button class="primary">Wyślij</button></form>
+    </div>
+
+    <div class="card wide grow">
+      <div class="card-title">Dziennik <button class="link right" id="clear-log">wyczyść</button></div>
+      <div id="log"></div>
+    </div>
+  </section>
+
+  <!-- ZADANIA -->
+  <section id="tab-tasks" class="tab">
+    <h1>Lista zadań</h1>
+    <p class="muted">Bot robi te zadania sam, gdy nie ma innych poleceń (model planuje każde krok po kroku). Udane znikają z listy. W grze: „Claude, dodaj do listy: …”.</p>
+    <form id="task-form" class="row"><input id="task-input" placeholder="np. zbierz 20 drewna i zrób skrzynię" maxlength="300"><button class="primary">Dodaj</button></form>
+    <label class="switch"><input type="checkbox" id="auto-tasks"><span></span> Wykonuj zadania z listy w wolnym czasie</label>
+    <ul id="task-list"></ul>
+  </section>
+
+  <!-- MODEL -->
+  <section id="tab-model" class="tab">
+    <h1>Model AI</h1>
+    <div class="providers">
+      <label class="prov"><input type="radio" name="provider" value="ollama"><div><b>Lokalny (Ollama)</b><small>Gemma, Qwen, Llama… za darmo, offline</small></div></label>
+      <label class="prov"><input type="radio" name="provider" value="claude-app"><div><b>Aplikacja Claude</b><small>Twoja subskrypcja, bez klucza API</small></div></label>
+      <label class="prov"><input type="radio" name="provider" value="anthropic"><div><b>Claude API</b><small>klucz z console.anthropic.com</small></div></label>
+      <label class="prov"><input type="radio" name="provider" value="openai"><div><b>API zgodne z OpenAI</b><small>OpenAI, OpenRouter, Groq, LM Studio</small></div></label>
+    </div>
+
+    <div class="form" data-for="ollama">
+      <label>Adres Ollamy <input id="ollamaUrl"></label>
+      <label>Model <div class="row"><select id="ollamaModel"></select><button type="button" id="btn-refresh-models">Odśwież listę</button></div></label>
+    </div>
+    <div class="form" data-for="claude-app">
+      <p>Bot przekazuje pytania do Claude'a w aplikacji Claude przez folder-most. Jak to włączyć:</p>
+      <ol>
+        <li>Folder-most: <code id="bridge-path">~/ClaudeBotBridge</code> <button type="button" class="link" id="btn-open-bridge">pokaż w Finderze</button></li>
+        <li>W aplikacji Claude na Macu otwórz nowy czat, podłącz ten folder (+ → Dodaj folder). Umiejętność <code>most-bota-minecraft</code> musi być zapisana (karta z czatu, w którym powstała ta aplikacja).</li>
+        <li>Napisz w czacie: <code>/most-bota-minecraft</code>. Claude zacznie słuchać – status zmieni się na „słucha”.</li>
+      </ol>
+      <div class="muted" id="bridge-state">—</div>
+      <label>Czas na odpowiedź (s) <input id="bridgeTimeoutSec" type="number" min="30" max="600"></label>
+    </div>
+    <div class="form" data-for="anthropic">
+      <label>Klucz API <input id="apiKey-anthropic" type="password" placeholder="sk-ant-…"></label>
+      <label>Model <input id="model-anthropic" placeholder="claude-haiku-5-5"></label>
+    </div>
+    <div class="form" data-for="openai">
+      <label>Adres API <input id="baseUrl" placeholder="https://api.openai.com/v1"></label>
+      <label>Klucz API <input id="apiKey-openai" type="password"></label>
+      <label>Model <input id="model-openai" placeholder="gpt-4o-mini"></label>
+    </div>
+    <p class="muted">Klucze API są zapisywane zaszyfrowane w pęku kluczy macOS.</p>
+    <div class="row"><button class="primary" id="btn-save-model">Zapisz</button><button id="btn-test">Testuj połączenie</button><span id="test-result" class="muted"></span></div>
+  </section>
+
+  <!-- SERWER -->
+  <section id="tab-server" class="tab">
+    <h1>Serwer i gracz</h1>
+    <div class="form show">
+      <label>Adres serwera <input id="host" placeholder="np. 192.168.1.23 albo mojserwer.pl"></label>
+      <label>Port <input id="port" type="number" placeholder="25565"></label>
+      <label>Wersja Minecrafta <select id="version"><option value="auto">automatycznie (wykryj z serwera)</option><option value="26.1.2">26.1.2</option><option value="26.1">26.1</option><option value="1.21.11">1.21.11</option><option value="1.21.8">1.21.8</option><option value="1.21.4">1.21.4</option><option value="1.21.1">1.21.1</option><option value="1.20.6">1.20.6</option><option value="1.20.4">1.20.4</option><option value="1.20.1">1.20.1</option><option value="1.19.4">1.19.4</option><option value="1.18.2">1.18.2</option><option value="1.16.5">1.16.5</option><option value="1.12.2">1.12.2</option><option value="1.8.9">1.8.9</option></select></label>
+      <label>Konto bota <select id="auth"><option value="offline">bez konta – serwer własny / w sieci domowej (online-mode=false)</option><option value="microsoft">konto Microsoft – serwery publiczne (bot potrzebuje własnego konta Minecraft)</option></select></label>
+      <p class="muted" id="auth-note">Na publicznych serwerach boty bywają zakazane – sprawdź regulamin, żeby nie dostać bana.</p>
+      <label>Nazwa bota w grze <input id="username" maxlength="16"></label>
+      <label>Twój nick (właściciel) <input id="owner" maxlength="16"></label>
+      <label class="switch"><input type="checkbox" id="obeyOthers"><span></span> Pozwól innym graczom prosić bota o pomoc</label>
+    </div>
+    <div class="row"><button class="primary" id="btn-save-server">Zapisz</button><button id="btn-ping2">Sprawdź serwer</button><span id="ping-result" class="muted"></span></div>
+  </section>
+
+  <!-- ZACHOWANIE -->
+  <section id="tab-behavior" class="tab">
+    <h1>Zachowanie</h1>
+    <div class="form show">
+      <label>Tryb na start <select id="defaultMode"><option value="follow">chodzi za mną</option><option value="stay">stoi w miejscu</option><option value="free">robi swoje w pobliżu</option></select></label>
+      <label>Odległość przy chodzeniu za mną <input id="followDistance" type="number" min="1" max="10"></label>
+      <label class="switch"><input type="checkbox" id="defendOwner"><span></span> Broni mnie przed potworami</label>
+      <label class="switch"><input type="checkbox" id="autoEat"><span></span> Je sam, gdy jest głodny</label>
+      <label class="switch"><input type="checkbox" id="autoArmor"><span></span> Zakłada najlepszą zbroję</label>
+      <label class="switch"><input type="checkbox" id="suggestions"><span></span> Proponuje, co warto zrobić (tak/nie)</label>
+      <label>Co ile sekund może coś zaproponować <input id="suggestionCooldownSec" type="number" min="30"></label>
+      <label class="switch"><input type="checkbox" id="aiEnabled"><span></span> Używaj modelu AI (bez niego działają tylko gotowe polecenia)</label>
+      <label>Maksymalnie rund planowania na zadanie <input id="maxRounds" type="number" min="1" max="20"></label>
+    </div>
+    <div class="row"><button class="primary" id="btn-save-behavior">Zapisz</button><span class="muted" id="behavior-result"></span></div>
+  </section>
+</main>
+<!-- KREATOR PIERWSZEGO URUCHOMIENIA -->
+<div id="wizard" class="overlay">
+  <div class="wiz">
+    <div class="wiz-head"><div class="logo">✳</div><div><b>Konfiguracja Claude Bota</b><small id="wiz-step-label">Krok 1 z 4</small></div></div>
+
+    <div class="wiz-step" data-step="1">
+      <h2>Kim jesteś?</h2>
+      <label>Twój nick w Minecrafcie <input id="w-owner" maxlength="16" placeholder="dokładnie taki jak w grze"></label>
+      <label>Jak ma się nazywać bot <input id="w-username" maxlength="16" value="Claude"></label>
+      <p class="muted">Bot chodzi za Tobą, broni Cię i słucha poleceń zaczynających się od jego nazwy, np. „Claude, zbierz drewno”.</p>
+    </div>
+
+    <div class="wiz-step" data-step="2">
+      <h2>Na jaki serwer?</h2>
+      <label>Adres <input id="w-host" placeholder="np. 192.168.1.23 albo mojserwer.pl"></label>
+      <label>Port <input id="w-port" type="number" value="25565"></label>
+      <div class="row"><button type="button" id="w-ping">Sprawdź serwer</button><span class="muted" id="w-ping-res"></span></div>
+      <label>Konto bota <select id="w-auth"><option value="offline">bez konta – serwer własny / w sieci domowej (online-mode=false)</option><option value="microsoft">konto Microsoft – serwery publiczne (bot potrzebuje własnego konta Minecraft)</option></select></label>
+      <p class="muted">Serwer własny/w domu: „bez konta” (w server.properties online-mode=false). Serwer publiczny: konto Microsoft z kupionym Minecraftem dla bota.</p>
+    </div>
+
+    <div class="wiz-step" data-step="3">
+      <h2>Mózg bota</h2>
+      <label class="prov"><input type="radio" name="w-provider" value="ollama" checked><div><b>Lokalny (Ollama)</b><small>za darmo, offline – potrzebna aplikacja Ollama</small></div></label>
+      <div class="row" id="w-ollama"><select id="w-ollama-model"></select><button type="button" id="w-refresh">Odśwież</button></div>
+      <label class="prov"><input type="radio" name="w-provider" value="claude-app"><div><b>Aplikacja Claude</b><small>Twoja subskrypcja, bez klucza</small></div></label>
+      <label class="prov"><input type="radio" name="w-provider" value="later"><div><b>Ustawię później</b><small>API (Claude/OpenAI) skonfigurujesz w zakładce Model AI</small></div></label>
+    </div>
+
+    <div class="wiz-step" data-step="4">
+      <h2>Gotowe!</h2>
+      <label class="switch"><input type="checkbox" id="w-auto" checked><span></span> Bot dołącza sam, gdy wejdę na serwer</label>
+      <p>W grze napisz <code id="w-hint">Claude, pomoc</code>, żeby zobaczyć polecenia. Wszystko zmienisz później w ustawieniach.</p>
+    </div>
+
+    <div class="wiz-foot"><button type="button" id="w-back">Wstecz</button><span class="muted" id="w-err"></span><button type="button" class="primary" id="w-next">Dalej</button></div>
+  </div>
+</div>
+
+<!-- KOD LOGOWANIA MICROSOFT -->
+<div id="msa" class="overlay">
+  <div class="wiz small">
+    <h2>Zaloguj konto bota</h2>
+    <p>Wejdź na stronę Microsoftu i wpisz ten kod (zaloguj się kontem, na którym bot ma grać):</p>
+    <div class="code" id="msa-code">—</div>
+    <div class="row"><button class="primary" id="msa-open">Otwórz stronę</button><button id="msa-close">Zamknij</button></div>
+  </div>
+</div>
+<script src="renderer.js"></script>
+</body>
+</html>
