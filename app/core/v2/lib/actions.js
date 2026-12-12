@@ -1,0 +1,699 @@
+// PROSTE CZYNNOŚCI — klocki, z których składa się każde zadanie (też plany Sonneta).
+// Każda: async (sig, args, job) -> {ok, why?, ...}. Każda SPRAWDZA efekt w świecie (nie ma „zrobione” na słowo).
+// Każde kopanie/stawianie/atak przechodzi przez policy (zabezpieczenia + zgody z polecenia).
+'use strict'
+const U = require('./util')
+const { Vec3 } = U
+const { goals } = require('mineflayer-pathfinder')
+
+const AIR_RE = /^(air|cave_air|void_air)$/
+const REPLACEABLE_RE = /^(air|cave_air|void_air|water|lava|short_grass|tall_grass|fern|large_fern|snow|dead_bush|vine|seagrass|tall_seagrass|fire|structure_void|light|bush|short_dry_grass|tall_dry_grass)$/
+const FOOD_RE = /^(cooked_\w+|bread|baked_potato|golden_carrot|apple|carrot|pumpkin_pie|mushroom_stew|beetroot_soup|rabbit_stew|sweet_berries|melon_slice|cookie|dried_kelp|potato|beetroot|golden_apple|enchanted_golden_apple|beef|porkchop|mutton|chicken|rabbit|cod|salmon|glow_berries)$/
+const BAD_FOOD_RE = /^(rotten_flesh|spider_eye|poisonous_potato|pufferfish|suspicious_stew|chorus_fruit|chicken)$/
+const FACES = [new Vec3(0, -1, 0), new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1), new Vec3(0, 1, 0)]
+
+// polskie nazwy i kategorie -> wzorzec nazwy przedmiotu
+const PL = {
+  deski: /_planks$/, kłody: /_log$|_stem$/, klody: /_log$|_stem$/, drewno: /_log$|_stem$/, patyki: /^stick$/, patyk: /^stick$/,
+  bruk: /^cobblestone$/, kamień: /^(cobblestone|stone)$/, kamien: /^(cobblestone|stone)$/, ziemia: /^dirt$/, piasek: /^sand$/, żwir: /^gravel$/, zwir: /^gravel$/,
+  szkło: /^glass$/, szklo: /^glass$/, pochodnie: /^torch$/, pochodnia: /^torch$/, węgiel: /^(coal|charcoal)$/, wegiel: /^(coal|charcoal)$/,
+  żelazo: /^iron_ingot$/, zelazo: /^iron_ingot$/, diamenty: /^diamond$/, diament: /^diamond$/, łóżko: /_bed$/, lozko: /_bed$/, wełna: /_wool$/, welna: /_wool$/,
+  drzwi: /_door$/, skrzynia: /^chest$/, stół: /^crafting_table$/, stol: /^crafting_table$/, piec: /^furnace$/, jedzenie: FOOD_RE,
+  miecz: /_sword$/, kilof: /_pickaxe$/, siekiera: /_axe$/, łopata: /_shovel$/, lopata: /_shovel$/, tarcza: /^shield$/,
+  PLANKS: /_planks$/, LOG: /_log$|_stem$/, FOOD: FOOD_RE, SCAFFOLD: /^(dirt|cobblestone|cobbled_deepslate|netherrack|andesite|diorite|granite|tuff|.*_planks)$/
+}
+
+function createActions (ctx) {
+  const { bot, world, move, policy } = ctx
+  const reg = bot.registry
+  const A = {}
+  const step = (t) => { if (ctx.brain) ctx.brain.step(t) }
+  const why = (job) => job ? (job.label || job.kind) : 'sam z siebie'
+  const fail = (w, extra) => Object.assign({ ok: false, why: w }, extra || {})
+
+  // ---------- ekwipunek ----------
+  const items = () => bot.inventory.items()
+  A.matcher = (q) => {
+    if (q instanceof RegExp) return (n) => q.test(n)
+    const s = String(q || '').trim()
+    if (PL[s] || PL[s.toLowerCase()]) { const r = PL[s] || PL[s.toLowerCase()]; return (n) => r.test(n) }
+    if (s.includes('*')) { const r = new RegExp('^' + s.replace(/\*/g, '.*') + '$'); return (n) => r.test(n) }
+    return (n) => n === s
+  }
+  A.count = (q) => { const m = A.matcher(q); return items().filter(i => m(i.name)).reduce((a, i) => a + i.count, 0) }
+  A.findItem = (q) => { const m = A.matcher(q); return items().filter(i => m(i.name)).sort((a, b) => b.count - a.count)[0] || null }
+  A.inventory = () => items().reduce((m, i) => { m[i.name] = (m[i.name] || 0) + i.count; return m }, {})
+  A.reachOk = (p, r) => bot.entity.position.offset(0, 1.62, 0).distanceTo(U.v(p).offset(0.5, 0.5, 0.5)) <= (r || 4.4)
+  A.closeWindows = () => {
+    try { if (bot.currentWindow) bot.closeWindow(bot.currentWindow) } catch (e) {}
+    try { bot._client.write('close_window', { windowId: 0 }) } catch (e) {} // 26.1: siatka 2x2 gubi przedmioty, gdy okno zostaje
+  }
+
+  /** Podejdź na zasięg ręki. */
+  A.goNear = async (sig, p, o, job) => {
+    p = U.v(p).floored()
+    // zadanie z zgodą „kopanie po drodze” (np. budowa domu): przeszkody naturalne (liście, ziemia, drzewa) usuwa;
+    // budowli i rzeczy właściciela nigdy (pathfinder ma je jako nie do rozkopania)
+    if (job && job.grants && job.grants.dig && U.flag('reach')) o = Object.assign({ dig: true }, o)
+    if (bot.blockAt(p) && A.reachOk(p)) return { ok: true }
+    // najpierw blisko; gdy tam nie stanę (np. dach, ściana), to z dalszej odległości, ale w zasięgu ręki
+    let r = null
+    for (const range of [2, 3, 4, 1]) {
+      r = await move.goto(sig, p, range, Object.assign({ noCrumbs: true }, o))
+      if (bot.blockAt(p) && A.reachOk(p)) return { ok: true }
+    }
+    return fail('nie dochodzę do ' + U.fmt(p) + (r && r.why ? ' (' + r.why + ')' : ''), { tried: r && r.tried })
+  }
+
+  // ---------- IDŹ ----------
+  A.goto = async (sig, a, job) => {
+    step('idę na ' + U.fmt(U.v(a.pos)))
+    const r = await move.goto(sig, a.pos, a.range == null ? 1 : a.range, { dig: !!(job && job.grants && job.grants.dig), why: why(job) })
+    return r.ok ? { ok: true, pos: U.arr(bot.entity.position) } : fail(r.why || 'nie doszedłem', { tried: r.tried })
+  }
+
+  // ---------- KOP ----------
+  A.dig = async (sig, a, job) => {
+    const p = U.v(a.pos).floored()
+    let bl = bot.blockAt(p)
+    if (!bl) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r; bl = bot.blockAt(p) }
+    if (!bl || AIR_RE.test(bl.name)) return { ok: true, already: true }
+    if (/^(water|lava|bubble_column)$/.test(bl.name)) return fail('to ciecz (' + bl.name + ')')
+    const pol = policy.canBreak(p, job, bl.name); if (!pol.ok) return fail(pol.why, { protected: !!pol.protected })
+    if (!A.reachOk(p)) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r }
+    bl = bot.blockAt(p)
+    if (!bl || AIR_RE.test(bl.name)) return { ok: true, already: true }
+    // narzędzie: problem „nie mam właściwego” → rozwiązanie „zrób je” (z materiałów, które też zdobędzie)
+    const tr = U.flag('tools') ? await A.ensureTool(sig, bl, job, a._chain) : oldToolCheck(bl)
+    if (!tr.ok) return tr
+    bl = bot.blockAt(p) || bl
+    const tool = bot.pathfinder.bestHarvestTool(bl)
+    if (tool) await bot.equip(tool, 'hand').catch(() => {})
+    else if (bot.heldItem && /_(sword|pickaxe|axe|shovel|hoe)$/.test(bot.heldItem.name) === false) await bot.unequip('hand').catch(() => {})
+    step('kopię ' + bl.name + ' ' + U.fmt(p))
+    world.expect(p, why(job), a.tag)
+    const name = bl.name
+    const itemsBefore = new Set(Object.values(bot.entities).filter(e => e.name === 'item').map(e => e.id))
+    const watch = setInterval(() => { if (sig && sig.aborted) bot.stopDigging() }, 100)
+    try {
+      await bot.lookAt(p.offset(0.5, 0.5, 0.5), true)
+      await U.timeout(bot.dig(bl, true), 60000, 'kopanie trwa za długo')
+    } catch (e) {
+      U.check(sig)
+      const now = bot.blockAt(p)
+      if (now && now.name === name) return fail('nie wykopałem ' + name + ': ' + e.message)
+    } finally { clearInterval(watch) }
+    const after = bot.blockAt(p)
+    if (after && after.name === name) return fail(name + ' nadal stoi')
+    const drops = (reg.blocks[bl.type] || {}).drops || []
+    if (a.collect !== false) await A.pickup(sig, { near: U.arr(p), radius: 6, maxMs: 6000, settle: drops.length && U.flag('pickup') ? A.settleMs : 0, before: itemsBefore }, job).catch(() => {})
+    return { ok: true, block: name }
+  }
+
+  // algorytmy 2.0 (zakładka „Alfa”): bez robienia narzędzi – tylko mówi, czego brakuje
+  function oldToolCheck (bl) {
+    const tool = bot.pathfinder.bestHarvestTool(bl)
+    if (!bl.harvestTools || (tool && bl.harvestTools[tool.type])) return { ok: true }
+    const need = Object.keys(bl.harvestTools).map(id => reg.items[id] && reg.items[id].name).filter(Boolean)
+    return fail(`do ${bl.name} potrzebuję ${/pickaxe/.test(need[0]) ? 'kilofa' : /shovel/.test(need[0]) ? 'łopaty' : 'siekiery'}`, { needTool: need })
+  }
+
+  /** Kop obszar (od góry, warstwami). Zwraca ile wykopał i co nie wyszło. */
+  A.digArea = async (sig, a, job) => {
+    const [x1, y1, z1] = a.from, [x2, y2, z2] = a.to
+    const pos = []
+    for (let y = Math.max(y1, y2); y >= Math.min(y1, y2); y--) for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) for (let z = Math.min(z1, z2); z <= Math.max(z1, z2); z++) pos.push([x, y, z])
+    if (pos.length > 4096) return fail('za duży obszar (max 4096 bloków na raz)')
+    let done = 0; const bad = []
+    for (let i = 0; i < pos.length; i++) {
+      U.check(sig)
+      const bl = world.blockAt(pos[i])
+      if (bl && (AIR_RE.test(bl.name) || /^(water|lava)$/.test(bl.name))) continue
+      if (a.only && bl && !A.matcher(a.only)(bl.name)) continue
+      const r = await A.dig(sig, { pos: pos[i], collect: a.collect, tag: a.tag }, job)
+      if (r.ok) { if (!r.already) done++ } else { bad.push(U.fmt(U.v(pos[i])) + ': ' + r.why); if (r.protected || bad.length > 8) break }
+      if (job) job.cp = Object.assign(job.cp || {}, { digArea: i })
+    }
+    return bad.length ? fail(`wykopałem ${done}, nie wyszło ${bad.length}`, { done, failed: bad.slice(0, 6) }) : { ok: true, done }
+  }
+
+  // ---------- POSTAW ----------
+  A.place = async (sig, a, job) => {
+    const p = U.v(a.pos).floored()
+    const pol = policy.canPlace(p, job); if (!pol.ok) return fail(pol.why)
+    if (!A.findItem(a.item) && A.creative() && reg.itemsByName[a.item]) await A.creativeGive(a.item, 64)
+    const it = A.findItem(a.item); if (!it) return fail('nie mam: ' + a.item)
+    let cur = bot.blockAt(p)
+    if (!cur) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r; cur = bot.blockAt(p) }
+    if (!cur) return fail('nie widzę tego miejsca')
+    if (!REPLACEABLE_RE.test(cur.name)) return cur.name === it.name || cur.name.startsWith(it.name.replace(/_(item)$/, '')) ? { ok: true, already: true } : fail('miejsce zajęte przez ' + cur.name)
+    const findRef = () => { for (const f of FACES) { const rb = bot.blockAt(p.plus(f)); if (rb && rb.boundingBox === 'block' && !/_door$|_bed$|chest|furnace|crafting_table|barrel/.test(rb.name)) return { rb, face: f.scaled(-1) } } return null }
+    if (!findRef()) return fail('nie ma się czego zaczepić (brak podparcia przy ' + U.fmt(p) + ')')
+    if (!A.reachOk(p, 4.3)) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r }
+    // nie stój w miejscu, gdzie ma stanąć blok
+    const me = bot.entity.position.floored()
+    if ((me.x === p.x && me.z === p.z && (me.y === p.y || me.y + 1 === p.y))) {
+      await move.pf(sig, new goals.GoalInvert(new goals.GoalNear(p.x, p.y, p.z, 1)), move.moves.safe, { maxMs: 5000 })
+    }
+    const ref = findRef(); if (!ref) return fail('brak podparcia')
+    const it2 = A.findItem(a.item); if (!it2) return fail('nie mam: ' + a.item)
+    await bot.equip(it2, 'hand')
+    step('stawiam ' + it2.name + ' na ' + U.fmt(p))
+    world.expect(p, why(job), a.tag)
+    try { await bot.placeBlock(ref.rb, ref.face) } catch (e) { U.check(sig) }
+    await U.sleep(150)
+    const after = bot.blockAt(p)
+    if (!after || REPLACEABLE_RE.test(after.name)) return fail('blok nie stanął (' + U.fmt(p) + ')')
+    return { ok: true, block: after.name }
+  }
+
+  /** Postaw obszar (od dołu, warstwami). a.item — co stawiać, a.hollow — tylko ściany. */
+  A.placeArea = async (sig, a, job) => {
+    const [x1, y1, z1] = a.from, [x2, y2, z2] = a.to
+    const pos = []
+    for (let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) for (let z = Math.min(z1, z2); z <= Math.max(z1, z2); z++) {
+      if (a.hollow && x !== x1 && x !== x2 && z !== z1 && z !== z2) continue
+      pos.push([x, y, z])
+    }
+    if (pos.length > 4096) return fail('za duży obszar (max 4096)')
+    const need = pos.filter(q => { const b = world.blockAt(q); return !b || REPLACEABLE_RE.test(b.name) }).length
+    if (A.count(a.item) < need) return fail(`potrzebuję ${need}× ${a.item}, mam ${A.count(a.item)}`, { need, have: A.count(a.item) })
+    let done = 0; const bad = []
+    for (const q of pos) {
+      U.check(sig)
+      const r = await A.place(sig, { pos: q, item: a.item, tag: a.tag }, job)
+      if (r.ok) { if (!r.already) done++ } else { bad.push(q.join(' ') + ': ' + r.why); if (bad.length > 8) break }
+    }
+    return bad.length ? fail(`postawiłem ${done}, nie wyszło ${bad.length}`, { done, failed: bad.slice(0, 6) }) : { ok: true, done }
+  }
+
+  /** Wolne miejsce obok bota na postawienie bloku (na ziemi, nie w drzwiach, nie w budowli Piotrka). */
+  A.freeSpotNear = (center) => {
+    const c = U.v(center || bot.entity.position).floored()
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [0, 2], [-2, 0], [0, -2]]) {
+      for (const dy of [0, 1, -1]) {
+        const p = c.offset(dx, dy, dz)
+        const b = bot.blockAt(p), u = bot.blockAt(p.offset(0, -1, 0)), h = bot.blockAt(p.offset(0, 1, 0))
+        if (!b || !u || !REPLACEABLE_RE.test(b.name) || /water|lava/.test(b.name) || u.boundingBox !== 'block' || !h) continue
+        if (!policy.canPlace(p, null).ok) continue
+        return p
+      }
+    }
+    return null
+  }
+
+  // ---------- STÓŁ / CRAFTING ----------
+  A.getTable = async (sig, job) => {
+    let t = bot.findBlock({ matching: reg.blocksByName.crafting_table.id, maxDistance: 32 })
+    if (!t) {
+      const k = world.findKnown('crafting_table', { n: 1 })[0]
+      if (k && k.dist < 80) { await move.goto(sig, k.pos, 2); t = bot.findBlock({ matching: reg.blocksByName.crafting_table.id, maxDistance: 6 }) }
+    }
+    if (!t) {
+      if (!A.count('crafting_table')) {
+        if (A.count(/_planks$/) < 4) { const lg = A.findItem(/_log$|_stem$/); if (lg) await A.craft(sig, { item: lg.name.replace(/^stripped_/, '').replace(/_(log|stem)$/, '_planks'), count: 4 }, job) }
+        if (A.count(/_planks$/) < 4) return fail('nie mam stołu ani 4 desek na stół')
+        const r = await A.craft(sig, { item: 'crafting_table', count: 1 }, job); if (!r.ok) return r
+      }
+      const spot = A.freeSpotNear(); if (!spot) return fail('nie ma gdzie postawić stołu')
+      const r = await A.place(sig, { pos: U.arr(spot), item: 'crafting_table', tag: 'stół' }, job); if (!r.ok) return r
+      t = bot.blockAt(spot)
+    }
+    if (!A.reachOk(t.position)) { const r = await A.goNear(sig, t.position, null, job); if (!r.ok) return r }
+    return { ok: true, block: t }
+  }
+
+  const missing = (recipe) => {
+    const out = []
+    for (const d of recipe.delta || []) if (d.count < 0) {
+      const it = reg.items[d.id]; const have = bot.inventory.count(d.id, null)
+      if (have < -d.count) out.push(`${-d.count - have}× ${it ? it.name : d.id}`)
+    }
+    return out
+  }
+  A.craft = async (sig, a, job) => {
+    const it = reg.itemsByName[a.item]; if (!it) return fail('nie znam przedmiotu ' + a.item)
+    const want = a.count || 1; const before = A.count(a.item)
+    const chain = a._chain || []
+    let table = null
+    let rs = bot.recipesFor(it.id, null, 1, null)
+    if (!rs.length) {
+      const all = bot.recipesAll(it.id, null, true)
+      if (!all.length) return fail('tego nie da się zrobić w craftingu: ' + a.item)
+      // stół NAJPIERW (sam zużywa deski) – dopiero potem składniki, żeby stół ich nie „zjadł”
+      const needsTable = !bot.recipesAll(it.id, null, false).length
+      if (needsTable) { const tr = await A.getTable(sig, job); if (!tr.ok) return tr; table = tr.block }
+      if (!bot.recipesFor(it.id, null, 1, true).length) {
+        if (a.noObtain || !U.flag('chains')) return fail('brakuje: ' + all.map(r => missing(r).join(' + ')).sort((x, y) => x.length - y.length)[0])
+        const r = await makeIngredients(sig, all, want, chain.concat([a.item]), job)
+        if (!r.ok) return r
+      }
+      if (needsTable) { const tr = await A.getTable(sig, job); if (!tr.ok) return tr; table = tr.block } // mogłem odejść po składniki
+      rs = bot.recipesFor(it.id, null, 1, table)
+      if (!rs.length && !table) { const tr = await A.getTable(sig, job); if (!tr.ok) return tr; table = tr.block; rs = bot.recipesFor(it.id, null, 1, table) }
+      if (!rs.length) return fail('brakuje: ' + all.map(r => missing(r).join(' + ')).sort((x, y) => x.length - y.length)[0])
+    }
+    step('robię ' + want + '× ' + a.item)
+    let guard = 0
+    while (A.count(a.item) - before < want && guard++ < 64) {
+      U.check(sig)
+      const r = bot.recipesFor(it.id, null, 1, table)[0]; if (!r) break
+      try { await bot.craft(r, 1, table) } catch (e) { U.log('craft: ' + e.message) }
+      A.closeWindows()
+      await U.sleep(250)
+    }
+    const got = A.count(a.item) - before
+    if (got <= 0) return fail('crafting nie wyszedł (' + a.item + ')')
+    return got >= want ? { ok: true, got } : fail(`zrobiłem tylko ${got}/${want}`, { got })
+  }
+
+  // ---------- PROBLEM → ROZWIĄZANIE: materiały i narzędzia ----------
+  // Każdy brak to problem z rozwiązaniem: przedmiot → zrób go (crafting) albo wykop blok, z którego wypada.
+  // Rozwiązanie może mieć własny problem (np. kamień → potrzebny kilof → deski → kłody) – rozwiązuje go tak samo.
+  // Koniec, gdy łańcuch wraca do tego samego przedmiotu (pętla) albo robi się za długi – wtedy mówi, czego brak.
+  const DROPS = (() => { // przedmiot → bloki, z których wypada (z danych gry, bez ręcznych list)
+    const m = {}
+    for (const b of Object.values(reg.blocks)) for (const d of b.drops || []) { const id = typeof d === 'object' ? d.drop || d.id : d; (m[id] = m[id] || []).push(b) }
+    return m
+  })()
+  const MAX_CHAIN = 6
+  const BUILT_RE = /_planks$|_slab$|_stairs$|_wall$|_fence|glass|_wool$|_carpet$|bricks|_door$|_bed$|chest|barrel|furnace|crafting_table|bookshelf|_wood$|stripped_|polished_|smooth_|chiseled_|cut_|_concrete|terracotta|ladder|torch|lantern|sign|rail|scaffolding/
+  const loopFail = (chain, item) => fail('kręcę się w kółko: ' + chain.concat([item]).join(' → '), { loop: true, chain: chain.concat([item]) })
+
+  async function makeIngredients (sig, recipes, want, chain, job) {
+    // wariant przepisu (np. deski: dębowe/świerkowe/…), do którego mam najbliżej: brakujące składniki,
+    // które da się zrobić od razu z tego, co mam, liczą się mniej niż te, które trzeba dopiero zdobyć
+    const nearMemo = {}
+    const nearby = (id) => { // czy w pobliżu jest blok, z którego wypada ten przedmiot (albo surowiec na niego)
+      if (nearMemo[id] != null) return nearMemo[id]
+      const src = (DROPS[id] || []).filter(b => !BUILT_RE.test(b.name)).map(b => b.id)
+      let ok = src.length ? !!bot.findBlock({ matching: src, maxDistance: 32 }) : false
+      if (!ok) ok = bot.recipesAll(id, null, true).slice(0, 12).some(r => (r.delta || []).some(d => d.count < 0 && (DROPS[d.id] || []).some(b => !BUILT_RE.test(b.name)) && !!bot.findBlock({ matching: DROPS[d.id].map(b => b.id), maxDistance: 32 })))
+      return (nearMemo[id] = ok)
+    }
+    const score = (r) => (r.delta || []).filter(d => d.count < 0 && bot.inventory.count(d.id, null) < -d.count)
+      .reduce((a, d) => a + (bot.recipesFor(d.id, null, 1, true).length ? 1 : nearby(d.id) ? 2 : 4), 0)
+    const cand = recipes.slice().sort((x, y) => score(x) - score(y)).slice(0, 4)
+    let last = null
+    for (const r of cand) {
+      const crafts = Math.ceil(want / ((r.result && r.result.count) || 1))
+      const lack = () => (r.delta || []).filter(d => d.count < 0).map(d => ({ d, name: reg.items[d.id] && reg.items[d.id].name, need: -d.count * crafts - bot.inventory.count(d.id, null) })).filter(x => x.need > 0)
+      // zdobywanie jednego składnika może zużyć inny (patyki z desek) → dorabiaj w kolejnych przejściach, aż wszystko jest
+      let ok = false; let prev = null
+      for (let pass = 0; pass < 4; pass++) {
+        const l = lack()
+        if (!l.length) { ok = true; break }
+        const sig2 = JSON.stringify(l.map(x => [x.name, x.need]))
+        if (sig2 === prev) { last = fail('nie przybywa składników: ' + l.map(x => x.need + '× ' + x.name).join(', ')); break }
+        prev = sig2
+        let bad = false
+        for (const x of l) {
+          if (!x.name) { bad = true; break }
+          const now = -x.d.count * crafts - bot.inventory.count(x.d.id, null); if (now <= 0) continue
+          const g = await A.obtain(sig, { item: x.name, count: -x.d.count * crafts, _chain: chain }, job)
+          if (!g.ok) { last = g; bad = true; break }
+        }
+        if (bad) break
+      }
+      if (ok) return { ok: true }
+      if (last && last.loop) break
+    }
+    return last ? fail('brakuje składników (' + chain[chain.length - 1] + '): ' + last.why, last) : fail('nie umiem zdobyć składników na ' + chain[chain.length - 1])
+  }
+
+  // ---------- TRYB KREATYWNY (eksperyment „komendy”): bloki prosto z ekwipunku kreatywnego ----------
+  A.creative = () => U.flag('commands') && bot.game && bot.game.gameMode === 'creative' && !!bot.creative
+  A.creativeGive = async (name, count) => {
+    const it = reg.itemsByName[name]; if (!it || !A.creative()) return false
+    const Item = require('prismarine-item')(bot.registry)
+    const slots = bot.inventory.slots
+    let slot = 36; for (let i = 36; i <= 44; i++) if (!slots[i]) { slot = i; break }
+    try { await bot.creative.setInventorySlot(slot, new Item(it.id, Math.min(count || 1, it.stackSize || 64))); await U.sleep(80); return true } catch (e) { U.log('kreatywny: ' + e.message); return false }
+  }
+
+  /** Zdobądź count× item: mam → (kreatywny: weź) → zrób → wykop z bloku, który go daje (najbliższy, niechroniony). */
+  A.obtain = async (sig, a, job) => {
+    const chain = a._chain || []
+    const it = reg.itemsByName[a.item]; if (!it) return fail('nie znam przedmiotu ' + a.item)
+    const want = a.count || 1
+    if (A.count(a.item) >= want) return { ok: true }
+    if (A.creative() && await A.creativeGive(a.item, want - A.count(a.item)) && A.count(a.item) >= Math.min(want, it.stackSize || 64)) return { ok: true }
+    if (chain.includes(a.item)) return loopFail(chain, a.item)
+    if (chain.length >= MAX_CHAIN) return fail('za długi łańcuch: ' + chain.concat([a.item]).join(' → '), { chain })
+    if (bot.recipesAll(it.id, null, true).length) {
+      const r = await A.craft(sig, { item: a.item, count: want - A.count(a.item), _chain: chain }, job)
+      if (r.ok || A.count(a.item) >= want) return { ok: true }
+      if (r.loop) return r
+      if (!(DROPS[it.id] || []).length) return r
+    }
+    // tylko bloki naturalne (nie rozbiera desek, szkła, wełny, skrzyń itd. – to czyjeś budowle)
+    const sources = (DROPS[it.id] || []).filter(b => !BUILT_RE.test(b.name)).map(b => b.id)
+    if (!sources.length) return fail('nie wiem, skąd wziąć ' + a.item)
+    const sub = chain.concat([a.item])
+    let tries = 0
+    while (A.count(a.item) < want && tries++ < want * 3 + 6) {
+      U.check(sig)
+      const b = bot.findBlocks({ matching: sources, maxDistance: 32, count: 24 }).map(p => bot.blockAt(p))
+        .find(x => x && policy.canBreak(x.position, job, x.name).ok && !world.isProtected(x.position, x.name))
+      if (!b) return fail(`brakuje ${want - A.count(a.item)}× ${a.item} i nie widzę w pobliżu, skąd go wziąć`)
+      step(`zdobywam ${a.item} (${A.count(a.item)}/${want})`)
+      const r = await A.dig(sig, { pos: U.arr(b.position), _chain: sub }, job)
+      if (!r.ok && (r.loop || r.needTool)) return r
+    }
+    return A.count(a.item) >= want ? { ok: true } : fail(`zdobyłem tylko ${A.count(a.item)}/${want}× ${a.item}`)
+  }
+
+  const TIERS = ['netherite', 'diamond', 'iron', 'copper', 'stone', 'golden', 'wooden']
+  const TOOL_RE = { axe: /(?<!pick)axe$/, pickaxe: /_pickaxe$/, shovel: /_shovel$/ }
+  /** Jakim narzędziem kopać blok: z wymaganych narzędzi, a gdy ich nie ma – z „mineable/…”. */
+  const toolType = (bl) => {
+    const req = bl.harvestTools ? Object.keys(bl.harvestTools).map(id => reg.items[id] && reg.items[id].name).filter(Boolean) : []
+    if (req.length) return /pickaxe/.test(req[0]) ? 'pickaxe' : /shovel/.test(req[0]) ? 'shovel' : /_axe$/.test(req[0]) ? 'axe' : null
+    const m = String(bl.material || '')
+    return /mineable\/pickaxe/.test(m) ? 'pickaxe' : /mineable\/shovel/.test(m) ? 'shovel' : /mineable\/axe/.test(m) ? 'axe' : null
+  }
+  /**
+   * Narzędzie do bloku. Wymagane (kamień, rudy) → bez niego się nie da, więc robi je od razu.
+   * Niewymagane (drewno, ziemia) → przy dłuższej pracy (3. blok tego rodzaju w zadaniu) też je robi, żeby szło szybciej.
+   */
+  A.ensureTool = async (sig, bl, job, chain) => {
+    const type = toolType(bl); if (!type) return { ok: true }
+    const req = bl.harvestTools ? new Set(Object.keys(bl.harvestTools).map(Number)) : null
+    const has = items().some(i => TOOL_RE[type].test(i.name) && (!req || req.has(i.type)))
+    if (has) return { ok: true }
+    const cp = job ? (job.cp = job.cp || {}) : {}
+    cp.toolUse = cp.toolUse || {}; cp.toolUse[type] = (cp.toolUse[type] || 0) + 1
+    cp.toolFail = cp.toolFail || {}
+    if (!req && (cp.toolUse[type] < 3 || Date.now() - (cp.toolFail[type] || 0) < 120000)) return { ok: true } // ręką na razie
+    const names = TIERS.map(t => t + '_' + type).filter(n => reg.itemsByName[n] && (!req || req.has(reg.itemsByName[n].id))).reverse() // od najtańszego
+    // najpierw to, na co są materiały (żelazo/kamień), potem najtańsze z zdobywaniem materiałów
+    const ready = names.filter(n => bot.recipesFor(reg.itemsByName[n].id, null, 1, true).length).reverse()
+    const order = ready.concat(names.filter(n => !ready.includes(n) && /^(wooden|stone)_/.test(n))) // bez zbierania złota/diamentów na narzędzie
+    let last = null
+    for (const n of order.slice(0, 3)) {
+      U.check(sig)
+      step('robię ' + n + ' (do ' + bl.name + ')')
+      const r = await A.craft(sig, { item: n, count: 1, _chain: (chain || []).concat(['narzędzie do ' + bl.name]) }, job)
+      if (r.ok) return { ok: true, made: n }
+      if (!last || (last.loop && !r.loop)) last = r // powód najtańszej próby jest najbardziej pomocny
+    }
+    cp.toolFail[type] = Date.now()
+    if (!req) return { ok: true } // da się ręką – tylko wolniej
+    const pl = { pickaxe: 'kilofa', shovel: 'łopaty', axe: 'siekiery' }[type]
+    return fail(`do ${bl.name} potrzebuję ${pl}, a nie dałem rady go zrobić: ${last ? last.why : 'brak materiałów'}`, { needTool: names, loop: last && last.loop })
+  }
+
+  // ---------- PRZETAPIANIE ----------
+  const SMELT_SRC = { iron_ingot: 'raw_iron', gold_ingot: 'raw_gold', copper_ingot: 'raw_copper', glass: /^(sand|red_sand)$/, stone: 'cobblestone', smooth_stone: 'stone', charcoal: /_log$/, cooked_beef: 'beef', cooked_porkchop: 'porkchop', cooked_mutton: 'mutton', cooked_chicken: 'chicken', cooked_cod: 'cod', cooked_salmon: 'salmon', baked_potato: 'potato', brick: 'clay_ball', terracotta: 'clay' }
+  A.smelt = async (sig, a, job) => {
+    const n = a.count || 1
+    const src = a.from || SMELT_SRC[a.item]; if (!src) return fail('nie wiem, z czego przetopić ' + a.item)
+    if (!A.findItem(src)) { // najpierw zapasy ze znanych skrzyń
+      const c = world.findInChests(src instanceof RegExp ? src : new RegExp('^' + src + '$')).map(x => Object.assign(x, { d: U.v(x.chest).distanceTo(bot.entity.position) })).filter(x => x.d < 64).sort((x, y) => x.d - y.d)[0]
+      if (c) await A.take(sig, { pos: c.chest, item: c.item, count: n }, job)
+    }
+    const inp = A.findItem(src); if (!inp || inp.count < 1) return fail('nie mam surowca: ' + String(src) + ' (ani w znanych skrzyniach)')
+    const cnt = Math.min(n, A.count(src))
+    let fuel = A.findItem(/^(coal|charcoal)$/)
+    if (!fuel || fuel.count * 8 < cnt) fuel = A.findItem(/_planks$/) || fuel || A.findItem(/_log$/)
+    if (!fuel) return fail('nie mam paliwa (węgiel albo deski)')
+    let f = bot.findBlock({ matching: reg.blocksByName.furnace.id, maxDistance: 32 })
+    if (!f) { const k = world.findKnown('furnace', { n: 1 })[0]; if (k && k.dist < 100) { await move.goto(sig, k.pos, 2); f = bot.findBlock({ matching: reg.blocksByName.furnace.id, maxDistance: 6 }) } }
+    if (!f) {
+      if (!A.count('furnace')) { const r = await A.craft(sig, { item: 'furnace', count: 1 }, job); if (!r.ok) return fail('nie mam pieca: ' + r.why) }
+      const spot = A.freeSpotNear(); if (!spot) return fail('nie ma gdzie postawić pieca')
+      const r = await A.place(sig, { pos: U.arr(spot), item: 'furnace', tag: 'piec' }, job); if (!r.ok) return r
+      f = bot.blockAt(spot)
+    }
+    if (!A.reachOk(f.position)) { const r = await A.goNear(sig, f.position, null, job); if (!r.ok) return r }
+    const out = reg.itemsByName[a.item]
+    const before = A.count(a.item)
+    step(`przetapiam ${cnt}× ${inp.name}`)
+    const fw = await bot.openFurnace(f)
+    try {
+      if (fw.outputItem()) await fw.takeOutput()
+      if (!fw.fuelItem()) { const per = /coal/.test(fuel.name) ? 8 : /_log$/.test(fuel.name) ? 1.5 : 1.5; await fw.putFuel(fuel.type, null, Math.min(fuel.count, Math.ceil(cnt / per))) }
+      if (!fw.fuelItem() && !(fw.fuel > 0)) return fail('paliwo nie weszło do pieca')
+      await fw.putInput(inp.type, null, cnt)
+      world.setFurnace(f.position, { input: inp.name, count: cnt, out: a.item, t: Date.now(), ready: Date.now() + cnt * 10000 + 2000 })
+      // nie stój przy piecu długo: max ~25 s (albo a.waitMs); resztę odbiorę później (rutyna)
+      const t0 = Date.now(); const maxW = Math.min(cnt * 10500 + 4000, a.waitMs != null ? a.waitMs : 25000)
+      while (Date.now() - t0 < maxW) {
+        U.check(sig)
+        await U.sleep(1000)
+        const o = fw.outputItem(); if (o && o.count >= cnt) break
+      }
+      if (fw.outputItem()) await fw.takeOutput()
+      if (!fw.inputItem()) world.setFurnace(f.position, null)
+    } finally { try { fw.close() } catch (e) {} }
+    const got = A.count(a.item) - before
+    if (got >= cnt) return { ok: true, got }
+    // piec pracuje dalej — to nie porażka; odbiorę, gdy będzie gotowe
+    return { ok: true, got, pending: cnt - got, furnace: U.arr(f.position), say: `Piec ${U.fmt(f.position)} piecze dalej (${cnt - got} szt.) — odbiorę, jak skończy.` }
+  }
+  /** Odbierz gotowe rzeczy z pieca (zapamiętanego). */
+  A.furnaceCollect = async (sig, a) => {
+    const p = U.v(a.pos)
+    if (!A.reachOk(p)) { const r = await A.goNear(sig, p); if (!r.ok) return r }
+    const b = bot.blockAt(p); if (!b || !/furnace|smoker/.test(b.name)) { world.setFurnace(p, null); return fail('pieca już tam nie ma') }
+    const fw = await bot.openFurnace(b)
+    let got = 0
+    try { const o = fw.outputItem(); if (o) { got = o.count; await fw.takeOutput() } if (!fw.inputItem()) world.setFurnace(p, null) } finally { try { fw.close() } catch (e) {} }
+    return { ok: true, got }
+  }
+
+  // ---------- OTWÓRZ (skrzynia, drzwi, furtka, właz) ----------
+  A.open = async (sig, a, job) => {
+    const p = U.v(a.pos).floored()
+    let bl = bot.blockAt(p)
+    if (!bl || !A.reachOk(p)) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r; bl = bot.blockAt(p) }
+    if (!bl) return fail('nie widzę bloku')
+    if (/_door$|_fence_gate$|_trapdoor$/.test(bl.name)) {
+      if (bl.name === 'iron_door' || bl.name === 'iron_trapdoor') return fail('żelazne drzwi otwiera tylko redstone')
+      const want = a.close ? false : (a.open == null ? !bl.getProperties().open : !!a.open)
+      if (!!bl.getProperties().open === want) return { ok: true, open: want, already: true }
+      await bot.activateBlock(bl); await U.sleep(250)
+      const now = bot.blockAt(p)
+      return now && !!now.getProperties().open === want ? { ok: true, open: want } : fail('drzwi się nie ruszyły')
+    }
+    if (/chest|barrel|shulker_box/.test(bl.name)) {
+      step('zaglądam do ' + bl.name)
+      const w = await bot.openContainer(bl)
+      try {
+        const its = w.containerItems().reduce((m, i) => { m[i.name] = (m[i.name] || 0) + i.count; return m }, {})
+        world.setChest(p, its)
+        if (a.keep) return { ok: true, items: its, window: w }
+        return { ok: true, items: its }
+      } finally { if (!a.keep) try { w.close() } catch (e) {} }
+    }
+    await bot.activateBlock(bl)
+    return { ok: true, used: bl.name }
+  }
+  /** Wyjmij ze skrzyni. */
+  A.take = async (sig, a, job) => {
+    const r = await A.open(sig, { pos: a.pos, keep: true }, job); if (!r.ok) return r
+    const w = r.window; const m = A.matcher(a.item); let got = 0
+    try {
+      for (const it of w.containerItems().filter(i => m(i.name))) {
+        const n = Math.min(it.count, (a.count || 9999) - got); if (n <= 0) break
+        await w.withdraw(it.type, null, n); got += n
+      }
+      world.setChest(U.v(a.pos), w.containerItems().reduce((mm, i) => { mm[i.name] = (mm[i.name] || 0) + i.count; return mm }, {}))
+    } catch (e) { return fail('nie wyjąłem: ' + e.message) } finally { try { w.close() } catch (e) {} }
+    return got ? { ok: true, got } : fail('nie ma tam: ' + a.item)
+  }
+  /** Włóż do skrzyni (a.item: nazwa/wzorzec/„all”). */
+  A.put = async (sig, a, job) => {
+    const r = await A.open(sig, { pos: a.pos, keep: true }, job); if (!r.ok) return r
+    const w = r.window; let put = 0
+    const m = a.item === 'all' ? (n) => !/_(sword|pickaxe|axe|shovel|helmet|chestplate|leggings|boots)$|^shield$/.test(n) : A.matcher(a.item)
+    try {
+      for (const it of items().filter(i => m(i.name))) {
+        const n = Math.min(it.count, (a.count || 9999) - put); if (n <= 0) break
+        await w.deposit(it.type, null, n); put += n
+      }
+      world.setChest(U.v(a.pos), w.containerItems().reduce((mm, i) => { mm[i.name] = (mm[i.name] || 0) + i.count; return mm }, {}))
+    } catch (e) { return fail('nie włożyłem: ' + e.message) } finally { try { w.close() } catch (e) {} }
+    return put ? { ok: true, put } : fail('nie mam nic takiego do włożenia')
+  }
+
+  // ---------- ZAŁÓŻ / UŻYJ / WYRZUĆ / PODNIEŚ / POPATRZ ----------
+  A.equip = async (sig, a) => {
+    const it = A.findItem(a.item); if (!it) return fail('nie mam: ' + a.item)
+    const dest = a.dest || (/_helmet$/.test(it.name) ? 'head' : /_chestplate$|^elytra$/.test(it.name) ? 'torso' : /_leggings$/.test(it.name) ? 'legs' : /_boots$/.test(it.name) ? 'feet' : /^shield$|^totem_of_undying$/.test(it.name) ? 'off-hand' : 'hand')
+    await bot.equip(it, dest)
+    return { ok: true, item: it.name, dest }
+  }
+  A.use = async (sig, a, job) => {
+    if (a.item) { const r = await A.equip(sig, { item: a.item, dest: 'hand' }); if (!r.ok) return r }
+    if (a.pos) {
+      const p = U.v(a.pos).floored()
+      if (!A.reachOk(p)) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r }
+      const bl = bot.blockAt(p); if (!bl) return fail('nie widzę bloku')
+      await bot.lookAt(p.offset(0.5, 0.5, 0.5), true)
+      await bot.activateBlock(bl)
+      return { ok: true, used_on: bl.name }
+    }
+    if (a.entity) {
+      const e = bot.entities[a.entity] || Object.values(bot.entities).find(x => x.username === a.entity || x.name === a.entity)
+      if (!e) return fail('nie widzę ' + a.entity)
+      await bot.activateEntity(e); return { ok: true }
+    }
+    bot.activateItem(); await U.wait(sig, a.ms || 1600); bot.deactivateItem()
+    return { ok: true }
+  }
+  A.drop = async (sig, a) => {
+    const m = A.matcher(a.item); let left = a.count || 9999; let n = 0
+    if (a.toOwner && ctx.ownerEntity()) await bot.lookAt(ctx.ownerEntity().position.offset(0, 1.6, 0), true)
+    for (const it of items().filter(i => m(i.name))) { if (left <= 0) break; const k = Math.min(left, it.count); await bot.toss(it.type, null, k); left -= k; n += k }
+    return n ? { ok: true, dropped: n } : fail('nie mam: ' + a.item)
+  }
+  A.pickup = async (sig, a) => {
+    const c = a.near ? U.v(a.near) : bot.entity.position
+    const r = a.radius || 8; const t0 = Date.now(); let n = 0
+    const m = a.item ? A.matcher(a.item) : null
+    const skip = new Set() // nie da się dojść – nie blokuje reszty
+    // przedmiot pojawia się dopiero chwilę po wykopaniu (osobny pakiet z serwera) – poczekaj, aż się pojawi, max a.settle
+    // (czekamy na NOWY przedmiot – inne leżące obok nie znaczą, że ten już wypadł)
+    const before = a.before || new Set(Object.values(bot.entities).filter(e => e.name === 'item').map(e => e.id))
+    const fresh = () => Object.values(bot.entities).some(e => e.name === 'item' && !before.has(e.id) && e.position.distanceTo(c) <= r)
+    if (a.settle) { const t = Date.now(); while (!fresh() && Date.now() - t < a.settle) { U.check(sig); await U.sleep(50) } }
+    if (bot.inventory.emptySlotCount() === 0) return { ok: true, picked: 0, full: true }
+    const count0 = Object.values(bot.entities).filter(e => e.name === 'item' && e.position.distanceTo(c) <= r).length
+    const budget = Math.min(60000, Math.max(a.maxMs || 20000, count0 * 4000)) // dużo przedmiotów = więcej czasu
+    let drops = []
+    while (Date.now() - t0 < budget) {
+      U.check(sig)
+      drops = Object.values(bot.entities).filter(e => e.name === 'item' && e.isValid !== false && !skip.has(e.id) && e.position.distanceTo(c) <= r && (!m || (() => { const it = e.getDroppedItem && e.getDroppedItem(); return it && m(it.name) })()))
+        .sort((x, y) => x.position.distanceTo(bot.entity.position) - y.position.distanceTo(bot.entity.position))
+      if (!drops.length) break
+      const d = drops[0]
+      // wejdź NA przedmiot (zasięg podnoszenia ~1 blok w poziomie), nie tylko w pobliże
+      const res = d.position.distanceTo(bot.entity.position) < 1.2 ? { ok: true } : await move.pf(sig, new goals.GoalNear(d.position.x, d.position.y, d.position.z, 0.6), move.moves.safe, { maxMs: 8000, stuckMs: 3000 })
+      if (res.ok) {
+        // ostatni krok prosto na przedmiot (pathfinder kończy na środku bloku, a przedmiot może leżeć przy krawędzi)
+        if (U.flag('pickup') && d.isValid && bot.entities[d.id] && d.position.distanceTo(bot.entity.position) > 0.6 && !(move.danger && move.danger(d.position) > 0)) {
+          await bot.lookAt(d.position.offset(0, 0.2, 0), true).catch(() => {})
+          bot.setControlState('forward', true)
+          const t2 = Date.now(); while (d.isValid && bot.entities[d.id] && Date.now() - t2 < 700) await U.sleep(50)
+          bot.setControlState('forward', false)
+        }
+        const t1 = Date.now(); while (d.isValid && bot.entities[d.id] && Date.now() - t1 < 1200) await U.sleep(100)
+        if (bot.entities[d.id] && d.isValid) skip.add(d.id); else n++
+      } else skip.add(d.id)
+    }
+    const left = Object.values(bot.entities).filter(e => e.name === 'item' && e.position.distanceTo(c) <= r && (!m || (() => { const it = e.getDroppedItem && e.getDroppedItem(); return it && m(it.name) })()))
+    if (left.length) U.log(`podnoszenie: zostało ${left.length} (${skip.size} nie do dojścia${Date.now() - t0 >= budget ? ', skończył się czas' : ''}) – np. ${left.slice(0, 3).map(e => U.fmt(e.position)).join(', ')}`)
+    return { ok: true, picked: n, unreachable: skip.size, left: left.length }
+  }
+  A.look = async (sig, a) => {
+    if (a.pos) await bot.lookAt(U.v(a.pos).offset(0.5, 0.5, 0.5))
+    else if (a.player) { const p = bot.players[a.player]; if (p && p.entity) await bot.lookAt(p.entity.position.offset(0, 1.6, 0)) }
+    return { ok: true }
+  }
+
+  // ---------- JEDZENIE, SEN ----------
+  A.eat = async (sig, a) => {
+    const foods = items().filter(i => FOOD_RE.test(i.name) && !BAD_FOOD_RE.test(i.name))
+    const pref = (n) => /golden/.test(n) ? (a && a.urgent ? -1 : 9) : /^cooked_|bread|baked_potato|pie|stew|golden_carrot/.test(n) ? 0 : 5
+    foods.sort((x, y) => pref(x.name) - pref(y.name))
+    if (!foods.length && !(a && a.noChest)) {
+      const c = world.findInChests(FOOD_RE).filter(x => !BAD_FOOD_RE.test(x.item)).map(x => Object.assign(x, { d: U.v(x.chest).distanceTo(bot.entity.position) })).filter(x => x.d < 64).sort((x, y) => x.d - y.d)[0]
+      if (c) { const r = await A.take(sig, { pos: c.chest, item: c.item, count: 8 }); if (r.ok) return A.eat(sig, Object.assign({}, a, { noChest: true })) }
+    }
+    const f = foods[0]; if (!f) return fail('nie mam nic do jedzenia (ani w znanych skrzyniach)')
+    if (bot.food >= 20 && !(a && a.urgent)) return { ok: true, already: true }
+    step('jem ' + f.name)
+    await bot.equip(f, 'hand')
+    await bot.look(bot.entity.yaw, Math.PI / 2, true).catch(() => {}) // w niebo: jedzenie, które da się posadzić, nie trafi w ziemię
+    await bot.consume().catch(e => { throw new Error('nie zjadłem: ' + e.message) })
+    return { ok: true, ate: f.name }
+  }
+  A.sleep = async (sig, a, job) => {
+    if (bot.isSleeping) { while (bot.isSleeping) { if (sig && sig.aborted) { await bot.wake().catch(() => {}); U.check(sig) } await U.sleep(500) } return { ok: true } }
+    let bed = null
+    if (a && a.pos) bed = bot.blockAt(U.v(a.pos))
+    const mine = world.bed('mine')
+    if (!bed && mine) { if (!bot.blockAt(mine)) await move.goto(sig, mine, 2); bed = bot.blockAt(mine) }
+    if (!bed || !bot.isABed(bed)) bed = bot.findBlock({ matching: (b) => bot.isABed(b) && !world.isOwnerBed(b.position), maxDistance: 48 })
+    if (!bed) return fail('nie znam wolnego łóżka (nie śpię w łóżku gracza ' + U.owner() + ')')
+    if (world.isOwnerBed(bed.position)) return fail('to łóżko gracza ' + U.owner() + ' — w nim nie śpię')
+    if (!A.reachOk(bed.position, 3)) { const r = await A.goNear(sig, bed.position, null, job); if (!r.ok) return r }
+    step('kładę się do łóżka')
+    try { await bot.sleep(bed) } catch (e) { return fail(/monsters|potwor/i.test(e.message) ? 'potwory w pobliżu — nie da się spać' : /night|day|time/i.test(e.message) ? 'teraz nie da się spać (dzień)' : e.message) }
+    if (!world.bed('mine')) world.setBed('mine', bed.position)
+    while (bot.isSleeping) { if (sig && sig.aborted) { await bot.wake().catch(() => {}); U.check(sig) } await U.sleep(500) }
+    return { ok: true }
+  }
+
+  // ---------- ATAK (na polecenie) ----------
+  A.attack = async (sig, a, job) => {
+    const e = typeof a.entity === 'object' ? a.entity : (bot.entities[a.entity] || (a.player && bot.players[a.player] && bot.players[a.player].entity) || ctx.nearestEntity(a.name || a.entity, 24))
+    if (!e) return fail('nie widzę celu: ' + (a.name || a.player || a.entity))
+    const pol = policy.canAttack(e, job); if (!pol.ok) return fail(pol.why)
+    if (ctx.combat && e.type !== 'player' && ctx.combat.isEnemy(e)) {
+      // walka odpuszcza cel dalej niz 24 bloki -> najpierw trzeba do niego podejsc
+      if (e.position.distanceTo(bot.entity.position) > 16) await move.pf(sig, new goals.GoalFollow(e, 14), move.moves.safe, { maxMs: 45000, stuckMs: 6000 })
+      if (e.isValid && e.position.distanceTo(bot.entity.position) > 24) return fail('nie mogę dojść do celu: ' + e.name)
+      ctx.combat.engage(e, 'manual')
+      const t0 = Date.now()
+      while (e.isValid && ctx.combat.target && Date.now() - t0 < (a.maxMs || 60000)) { if (sig && sig.aborted) { ctx.combat.stop(); U.check(sig) } await U.sleep(200) }
+      ctx.combat.stop()
+      return e.isValid ? fail('cel nadal żyje') : { ok: true, killed: e.name }
+    }
+    // gracz albo zwierzę: prosty atak z cooldownem
+    const K = require('./knowledge')
+    step('atakuję ' + (e.username || e.name))
+    const t0 = Date.now()
+    while (e.isValid && Date.now() - t0 < (a.maxMs || 30000)) {
+      U.check(sig)
+      if (e.position.distanceTo(bot.entity.position) > 3) await move.pf(sig, new goals.GoalFollow(e, 2), move.moves.safe, { maxMs: 4000, stuckMs: 3000 }).catch(() => {})
+      else { await bot.lookAt(e.position.offset(0, (e.height || 1.8) * 0.8, 0), true); bot.attack(e); await U.sleep(K.cooldownTicks(bot.heldItem && bot.heldItem.name) * 50) }
+      if (a.hits && --a.hits <= 0) break
+    }
+    return { ok: true, alive: e.isValid }
+  }
+
+  // ---------- BEZPIECZNE SCHODY W DÓŁ (tylko z poleceniem: kopalnia, zejście do jaskini) ----------
+  // Schodek = 1 blok do przodu i 1 w dół, przejście wysokie na 3 (głowa nie uderza). Przed każdym krokiem sprawdza:
+  // lawa/woda obok i pod spodem, pustka pod stopniem (stawia blok), spadające bloki nad głową.
+  A.stairsDown = async (sig, a, job) => {
+    if (!(job && job.grants && job.grants.digDown)) return fail('schody w dół kopię tylko na Twoje polecenie')
+    const dirs = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] }
+    let dir = dirs[a.dir]
+    if (!dir) { const yaw = bot.entity.yaw; const dx = -Math.sin(yaw), dz = -Math.cos(yaw); dir = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)] }
+    const toY = a.toY != null ? a.toY : bot.entity.position.y - (a.depth || 10)
+    let steps = 0
+    while (bot.entity.position.y > toY + 0.5) {
+      U.check(sig)
+      const me = bot.entity.position.floored()
+      const next = me.offset(dir[0], -1, dir[1]) // gdzie staną stopy
+      const cells = [next.offset(0, 2, 0), next.offset(0, 1, 0), next] // głowa (nad progiem), głowa, stopy
+      for (const c of cells.concat([next.offset(0, -1, 0)])) {
+        for (const f of FACES) { const b = bot.blockAt(c.plus(f)); if (b && /^(lava|flowing_lava)$/.test(b.name)) return fail(`lawa obok ${U.fmt(c)} — przerywam schody`, { steps }) }
+      }
+      for (const c of cells) {
+        const b = bot.blockAt(c); if (!b) return fail('nie widzę dalej', { steps })
+        if (/water/.test(b.name)) return fail('woda na drodze — przerywam schody', { steps })
+        if (!REPLACEABLE_RE.test(b.name)) { const r = await A.dig(sig, { pos: U.arr(c), tag: 'schody' }, job); if (!r.ok) return fail('schody: ' + r.why, { steps }) }
+      }
+      const floor = bot.blockAt(next.offset(0, -1, 0))
+      if (!floor || floor.boundingBox !== 'block') {
+        const blk = A.findItem('SCAFFOLD'); if (!blk) return fail('pod stopniem jest dziura, a nie mam bloku', { steps })
+        const r = await A.place(sig, { pos: U.arr(next.offset(0, -1, 0)), item: blk.name, tag: 'schody' }, job); if (!r.ok) return fail('nie załatałem dziury: ' + r.why, { steps })
+      }
+      const r = await move.pf(sig, new goals.GoalBlock(next.x, next.y, next.z), move.moves.safe, { maxMs: 6000, stuckMs: 3000 })
+      if (!r.ok) return fail('nie zszedłem na stopień: ' + r.why, { steps })
+      steps++
+      if (steps % 8 === 0 && A.count('torch')) { const sp = bot.entity.position.floored().offset(-dir[0], 1, -dir[1]); await A.place(sig, { pos: U.arr(sp), item: 'torch', tag: 'pochodnia' }, job).catch(() => {}) }
+    }
+    return { ok: true, steps, y: Math.floor(bot.entity.position.y) }
+  }
+
+  A.settleMs = 350 // ile najwyżej czekać, aż wykopany blok „wypadnie” jako przedmiot (udawany świat w testach: mniej)
+  A.REPLACEABLE_RE = REPLACEABLE_RE
+  A.FOOD_RE = FOOD_RE
+  return A
+}
+
+module.exports = { createActions, AIR_RE, REPLACEABLE_RE }

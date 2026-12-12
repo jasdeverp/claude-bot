@@ -1,0 +1,39 @@
+// POPRAWKI BIBLIOTEK – nakładane W PAMIĘCI przy wczytywaniu modułu (pliki na dysku zostają nietknięte,
+// więc podpis aplikacji na Macu się nie psuje). Wczytaj ten plik PRZED pierwszym require('mineflayer').
+// Dawniej: bot/napraw-biblioteki.js (zapisywał zmienione pliki do node_modules).
+'use strict'
+const fs = require('fs')
+const Module = require('module')
+
+const OLD = "bot.supportFeature('entityActionUsesStringMapper')"
+const NEW = "(bot.supportFeature('entityActionUsesStringMapper') || bot.version >= '26')"
+const rep = (from, to) => (src) => src.includes(from) ? src.replace(from, to) : src
+
+const RULES = [
+  // pathfinder: po otwarciu furtki zostawał placing=true bez bloku → błąd co tick i bot stał w miejscu
+  { end: 'mineflayer-pathfinder/index.js', fn: rep('      // Open gates or doors', '      if (placing && !placingBlock) { placing = false; return }\n\n      // Open gates or doors') },
+  // mineflayer nie wie, że 26.x używa nazw akcji → wysyłał stare numery (sprint, wstawanie z łóżka)
+  { end: 'mineflayer/lib/plugins/physics.js', fn: (s) => s.split(OLD).join(NEW) },
+  { end: 'mineflayer/lib/plugins/bed.js', fn: (s) => s.replace('actionId: 2,', 'actionId: ' + OLD + " ? 'stop_sleeping' : 2,").split(OLD).join(NEW) },
+  // tlen bota był nadpisywany powietrzem INNYCH istot (ryby itd.) → fałszywe „tonę”
+  { end: 'mineflayer/lib/plugins/entities.js', fn: rep('if (metas.air_supply != null) {', 'if (metas.air_supply != null && packet.entityId === bot.entity?.id) {') }
+]
+
+const applied = new Set()
+if (!Module._extensions['.js'].__claudePatched) {
+  const orig = Module._extensions['.js']
+  const hook = function (module, filename) {
+    const f = filename.replace(/\\/g, '/')
+    const rule = RULES.find(r => f.endsWith('/node_modules/' + r.end))
+    if (!rule) return orig(module, filename)
+    let src = fs.readFileSync(filename, 'utf8')
+    const before = src
+    src = rule.fn(src)
+    if (src !== before) applied.add(rule.end)
+    module._compile(src, filename)
+  }
+  hook.__claudePatched = true
+  Module._extensions['.js'] = hook
+}
+
+module.exports = { applied, RULES }
