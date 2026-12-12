@@ -1,0 +1,75 @@
+'use strict'
+// Test na sucho powłoki: wybór kodu (paczka / poprawka / tryb dewelopera), instalacja poprawki z „GitHuba”,
+// odrzucanie poprawki do innych bibliotek i podejrzanych ścieżek, kopia kodu do trybu dewelopera.
+const assert = require('assert')
+const fs = require('fs'); const os = require('os'); const path = require('path')
+const code = require('../../../shell/code')
+const { createUpdates } = require('../../../shell/updates')
+let ok = 0
+const T = async (name, fn) => { try { await fn(); ok++; console.log('✓ ' + name) } catch (e) { console.log('✗ ' + name + ': ' + (e.stack || e.message).split('\n').slice(0, 3).join(' | ')); process.exitCode = 1 } }
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cb9-'))
+const patchDir = path.join(tmp, 'poprawka'); const devDir = path.join(tmp, 'kod')
+const bump = (v) => v.split('.').map(Number).map((n, i) => i === 2 ? n + 1 : n).join('.')
+const NEXT = bump(code.PKG.version)
+const mkPatch = (over) => Object.assign({ version: NEXT, fp: code.FP, files: { 'core/app.js': Buffer.from('module.exports={setup(){return{dispose(){},wasOnline:()=>false}}}').toString('base64'), 'ui/index.html': Buffer.from('<p>nowe</p>').toString('base64') } }, over || {})
+function github (patch) {
+  global.fetch = async (url) => {
+    if (url.includes('/releases/latest')) return { ok: true, json: async () => ({ tag_name: 'v' + NEXT, html_url: 'https://github.com/x/y/releases/v' + NEXT, body: 'Poprawki', assets: [{ name: 'poprawka.json', size: 2000, browser_download_url: 'https://dl/poprawka.json' }, { name: 'Claude-Bot-mac.zip', size: 1e8, browser_download_url: 'https://dl/app.zip' }] }) }
+    if (url === 'https://dl/poprawka.json') return { ok: true, json: async () => patch }
+    return { ok: false, status: 404 }
+  }
+}
+let current = { version: code.PKG.version, kind: 'bundle' }; let reloads = 0
+const S = { app: { updateRepo: 'piotrek/claude-bot', autoUpdate: true, devMode: false } }
+const up = createUpdates({ patchDir, getSettings: () => S, current: () => current, reload: () => { reloads++ } })
+
+;(async () => {
+  await T('bez poprawki i bez trybu dewelopera: kod z paczki', () => {
+    const c = code.choose({ devMode: false, devDir, patchDir })
+    assert.strictEqual(c.kind, 'bundle'); assert.strictEqual(c.root, code.APP)
+  })
+  await T('nowsza poprawka do tych samych bibliotek: pobiera tylko ją i przeładowuje kod', async () => {
+    github(mkPatch())
+    const c = await up.check(true)
+    assert(c.patch && c.version === NEXT, JSON.stringify(c))
+    const r = await up.apply()
+    assert(r.applied === NEXT && reloads === 1)
+    const ch = code.choose({ devMode: false, devDir, patchDir })
+    assert.strictEqual(ch.kind, 'patch'); assert.strictEqual(ch.version, NEXT)
+  })
+  await T('poprawka do innych bibliotek → „potrzebna pełna wersja” z linkiem, nic nie instaluje', async () => {
+    github(mkPatch({ fp: 'shell9|inne' }))
+    const c = await up.check(true)
+    assert(c.full && /releases/.test(c.url) && !c.patch)
+  })
+  await T('podejrzana ścieżka w poprawce jest odrzucana', async () => {
+    github(mkPatch({ files: { 'core/app.js': 'eA==', '../../evil.js': 'eA==' } }))
+    await up.check(true)
+    const r = await up.apply()
+    assert(!r.ok && /podejrzana/.test(r.error))
+    assert.strictEqual(code.choose({ devMode: false, devDir, patchDir }).kind, 'patch', 'stara poprawka zostaje')
+  })
+  await T('starsza lub ta sama wersja: aktualne', async () => {
+    current = { version: NEXT, kind: 'patch' }
+    github(mkPatch())
+    const c = await up.check(true)
+    assert(c.upToDate)
+  })
+  await T('cofnięcie poprawki wraca do paczki', () => {
+    up.revert()
+    assert.strictEqual(code.choose({ devMode: false, devDir, patchDir }).kind, 'bundle')
+  })
+  await T('tryb dewelopera: kopia kodu bez testów, wybierana przed poprawką; zepsuta → paczka', () => {
+    code.copyCode(code.APP, devDir, { version: code.PKG.version })
+    assert(fs.existsSync(path.join(devDir, 'core', 'v2', 'lib', 'brain.js')))
+    assert(!fs.existsSync(path.join(devDir, 'core', 'v2', 'test')))
+    assert(fs.existsSync(path.join(devDir, 'ui', 'index.html')))
+    assert.strictEqual(code.choose({ devMode: true, devDir, patchDir }).kind, 'dev')
+    assert.strictEqual(code.choose({ devMode: true, devDir, patchDir, bad: new Set(['dev']) }).kind, 'bundle')
+  })
+  await T('kod spoza paczki widzi biblioteki z paczki (NODE_PATH)', () => {
+    fs.writeFileSync(path.join(devDir, 'probe.js'), "module.exports = require.resolve('mineflayer')")
+    assert(require(path.join(devDir, 'probe.js')).includes(path.join(code.ROOT, 'node_modules')))
+  })
+  console.log(`\n${ok} testów OK`)
+})()

@@ -1,0 +1,45 @@
+'use strict'
+// Test na sucho sterownika aplikacji: po wejściu do gry składa rdzeń, myśliciela i most; status dla panelu;
+// lista zadań działa też offline; pamięć osobno dla każdego serwera i świata LAN.
+const assert = require('assert')
+const fs = require('fs'); const os = require('os'); const path = require('path')
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cb10-'))
+const { BotRunner, worldKey } = require('../../runner')
+const { makeBot, flat, Vec3 } = require('./fake')
+const { pathfinder } = require('mineflayer-pathfinder')
+let ok = 0
+const T = async (name, fn) => { try { await fn(); ok++; console.log('✓ ' + name) } catch (e) { console.log('✗ ' + name + ': ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); process.exitCode = 1 } }
+const cfg = require('../../defaults')()
+cfg.server.host = 'mojserwer.pl'; cfg.bot.owner = 'Piotrek'; cfg.ai.bridgeDir = path.join(tmp, 'most'); cfg.app.autoJoin = false
+;(async () => {
+  const r = new BotRunner(() => cfg, { dataDir: tmp })
+  await T('lista zadań działa, zanim bot wejdzie do gry', () => {
+    const it = r.addTask('zbuduj duży dom')
+    assert.strictEqual(r.status().todo[0].text, 'zbuduj duży dom'); r.removeTask(it.id)
+    assert(fs.existsSync(path.join(tmp, 'swiaty', 'mojserwer.pl_25565')))
+    assert(fs.existsSync(path.join(tmp, 'most', 'cb.py')), 'cb.py wgrane do mostu')
+  })
+  await T('pamięć osobno: serwer po adresie, LAN po nazwie świata (port LAN jest losowy)', () => {
+    assert.strictEqual(worldKey({ host: 'MojSerwer.pl', port: 25565 }), 'mojserwer.pl_25565')
+    assert.strictEqual(worldKey({ lan: true }, { motd: 'Piotrek - Nowy świat', port: 51234 }), 'lan_piotrek-nowy-swiat')
+  })
+  await T('po wejściu do gry: rdzeń v2 + myśliciel + most; panel widzi stan', async () => {
+    const bot = makeBot(); flat(bot, 10); pathfinder(bot)
+    bot.players.Piotrek = { username: 'Piotrek', entity: { position: new Vec3(3, 64, 1), height: 1.8, type: 'player', username: 'Piotrek', isValid: true } }
+    r.bot = bot
+    r._onSpawn(bot)
+    await new Promise(res => setTimeout(res, 300))
+    const s = r.status()
+    assert.strictEqual(s.state, 'online')
+    assert(s.doing && s.owner === 'Piotrek' && s.mind.thinker === true, JSON.stringify(s).slice(0, 300))
+    assert(s.plugins.includes('widok'))
+    const t = r.addTask('co masz'); const run = r.runTaskNow(t.id)
+    assert(run.ok && !r.status().todo.length, 'proste polecenie z listy wykonane i skreślone')
+    r.view('top', 'bot')
+    assert(fs.existsSync(path.join(tmp, 'most', 'widok', 'panel-top.png')), 'mapa narysowana')
+    r._teardown()
+  })
+  r.dispose()
+  console.log(`\n${ok} testów OK`)
+  setTimeout(() => process.exit(process.exitCode || 0), 100)
+})()

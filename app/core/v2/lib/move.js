@@ -1,0 +1,256 @@
+// RUCH jak prawdziwy gracz: dokładny pathfinding, sprint, pływanie, drzwi (otwiera, przechodzi, zamyka),
+// zapamiętane szlaki, wyjście tą samą drogą (okruszki). Domyślnie NIE kopie i NIE stawia (nie niszczy budowli,
+// nie robi dziur). Kopanie tylko gdy zadanie ma zgodę (opts.dig), nigdy w dół pod siebie i nigdy bloków chronionych.
+'use strict'
+const { Movements, goals } = require('mineflayer-pathfinder')
+const U = require('./util')
+const { Vec3 } = U
+
+const DANGER = ['lava', 'fire', 'soul_fire', 'magma_block', 'cactus', 'sweet_berry_bush', 'powder_snow', 'cobweb', 'wither_rose', 'campfire', 'soul_campfire', 'pointed_dripstone']
+const SCAFFOLD_RE = /^(dirt|coarse_dirt|cobblestone|cobbled_deepslate|netherrack|andesite|diorite|granite|tuff)$/
+
+function createMove (bot, world) {
+  const reg = bot.registry
+  const doorIds = new Set(Object.values(reg.blocksByName).filter(b => world.isOpenableDoor(b.name)).map(b => b.id))
+
+  // Drzwi: pathfinder z biblioteki umie tylko furtki. Tu: otwarte drzwi = przejście; zamknięte = „otwórz i przejdź”
+  // (dolna połowa do otwarcia, górna nie blokuje). Żelaznych nie rusza.
+  class BotMoves extends Movements {
+    getBlock (pos, dx, dy, dz) {
+      const b = super.getBlock(pos, dx, dy, dz)
+      if (b && b.type != null && doorIds.has(b.type)) {
+        const pr = b.getProperties ? b.getProperties() : {}
+        if (pr.open === true || pr.open === 'true') { b.safe = true; b.physical = false; b.openable = false } else if (pr.half === 'upper') { b.safe = true; b.physical = false } else { b.openable = true }
+      }
+      return b
+    }
+  }
+  const mk = (o) => {
+    const m = new BotMoves(bot)
+    m.canOpenDoors = true
+    m.allowParkour = false
+    m.allowFreeMotion = false
+    m.allowSprinting = true
+    m.digCost = 12 // kopanie terenu bardzo drogie -> obchodzi, wchodzi drzwiami
+    m.placeCost = 4
+    m.maxDropDown = 3
+    m.getMoveDown = () => {} // NIGDY nie kopie się pionowo w dół
+    m.exclusionAreasBreak.push((b) => (b && b.position && world.isProtected(b.position, b.name)) ? 100 : 0)
+    for (const n of DANGER) { const b = reg.blocksByName[n]; if (b) m.blocksToAvoid.add(b.id) }
+    m.scafoldingBlocks = Object.values(reg.itemsByName).filter(i => SCAFFOLD_RE.test(i.name) || /_planks$/.test(i.name)).map(i => i.id)
+    Object.assign(m, o)
+    return m
+  }
+  const M = {}
+  M.moves = {
+    safe: mk({ canDig: false, allow1by1towers: false }), // domyślny: bez kopania i stawiania
+    work: mk({ canDig: true, allow1by1towers: true }) // tylko gdy zadanie ma zgodę
+  }
+  bot.pathfinder.thinkTimeout = 10000
+  bot.pathfinder.tickTimeout = 35
+  M.state = { moving: false, target: null, why: null }
+
+  // ---------- pływanie: sprint w wodzie, bezczynnie utrzymuj się na powierzchni ----------
+  const onTick = () => {
+    const e = bot.entity; if (!e) return
+    const head = bot.blockAt(e.position.offset(0, 1, 0))
+    const inWater = e.isInWater || (head && head.name === 'water')
+    if (inWater) {
+      if (bot.getControlState('forward')) bot.setControlState('sprint', true)
+      if (!bot.pathfinder.isMoving() && !M.diving) bot.setControlState('jump', true)
+      M._swim = true
+    } else if (M._swim) { M._swim = false; if (!bot.pathfinder.isMoving()) bot.setControlState('jump', false) }
+  }
+  bot.on('physicsTick', onTick)
+
+  // ---------- zamykanie drzwi za sobą ----------
+  const doorWatch = new Map() // klucz -> {closedSeen, openedByMe, t, pos}
+  const doorTimer = setInterval(() => {
+    if (!bot.entity) return
+    const me = bot.entity.position
+    for (const p of bot.findBlocks({ matching: [...doorIds], maxDistance: 3, count: 6 })) {
+      const bl = bot.blockAt(p); if (!bl) continue
+      const pr = bl.getProperties(); if (pr.half === 'upper') continue
+      const k = U.key(p); const w = doorWatch.get(k) || { pos: p, t: Date.now() }
+      w.t = Date.now()
+      if (!pr.open) { w.closedSeen = true; w.openedByMe = false } else if (w.closedSeen && !ownerNear(p, 3)) w.openedByMe = true
+      doorWatch.set(k, w)
+    }
+    for (const [k, w] of doorWatch) {
+      if (Date.now() - w.t > 20000) { doorWatch.delete(k); continue }
+      if (!w.openedByMe || M.noClose) continue
+      const d = w.pos.offset(0.5, 0, 0.5).distanceTo(me)
+      const bl = bot.blockAt(w.pos)
+      if (!bl || !bl.getProperties().open) { doorWatch.delete(k); continue }
+      if (d > 1.8 && d < 4.3 && !ownerNear(w.pos, 1.5)) {
+        doorWatch.delete(k)
+        bot.activateBlock(bl).catch(() => {})
+      }
+    }
+  }, 300)
+  const ownerNear = (p, r) => Object.values(bot.players).some(pl => pl.entity && pl.username !== bot.username && pl.entity.position.distanceTo(p.offset(0.5, 0, 0.5)) < r)
+
+  /** Jeden przejazd pathfindera z przerwaniem, limitem czasu i wykrywaniem utknięcia. */
+  /** Odklinuj się jak gracz: wstań z łóżka, wyskocz, cofnij się, obejdź bokiem. */
+  M.unstuck = async (sig) => {
+    if (bot.isSleeping) { await bot.wake().catch(() => {}); await U.sleep(400) }
+    const tries = [['jump', 'forward'], ['back', 'jump'], ['left', 'jump'], ['right', 'jump']]
+    const p0 = bot.entity.position.clone()
+    for (const t of tries) {
+      if (sig && sig.aborted) break
+      bot.pathfinder.setGoal(null)
+      for (const k of t) bot.setControlState(k, true)
+      await U.sleep(450); bot.clearControlStates(); await U.sleep(150)
+      if (bot.entity.position.distanceTo(p0) > 1.2) return true
+    }
+    // nadal w miejscu: liście / trawa na głowie — wykop to, co miękkie (nigdy budowli)
+    const head = bot.blockAt(bot.entity.position.offset(0, 1, 0))
+    if (head && /_leaves$|^(short_grass|tall_grass|vine|cobweb|snow)$/.test(head.name) && !world.isProtected(head.position, head.name)) { await bot.dig(head, true).catch(() => {}); return true }
+    return false
+  }
+
+  async function pf (sig, goal, moves, o) {
+    o = o || {}
+    if (bot.isSleeping) { await bot.wake().catch(() => {}); await U.sleep(400) } // najpierw wstań z łóżka
+    bot.pathfinder.setMovements(moves || M.moves.safe)
+    let last = bot.entity.position.clone(); let lastMove = Date.now(); let why = null
+    const watch = setInterval(() => {
+      if (sig && sig.aborted) { why = 'abort'; bot.pathfinder.setGoal(null); return }
+      const p = bot.entity.position
+      if (p.distanceTo(last) > 0.4) { last = p.clone(); lastMove = Date.now() } else if (Date.now() - lastMove > (o.stuckMs || 9000)) {
+        why = 'utknąłem'; bot.pathfinder.setGoal(null)
+      }
+      if (o.maxMs && Date.now() - t0 > o.maxMs) { why = 'za długo idę'; bot.pathfinder.setGoal(null) }
+    }, 250)
+    const t0 = Date.now()
+    try {
+      await bot.pathfinder.goto(goal)
+    } catch (e) {
+      if (why === 'abort') throw new U.Abort(sig.why)
+      if (!why) why = e.name === 'NoPath' ? 'nie widzę drogi' : e.name === 'Timeout' ? 'nie wymyśliłem drogi na czas' : (e.message || 'przerwane')
+    } finally { clearInterval(watch); bot.clearControlStates() }
+    if (sig && sig.aborted) throw new U.Abort(sig.why)
+    const at = goal.isEnd(bot.entity.position.floored())
+    if (!at && why === 'utknąłem' && !o.retried) { // zaciął się: odklinuj i spróbuj jeszcze raz (raz)
+      if (await M.unstuck(sig)) return pf(sig, goal, moves, Object.assign({}, o, { retried: true }))
+    }
+    return at ? { ok: true } : { ok: false, why: why || 'nie doszedłem' }
+  }
+  M.pf = pf
+  const PF = (...a) => M.pf(...a) // przez właściwość (testy/wtyczki mogą podmienić)
+
+  const near = (T, range) => (p) => p.distanceTo(T) <= range + 0.5
+  const goalFor = (T, range) => range <= 0 ? new goals.GoalBlock(T.x, T.y, T.z) : new goals.GoalNear(T.x, T.y, T.z, range)
+
+  /** Wyjście z jaskini/budynku tą samą drogą, którą bot wszedł (okruszki od ostatniego miejsca pod gołym niebem). */
+  async function exitByCrumbs (sig) {
+    const cr = world.crumbs()
+    if (cr.length < 3) return false
+    const back = cr.slice().reverse()
+    for (let i = 1; i < back.length; i += 2) {
+      U.check(sig)
+      const p = U.v(back[i])
+      if (p.distanceTo(bot.entity.position) < 2) continue
+      const r = await PF(sig, new goals.GoalNear(p.x, p.y, p.z, 1), M.moves.safe, { maxMs: 20000 })
+      if (!r.ok) return false
+    }
+    return true
+  }
+
+  /** Przejście przez drzwi budowli: podejdź, otwórz, przejdź, zamknij. */
+  async function viaDoor (sig, b, wantInside) {
+    for (const d of world.doorsOf(b).filter(x => x.entrance)) {
+      const from = U.v(wantInside ? d.outside : d.inside), to = U.v(wantInside ? d.inside : d.outside)
+      let r = await PF(sig, new goals.GoalNear(from.x, from.y, from.z, 1), M.moves.safe, { maxMs: 30000 })
+      if (!r.ok) continue
+      const door = bot.blockAt(U.v(d.pos))
+      if (door && !door.getProperties().open) { await bot.activateBlock(door).catch(() => {}); await U.wait(sig, 250) }
+      r = await PF(sig, new goals.GoalBlock(to.x, to.y, to.z), M.moves.safe, { maxMs: 8000 })
+      if (r.ok) return true
+    }
+    return false
+  }
+
+  /**
+   * Idź do celu. Kolejno: jestem? → wyjście okruszkami (z jaskini/domu) → szlak → zwykła droga (etapami, gdy daleko)
+   * → przez drzwi budowli → (tylko z o.dig) droga z kopaniem. Zwraca {ok, why, tried[]}.
+   */
+  M.goto = async (sig, target, range, o) => {
+    o = o || {}
+    range = range == null ? 1 : range
+    const T = U.v(target).floored()
+    const tried = []
+    const done = () => near(T, range)(bot.entity.position.floored())
+    if (done()) return { ok: true, tried }
+    M.state = { moving: true, target: U.arr(T), why: o.why || null }
+    world.startTrail()
+    try {
+      const me = () => bot.entity.position
+      // 1) wyjście tą samą drogą
+      const hereB = world.buildingAt(me(), 0); const thereB = world.buildingAt(T, 0)
+      if (!world.openSky(me()) && T.distanceTo(me()) > 12 && (!thereB || thereB !== hereB) && !(o.noCrumbs)) {
+        if (await exitByCrumbs(sig)) tried.push('wyszedłem tą samą drogą'); else tried.push('okruszki zablokowane')
+        if (done()) return { ok: true, tried }
+      }
+      // 2) zapamiętany szlak
+      const tr = T.distanceTo(me()) > 20 && world.findTrail(me(), T)
+      if (tr) {
+        let ok = true
+        for (let i = 1; i < tr.pts.length; i += 2) {
+          U.check(sig)
+          const p = U.v(tr.pts[i])
+          const r = await PF(sig, new goals.GoalNear(p.x, p.y, p.z, 2), M.moves.safe, { maxMs: 25000 })
+          if (!r.ok) { ok = false; break }
+        }
+        tried.push(ok ? 'szlakiem' : 'szlak zablokowany')
+        if (done()) return { ok: true, tried }
+      }
+      // 3) zwykła droga (daleko = etapami po ~48 bloków, bo dalsze chunki nie są załadowane)
+      for (let leg = 0; leg < 40; leg++) {
+        U.check(sig)
+        const d = Math.hypot(T.x - me().x, T.z - me().z)
+        if (d <= 56) break
+        const f = 48 / d
+        const wx = Math.round(me().x + (T.x - me().x) * f), wz = Math.round(me().z + (T.z - me().z) * f)
+        const r = await PF(sig, new goals.GoalNearXZ(wx, wz, 4), M.moves.safe, { maxMs: 60000 })
+        if (!r.ok) { tried.push('etap: ' + r.why); break }
+      }
+      let r = await PF(sig, goalFor(T, range), M.moves.safe, { maxMs: o.maxMs || 90000 })
+      if (r.ok) { tried.push('droga'); return { ok: true, tried } }
+      tried.push('droga: ' + r.why)
+      // 4) przez drzwi (do budowli albo z niej)
+      const b = thereB || hereB
+      if (b && (b.doors || []).length) {
+        if (await viaDoor(sig, b, !!thereB && thereB !== hereB)) {
+          r = await PF(sig, goalFor(T, range), M.moves.safe, { maxMs: 30000 })
+          tried.push('przez drzwi' + (r.ok ? '' : ': ' + r.why))
+          if (r.ok) return { ok: true, tried }
+        }
+      }
+      // 5) z kopaniem/podbudową — tylko gdy zadanie ma na to zgodę
+      if (o.dig) {
+        r = await PF(sig, goalFor(T, range), M.moves.work, { maxMs: 120000 })
+        tried.push('z kopaniem' + (r.ok ? '' : ': ' + r.why))
+        if (r.ok) return { ok: true, tried }
+      }
+      return { ok: false, why: r.why, tried }
+    } finally {
+      world.endTrail(done())
+      M.state = { moving: false, target: null, why: null }
+    }
+  }
+
+  /** Idź za bytem (gracz/mob), dynamicznie. Kończy się dopiero przerwaniem sygnału. */
+  M.follow = async (sig, entity, dist) => {
+    bot.pathfinder.setMovements(M.moves.safe)
+    bot.pathfinder.setGoal(new goals.GoalFollow(entity, dist || 3), true)
+    try { while (true) { U.check(sig); if (!entity.isValid) break; await U.sleep(200) } } finally { bot.pathfinder.setGoal(null); bot.clearControlStates() }
+  }
+
+  M.stop = () => { try { bot.pathfinder.setGoal(null) } catch (e) {} bot.clearControlStates() }
+  M.dispose = () => { clearInterval(doorTimer); bot.removeListener('physicsTick', onTick) }
+  M.goals = goals
+  return M
+}
+
+module.exports = { createMove, DANGER }
