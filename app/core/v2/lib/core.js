@@ -1,0 +1,300 @@
+// RDZEŃ: składa wszystkie części bota w jeden kontekst (ctx). Używany przez bot.js i testy na sucho.
+'use strict'
+const path = require('path')
+const U = require('./util')
+const { Vec3 } = U
+const { createWorld } = require('./world')
+const { createMove } = require('./move')
+const { createPolicy } = require('./policy')
+const { createActions } = require('./actions')
+const { createBrain } = require('./brain')
+const { createInstinct } = require('./instinct')
+const { createChat } = require('./chat')
+const { createCommands } = require('./commands')
+const { createCombat } = require('./combat')
+const { JOBS } = require('./jobs')
+const { createOps } = require('./ops')
+const { createHot } = require('./hot')
+const { createBuildJob } = require('./build')
+const { createTeach } = require('./teach')
+const fs = require('fs')
+const { address } = require('./address')
+
+function createCore (bot, store, o) {
+  const { CFG, flags } = o
+  const c = { bot, store, flags, CFG, BRIDGE: U.BRIDGE, exit: o.exit || (() => {}), settings: o.settings || (() => ({})), devMode: !!o.devMode }
+  let deathInfo = null
+  // właściciel: z ustawień aplikacji; gdy pusty – pierwszy gracz, którego bot zobaczy
+  c.ownerName = () => {
+    const set = (c.settings().bot || {}).owner
+    if (set) { U.setOwner(set); return set }
+    for (const n of Object.keys(bot.players)) if (n !== bot.username) { U.guessOwner(n); break }
+    return U.owner() === 'właściciel' ? null : U.owner()
+  }
+  c.ownerEntity = () => { const n = c.ownerName(); return n && bot.players[n] ? bot.players[n].entity || null : null }
+  // pozycja: na żywo, a gdy jest poza zasięgiem widzenia – ostatnia znana (dawniej podawał ją mod)
+  c.ownerPos = () => {
+    const e = c.ownerEntity()
+    if (e) { c._ownerLast = { pos: e.position.clone(), t: Date.now() }; return { pos: e.position, entity: e } }
+    if (c._ownerLast && Date.now() - c._ownerLast.t < 600000) return { pos: c._ownerLast.pos, entity: null, stale: true }
+    return null
+  }
+  c.isNight = () => { const t = bot.time && bot.time.timeOfDay; return t != null && t > 12540 && t < 23460 }
+  c.hasWeapon = () => bot.inventory.items().some(i => /_(sword|axe)$/.test(i.name))
+  c.nearestEntity = (name, r) => Object.values(bot.entities).filter(e => e !== bot.entity && (e.name === name || e.username === name) && e.position.distanceTo(bot.entity.position) < (r || 24)).sort((a, b) => a.position.distanceTo(bot.entity.position) - b.position.distanceTo(bot.entity.position))[0] || null
+
+  c.chat = createChat(bot, store, { settings: c.settings, owner: () => c.ownerName() })
+  c.world = createWorld(bot, store, { ownerPos: c.ownerPos })
+  c.move = createMove(bot, c.world)
+  c.policy = createPolicy(bot, c.world)
+  // walka Java (z wersji 1) — tylko obrona; mózg decyduje, kiedy
+  c.combat = createCombat(bot, {
+    goals: c.move.goals, log: U.log,
+    getGoalKind: () => c._goalKind, setGoalKind: (k) => { c._goalKind = k },
+    ownerInDanger: () => false, critsEnabled: () => true, hasWeapon: c.hasWeapon,
+    retreatFrom: (e) => { bot.pathfinder.setGoal(new c.move.goals.GoalInvert(new c.move.goals.GoalFollow(e, 10)), true) }
+  })
+  bot.on('physicsTick', () => { try { c.combat.tick() } catch (e) { U.log('combat: ' + e.message) } })
+  c.act = createActions(c)
+  c.instinct = createInstinct(c)
+  c.JOBS = Object.assign({}, JOBS, createBuildJob()) // ten sam obiekt dostają mózg i wtyczki
+  c.brain = createBrain(c)
+  c.teach = createTeach(c)
+  Object.assign(c.JOBS, c.teach.jobs)
+  c.commands = createCommands(c)
+  c.selfTest = () => selfTest(c)
+  // ZDOBYCZE: bot sam ocenia, czy warto zareagować (rzadkie/pierwsze rzeczy, bez spamu). Gdy Claude słucha — on decyduje
+  // i mówi (zdarzenie `gain`); gdy nie — bot mówi krótko tylko o naprawdę rzadkich rzeczach.
+  const VALUE = { diamond: 10, emerald: 8, ancient_debris: 10, netherite_scrap: 10, netherite_ingot: 10, totem_of_undying: 10, enchanted_golden_apple: 10, enchanted_book: 6, golden_apple: 5, raw_gold: 4, gold_ingot: 4, raw_iron: 2, iron_ingot: 2, lapis_lazuli: 2, redstone: 1, saddle: 5, name_tag: 5, music_disc: 6, heart_of_the_sea: 10, trident: 10, elytra: 10, nautilus_shell: 4, echo_shard: 8, ender_pearl: 4, blaze_rod: 4, nether_star: 10 }
+  let lastInv = c.act.inventory(); const firstSeen = c.store.get('zdobycze', () => ({}))
+  c.gainTimer = setInterval(() => {
+    if (!bot.entity) return
+    const inv = c.act.inventory()
+    for (const [n, v] of Object.entries(inv)) {
+      const d = v - (lastInv[n] || 0); const val = VALUE[n] || (/^music_disc/.test(n) ? 6 : 0)
+      if (d <= 0 || !val) continue
+      const first = !firstSeen[n]; firstSeen[n] = (firstSeen[n] || 0) + d; c.store.mark('zdobycze')
+      const worth = val >= 8 || (first && val >= 2) || d * val >= 12
+      if (!worth || Date.now() - (c._gainT || 0) < 90000) continue
+      c._gainT = Date.now()
+      U.emit('gain', { item: n, count: d, total: v, first, value: val, state: c.brain.brief().doing })
+      if (!c.chat.aiListening() && val >= 8) c.chat.say(`O, mam ${d}× ${n}!` + (first ? ' Pierwszy raz!' : ''))
+    }
+    lastInv = inv
+  }, 2000)
+  // po każdym zadaniu: zabierz swoje bloki pomocnicze z tego zadania (stół/piec poza domem, rusztowanie) i podnieś, co leży
+  c.afterJob = (job) => {
+    if (/^(cleanup|follow|wait|sleep|eat|come|recover)$/.test(job.kind)) return
+    const fur = c.world.places().furnaces || {}
+    const temp = c.world.myTempBlocks(job.t).filter(e => !fur[e.p.join(',')])
+    const drops = Object.values(bot.entities).some(e => e.name === 'item' && e.position.distanceTo(bot.entity.position) < 10)
+    if (temp.length || drops) c.brain.add('cleanup', { since: job.t, sweep: true, quiet: true }, { by: 'bot', for: 'ja', why: 'sprzątam po sobie', label: 'sprzątam po sobie' })
+  }
+  c.photo = (kind) => photo(c, kind)
+  c.situation = () => situation(c)
+  c.needs = (top) => needs(c, top)
+  c.routineStep = (sig, setText) => routineStep(c, sig, setText)
+  c.ops = createOps(c)
+  c.hot = createHot(c)
+
+  // auto-jedzenie poza walką (bez osobnej biblioteki: zadanie „jem” przez mózg)
+  // lawa: szybciej niż tick mózgu
+  bot.on('physicsTick', () => { const f = bot.blockAt(bot.entity.position); if (f && f.name === 'lava') c.brain.kick() })
+  bot.on('chat', (username, message) => onChat(c, username, message, false))
+  bot.on('whisper', (username, message) => onChat(c, username, message, true))
+  c.onChat = (u, m, d) => onChat(c, u, m, d)
+  bot.on('death', () => onDeath(c))
+  bot.on('messagestr', (m) => { if (m && m.includes(bot.username) && !m.includes('<')) c._lastDeathMsg = m })
+  bot.on('spawn', () => { U.emit('bot_spawn', { pos: U.arr(bot.entity.position) }); onRespawn(c) })
+  bot.on('wake', () => { if (bot.isSleeping === false) U.log('wstałem') })
+
+  U.emit('bot_ready', { version: bot.version, pos: U.arr(bot.entity.position), memory: c.world.summary(), jobs: c.brain.jobs().map(j => j.label) })
+  setTimeout(() => { try { c.world.scanBuildings() } catch (e) {} }, 8000)
+  c.scanTimer = setInterval(() => { try { c.world.scanBuildings() } catch (e) {} }, 20000)
+  c.stop = () => { c.dead = true; clearInterval(c.scanTimer); clearInterval(c.gainTimer); for (const k of ['hot', 'brain', 'world']) { try { c[k].stop() } catch (e) {} } try { c.move.dispose() } catch (e) {} }
+  setTimeout(() => { if (!c.dead) selfTest(c).then(r => { U.log(r.summary); if (!r.ok) U.emit('selftest', r) }).catch(e => U.log('autotest: ' + e.message)) }, 10000)
+  const resumed = c.brain.jobs().filter(j => j.status === 'wstrzymane')
+  if (resumed.length) U.log('Wznawiam po restarcie: ' + resumed.map(j => j.label).join(', '))
+  return c
+}
+
+// ---------- AUTOTEST: czy wszystkie części działają i są połączone ----------
+async function selfTest (c) {
+  const bot = c.bot; const R = []
+  const ok = (name, good, info) => R.push({ name, ok: !!good, info: info || '' })
+  ok('połączenie', bot.entity && bot.player, bot.version)
+  ok('pamięć na dysku', fs.existsSync(c.store.dir), c.world.knownColumns() + ' chunków')
+  try { const f = require('path').join(c.store.dir, '.test'); fs.writeFileSync(f, '1'); fs.unlinkSync(f); ok('zapis pamięci', true) } catch (e) { ok('zapis pamięci', false, e.message) }
+  try { fs.accessSync(U.INBOX, fs.constants.W_OK); ok('most (inbox/outbox)', true) } catch (e) { ok('most (inbox/outbox)', false, e.message) }
+  ok('właściciel znany', c.ownerName(), c.ownerName() || 'nikogo nie widzę')
+  const base = c.world.base(); ok('baza', base, base ? U.fmt(base) : 'brak — „tu jest baza”')
+  const bed = c.world.bed('mine'); ok('moje łóżko', bed, bed ? U.fmt(bed) : 'brak — śpię tylko gdy wskażesz łóżko')
+  if (base && bot.entity.position.distanceTo(base) < 96) {
+    try { const r = bot.pathfinder.getPathTo(c.move.moves.safe, new c.move.goals.GoalNear(base.x, base.y, base.z, 2), 3000); ok('droga do bazy (bez kopania)', r.status === 'success' || r.status === 'partial', r.status) } catch (e) { ok('droga do bazy', false, e.message) }
+  }
+  ok('zadania', true, c.brain.jobs().map(j => j.label + ' [' + j.status + ']').join(', ') || 'brak')
+  ok('wtyczki', true, c.hot.list().map(p => p.name).join(', ') || 'brak')
+  ok('Sonnet słucha', c.chat.aiListening(), c.chat.aiListening() ? 'tak' : 'nie (działam sam na szybkich poleceniach)')
+  const bad = R.filter(r => !r.ok && !/Sonnet|łóżko|baza/.test(r.name))
+  return { ok: !bad.length, items: R, summary: bad.length ? 'Autotest: problem — ' + bad.map(b => b.name + (b.info ? ' (' + b.info + ')' : '')).join(', ') : 'Autotest OK (' + R.filter(r => r.ok).length + '/' + R.length + ').' }
+}
+
+// ---------- ZDJĘCIE trudnej sytuacji (dla Sonneta do analizy po fakcie) ----------
+function photo (c, kind) {
+  const v = c.hot && c.hot.plugin('widok'); if (!v || !v.render) return null
+  const dir = require('path').join(U.BRIDGE, 'zdjecia', new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '_' + (kind || 'sytuacja'))
+  const data = Object.assign({ kind, state: c.brain.brief() }, situation(c))
+  setTimeout(() => { // po odruchu — nie spowalnia ratowania się
+    try {
+      fs.mkdirSync(dir, { recursive: true })
+      U.writeJson(require('path').join(dir, 'sytuacja.json'), data, true)
+      v.render({ at: 'bot', mode: 'top', r: 12, dir, file: 'z_gory.png' })
+      v.render({ at: 'bot', mode: 'side', r: 10, dir, file: 'przekroj.png' })
+    } catch (e) { U.log('zdjęcie: ' + e.message) }
+  }, 300)
+  return dir
+}
+
+// ---------- czat ----------
+function onChat (c, username, message, direct) {
+  const bot = c.bot
+  if (!username || username === bot.username) return
+  if (!bot.players[username]) return // tylko prawdziwi gracze (nie komunikaty serwera)
+  const text = String(message).trim()
+  const set = c.settings(); const sb = set.bot || {}; const sbh = set.behavior || {}
+  const a = address(username, text, {
+    botName: bot.username, aliases: [sb.username, ...(sb.aliases || [])], prefixes: sbh.chatPrefix || ['!'],
+    owner: c.ownerName(), obeyOthers: sb.obeyOthers !== false, ignore: sbh.ignorePlayers || [],
+    noPrefixOwner: sbh.noPrefixOwner !== false, direct
+  })
+  c.chat.remember(username + (direct ? ' (szept)' : ''), text)
+  if (!a.forMe) { U.emit('chat_other', { player: username, text }); return }
+  c.chat.replyTo = { name: username, t: Date.now() }
+  c._asker = username
+  let r
+  try { r = c.commands.handle(a.text || 'co robisz') } finally { c._asker = null }
+  U.emit('chat', { player: username, owner: a.isOwner, whisper: !!direct, text: a.text, raw: text, handled: r.handled, reply: r.reply, state: c.brain.brief(), recent: c.chat.recent(8), situation: situation(c) })
+  if (!r.handled && !c.chat.aiListening() && Date.now() - (c._noAiMsg || 0) > 180000) {
+    c._noAiMsg = Date.now()
+    c.chat.say('Teraz nie mam głowy do rozmowy, ale proste polecenia rozumiem — napisz „pomoc”.', { to: username })
+  }
+}
+// ---------- sytuacja (dla Sonneta i do zdarzeń) ----------
+function situation (c) {
+  const bot = c.bot; const CFG = c.CFG; const flags = c.flags
+  const e = bot.entity; if (!e) return null
+  const o = c.ownerPos()
+  const foes = Object.values(bot.entities).filter(x => c.combat.isEnemy(x) && x.position.distanceTo(e.position) < 16).map(x => x.name + '@' + Math.round(x.position.distanceTo(e.position)))
+  const b = (dy) => { const bl = bot.blockAt(e.position.offset(0, dy, 0)); return bl ? bl.name : '?' }
+  return {
+    pos: U.arr(e.position), hp: Math.round(bot.health), food: bot.food, oxygen: bot.oxygenLevel, night: c.isNight(),
+    feet: b(0), head: b(1), below: b(-1), in_water: !!e.isInWater, sky: c.world.openSky(e.position),
+    in_building: (c.world.buildingAt(e.position, 0) || {}).name || null,
+    owner: o ? { pos: U.arr(o.pos), dist: Math.round(o.pos.distanceTo(e.position)), hp: o.hp } : null,
+    enemies: foes, inv: c.act.inventory(), base: c.world.places().base
+  }
+}
+
+// ---------- potrzeby (mogą wyprzedzić zadanie) ----------
+function needs (c, top) {
+  const bot = c.bot; const CFG = c.CFG; const flags = c.flags
+  if (c.brain.has(j => j.kind === 'sleep' || j.kind === 'eat')) return null
+  // głód: zjedz, gdy jest co
+  if (bot.food <= 14 && Date.now() - (c._eatT || 0) > 30000 && bot.inventory.items().some(i => c.act.FOOD_RE.test(i.name) && !/rotten|spider_eye|poisonous|pufferfish/.test(i.name))) {
+    c._eatT = Date.now(); return { kind: 'eat', args: {}, meta: { by: 'bot', for: 'ja', why: 'jestem głodny', label: 'jem (głód)' } }
+  }
+  // noc: przerwij długą pracę i śpij (nie przy „chodź”/„czekaj”), rano wróć do pracy
+  if (c.isNight() && !bot.isSleeping && Date.now() - (c._sleepT || 0) > 90000 && (c.world.bed('mine') || flags.sleepTonight)) {
+    if (top && (top.kind === 'follow' || top.kind === 'wait' || top.kind === 'stairs' || top.kind === 'plan' || top.kind === 'prim' || top.kind === 'goto' || top.kind === 'come')) return null
+    if (top && top.kind === 'collect' && top.args.night === 'ok') return null
+    c._sleepT = Date.now(); flags.sleepTonight = false
+    return { kind: 'sleep', args: { night: true }, meta: { by: 'bot', for: 'ja', why: 'jest noc', label: 'śpię (noc)' } }
+  }
+  return null
+}
+
+// ---------- rutyna: pilnuj bazy, trzymaj się blisko Piotrka, zbieraj leżące rzeczy ----------
+async function routineStep (c, sig, setText) {
+  const bot = c.bot; const CFG = c.CFG; const flags = c.flags
+  const me = bot.entity.position
+  const o = c.ownerPos()
+  if (o && o.pos.distanceTo(me) > CFG.leashFar) {
+    setText('wracam bliżej ciebie (' + Math.round(o.pos.distanceTo(me)) + ' bloków)')
+    await c.move.goto(sig, o.pos, CFG.leashNear - 5); return true
+  }
+  const base = c.world.base()
+  if (base && base.distanceTo(me) > 10) { setText('wracam do bazy'); const r = await c.move.goto(sig, base, 3); if (!r.ok) await U.wait(sig, 10000); return true }
+  const fur = Object.entries(c.world.places().furnaces || {}).map(([k, v]) => ({ pos: k.split(',').map(Number), v })).find(x => x.v.ready && Date.now() > x.v.ready && U.v(x.pos).distanceTo(me) < 48)
+  if (fur) { setText('odbieram rzeczy z pieca'); const r = await c.act.furnaceCollect(sig, { pos: fur.pos }); if (r.got) c.chat.say(`Odebrałem z pieca ${r.got}× ${fur.v.out || 'rzeczy'}.`); if (!r.ok || !r.got) c.world.setFurnace(fur.pos, r.ok ? Object.assign(fur.v, { ready: Date.now() + 60000 }) : null); return true }
+  const drop = Object.values(bot.entities).find(e => e.name === 'item' && e.position.distanceTo(me) < 12)
+  if (drop && bot.inventory.emptySlotCount() > 2 && Date.now() - (c._pickT || 0) > 15000) { c._pickT = Date.now(); setText('podnoszę rzeczy'); await c.act.pickup(sig, { radius: 12, maxMs: 12000 }); return true }
+  setText(base ? 'pilnuję bazy' : 'jestem przy tobie')
+  return idleWork(c, setText)
+}
+
+// ---------- GDY NIE MA CELU: coś pożytecznego (lista Piotrka → jedzenie → farma → baza → zapasy) ----------
+const RAW = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', cod: 'cooked_cod', salmon: 'cooked_salmon', potato: 'baked_potato', rabbit: 'cooked_rabbit' }
+function idleWork (c, setText) {
+  const bot = c.bot; const flags = c.flags; const now = Date.now()
+  if (flags.idleWork === false || c.brain.jobs().length) return false
+  c._idle = c._idle || {}
+  if (now - (c._idle.any || 0) < 60000) return false
+  const ready = (k, ms) => now - (c._idle[k] || 0) > ms
+  const go = (k, kind, args, label, why) => { c._idle[k] = now; c._idle.any = now; c.brain.add(kind, args, { by: 'bot', for: 'baza', why, label }); setText(label); return true }
+  const day = !c.isNight(); const inv = c.act.inventory(); const cnt = (re) => Object.entries(inv).filter(([n]) => re.test(n)).reduce((a, [, v]) => a + v, 0)
+  // 1) lista rzeczy do zrobienia od Piotrka
+  const td = c.store.get('todo', () => ({ list: [], next: 1 }))
+  if (td.list.length && ready('todo', 120000)) {
+    const it = td.list[0]; c._idle.todo = now
+    const r = c.commands.handle(it.text)
+    if (r.handled) { td.list.shift(); c.store.mark('todo'); c.chat.say('Biorę z listy: ' + it.text + '.'); c._idle.any = now; return true }
+    if (c.chat.aiListening()) { U.emit('todo', { item: it, all: td.list }); c._idle.any = now; return false }
+  }
+  // 2) wyżywienie: chleb z pszenicy, pieczenie surowego mięsa
+  if (inv.wheat >= 3 && ready('bread', 300000)) return go('bread', 'prim', { do: 'craft', item: 'bread', count: Math.floor(inv.wheat / 3) }, 'piekę chleb z pszenicy', 'zapas jedzenia')
+  const raw = Object.keys(RAW).find(k => (inv[k] || 0) >= 2)
+  if (raw && (cnt(/^(coal|charcoal)$/) || cnt(/_planks$/) >= 4) && ready('cook', 300000)) return go('cook', 'prim', { do: 'smelt', item: RAW[raw], count: inv[raw] }, 'piekę ' + raw, 'zapas jedzenia')
+  // 3) farma: zbiór dojrzałej pszenicy, obsiewanie (tylko w dzień)
+  const P = c.world.places()
+  if (!P.farm) { // pole, które już jest (np. zrobione wcześniej) — przejmij opiekę
+    const w = bot.findBlock({ matching: (b) => b.name === 'wheat' || b.name === 'farmland', maxDistance: 48, point: c.world.base() || bot.entity.position })
+    if (w) { P.farm = U.arr(w.position); c.store.mark('miejsca') }
+  }
+  if (day && P.farm && ready('harvest', 180000)) {
+    c._idle.harvest = now
+    const ripe = bot.findBlocks({ matching: (b) => b.name === 'wheat' && b.getProperties().age === 7, maxDistance: 16, count: 6, point: U.v(P.farm) }).length
+    const empty = bot.findBlocks({ matching: (b) => b.name === 'farmland', maxDistance: 16, count: 40, point: U.v(P.farm) }).filter(p => { const u = bot.blockAt(p.offset(0, 1, 0)); return u && u.name === 'air' }).length
+    if (ripe >= 3 || (empty >= 3 && cnt(/^wheat_seeds$/))) return go('harvest', 'farm', { harvest: true }, 'dbam o pole: zbiór i sadzenie', 'zapas jedzenia')
+  }
+  if (day && ready('farm', 900000) && (P.farm || cnt(/^wheat_seeds$/) >= 4)) return go('farm', 'farm', {}, P.farm ? 'dbam o pole (sadzę, powiększam)' : 'zakładam pole przy wodzie', 'żeby było jedzenie')
+  // 4) baza: pełny plecak → do skrzyni; dom do poprawy; pochodnie
+  if (bot.inventory.emptySlotCount() < 8 && ready('deposit', 300000)) return go('deposit', 'deposit', {}, 'odkładam rzeczy do skrzyni', 'pełny plecak')
+  const h = c.world.buildings().find(b => b.made === 'Claude' && b.status === 'niedokończony' && b.origin)
+  if (h && day && ready('fix', 1800000)) return go('fix', 'build', { plan: h.plan, id: h.id, fix: true }, 'dokańczam dom', 'baza ma być cała')
+  if (!inv.torch && cnt(/^(coal|charcoal)$/) && ready('torch', 600000)) return go('torch', 'plan', { goal: 'pochodnie', steps: [{ do: 'craft', item: 'stick', count: 4, optional: true }, { do: 'craft', item: 'torch', count: 8 }] }, 'robię pochodnie', 'światło w bazie')
+  // 5) zapas drewna
+  if (day && cnt(/_log$|_stem$/) + cnt(/_planks$/) / 4 < 12 && ready('wood', 1800000)) return go('wood', 'collect', { count: 16 }, 'zbieram drewno na zapas', 'zapas na budowy i opał')
+  return false
+}
+
+// ---------- śmierć i odzyskiwanie ----------
+function onDeath (c) {
+  const bot = c.bot; const CFG = c.CFG; const flags = c.flags
+  const inv = c.act.inventory()
+  c.deathInfo = { pos: U.arr(bot.entity.position), t: Date.now(), items: inv, reason: c._lastDeathMsg || '' }
+  U.emit('bot_died', c.deathInfo)
+  U.log('Zginąłem na ' + c.deathInfo.pos.join(' '))
+}
+function onRespawn (c) {
+  const bot = c.bot; const CFG = c.CFG; const flags = c.flags
+  if (!c.deathInfo || !Object.keys(c.deathInfo.items).length) return
+  const d = c.deathInfo; c.deathInfo = null
+  setTimeout(() => {
+    if (c.dead) return
+    c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' — idę po swoje rzeczy.')
+    c.brain.add('recover', d, { by: 'bot', for: 'ja', why: 'zginąłem' })
+  }, 2500)
+}
+
+
+module.exports = { createCore }
