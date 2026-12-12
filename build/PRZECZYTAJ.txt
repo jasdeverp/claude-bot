@@ -1,0 +1,29 @@
+CLAUDE BOT 2 – aplikacja na Maca (Apple Silicon)
+
+INSTALACJA (Terminal)
+  cd ~/Downloads/"Claude Bot-darwin-arm64"
+  xattr -cr .
+  ./Zainstaluj.command
+Ustawienia z wersji 1.x zostają.
+
+PIERWSZE URUCHOMIENIE – kreator w 4 krokach
+1. Twój nick i nazwa bota.
+2. Serwer (IP albo domena) ALBO świat w sieci LAN (bot sam znajdzie świat i jego port).
+   Konto bota: bez konta (serwer z online-mode=false) albo Microsoft (bot potrzebuje własnego konta).
+   Uwaga: zwykły świat LAN wpuszcza tylko konta Minecraft – bot bez konta potrzebuje wtedy moda,
+   który otwiera LAN bez weryfikacji.
+3. Myślenie: lokalny model (Ollama), aplikacja Claude albo później API.
+4. Gotowe – bot dołącza sam, gdy wejdziesz na serwer / otworzysz świat LAN. W grze: „pomoc”.
+
+CO NOWEGO W 2.0
+- Mózg z Claude Loadera v2: model świata (budowle, drzwi, skrzynie, zmiany kto/kiedy), budowanie domów,
+  farma, kopalnia, sprzątanie po sobie, uczenie się (fakty, makra, wzory), mapy PNG, autotest, wtyczki.
+- Myśli przez aplikację Claude (jak dawniej przez czat) albo przez Ollamę/API – tymi samymi planami.
+- Wołanie po imieniu w dowolnym miejscu zdania, szept zamiast czatu, świat LAN.
+- Aktualizacje-poprawki (mały plik zamiast całej aplikacji) i tryb dewelopera (zakładka Aplikacja).
+
+APLIKACJA CLAUDE JAKO MYŚLENIE (bez klucza API)
+Model AI → Aplikacja Claude → kroki z przyciskami (folder ~/ClaudeBotBridge, umiejętność, komenda).
+
+Dane bota (pamięć światów, konta): ~/Library/Application Support/Claude Bot/
+Folder-most (mapy, raporty sesji, wtyczki, kod w trybie dewelopera): ~/ClaudeBotBridge
