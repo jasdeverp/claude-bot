@@ -1,0 +1,10 @@
+# RODZAJ WYDANIA – numer wersji nadaje GitHub sam (od ostatniego wydania w Releases):
+#   poprawka      → np. 2.5.2 → 2.5.3   (same naprawy błędów)
+#   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
+#   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
+rodzaj: poprawka
+
+# Co nowego (trafia do opisu wydania na GitHubie):
+- Aktualizacje znowu same: sprawdzanie przy starcie wywalało się po cichu (aplikacja nie znała jeszcze swojej wersji); teraz sprawdza po starcie i co 30 minut, poprawkę instaluje sama
+- Pasek „Nie wszystko zostało zaktualizowane – zainstaluj nową wersję z GitHuba”, gdy aktualizacja wymaga zainstalowania aplikacji od nowa
+- Jeden numer wszędzie = wersja z GitHuba; w zakładce Aplikacja dopisek, która to instalacja aplikacji
