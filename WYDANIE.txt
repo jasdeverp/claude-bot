@@ -4,7 +4,7 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
-rodzaj: aktualizacja
+rodzaj: poprawka
 
 # Co nowego
-- Start kanału jasdeverp (na bazie Claude Bot 2.8.0)
+- Kanał jasdeverp na bazie Claude Bot 2.8.1: automat wpuszczający zmiany kolegi (tylko app/), instrukcja DLA-KOLEGI.md, bezpieczniejsze wydania

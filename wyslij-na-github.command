@@ -43,6 +43,8 @@ if [ -z "$OSTATNIA" ] && [ -n "$KANAL" ]; then WERSJA="${PRE}1.0.0"; else
   esac
   WERSJA="$PRE$A.$B.$C"
 fi
+WYM="$(grep -m1 -iE '^wersja:' WYDANIE.txt 2>/dev/null | sed 's/.*: *v\{0,1\}//' | tr -d '\r ')"
+if [ -z "$KANAL" ] && [ -n "$WYM" ] && ! git ls-remote --tags "https://github.com/$REPO.git" "refs/tags/v$WYM" | grep -q .; then WERSJA="v$WYM"; fi
 echo "→ Kanał: ${KANAL:-główny} (gałąź $GALAZ) · ostatnia: ${OSTATNIA:-brak} · ${RODZAJ:-poprawka} → $WERSJA"
 
 # wysyłka: brak uprawnienia „workflow” (zmiany w .github/workflows) → jednorazowo dopisz je do logowania i ponów
@@ -65,13 +67,40 @@ wyslij() {
 [ -d .git ] || git init -q -b main
 git remote get-url origin >/dev/null 2>&1 || git remote add origin "https://github.com/$REPO.git"
 git fetch -q origin 2>/dev/null || true
+
+# KOLEGA (nie właściciel): bez dostępu do repozytorium – kopia (fork) + prośba o zmiany do gałęzi jego kanału;
+# automat na GitHubie sam ją wlewa (gdy zmienione są tylko pliki app/… i WYDANIE.txt) i robi wydanie „kanał-v…”
+if [ "$JA" != "$WLASCICIEL" ]; then
+  if ! git rev-parse -q --verify "origin/$GALAZ" >/dev/null; then echo "✗ Na GitHubie nie ma gałęzi $GALAZ – poproś $WLASCICIEL, żeby ją założył."; exit 1; fi
+  gh repo fork "$REPO" --clone=false --remote=false >/dev/null 2>&1 || true
+  KOPIA="https://github.com/$JA/${REPO#*/}.git"
+  git remote get-url kopia >/dev/null 2>&1 || git remote add kopia "$KOPIA"
+  git reset -q --soft "origin/$GALAZ"
+  git add -A
+  if git diff --cached --quiet; then echo "→ Brak zmian względem kanału $GALAZ na GitHubie – nie ma czego wysłać."; exit 0; fi
+  ZMIANY_POZA="$(git diff --cached --name-only | grep -vE '^(app/.+|WYDANIE\.txt)$' || true)"
+  if [ -n "$ZMIANY_POZA" ]; then
+    echo "✗ Te pliki może zmieniać tylko $WLASCICIEL – cofnij w nich zmiany:"; echo "$ZMIANY_POZA"
+    echo "  (najprościej: pobierz najnowszy kod kanału i przenieś do niego tylko swoje zmiany z app/)"; exit 1
+  fi
+  git commit -q -m "Claude Bot $WERSJA"
+  for i in 1 2 3 4 5; do git push -q -f kopia "HEAD:refs/heads/$GALAZ" && break; echo "→ Czekam, aż GitHub zrobi kopię…"; sleep 5; done
+  if gh pr view "$JA:$GALAZ" -R "$REPO" >/dev/null 2>&1; then echo "→ Prośba o zmiany już jest – zaktualizowana."
+  else gh pr create -R "$REPO" --base "$GALAZ" --head "$JA:$GALAZ" --title "Claude Bot $WERSJA" --body "Wysłane skryptem kanału $GALAZ. $(grep -A50 -i '^# co nowego' WYDANIE.txt | tail -n +2)"; fi
+  echo ""
+  echo "✓ Wysłane: Claude Bot $WERSJA → automat sprawdzi pliki, wleje do $GALAZ i zrobi wydanie (ok. 10 min)."
+  echo "  Postęp i odpowiedź automatu: https://github.com/$REPO/pulls"
+  open "https://github.com/$REPO/pulls"
+  exit 0
+fi
 # nowy commit na wierzchu tego, co już jest na GitHubie (gałąź kanału, a jak jej jeszcze nie ma – main)
 if git rev-parse -q --verify "origin/$GALAZ" >/dev/null; then BAZA="origin/$GALAZ"
 elif git rev-parse -q --verify origin/main >/dev/null; then BAZA="origin/main"; else BAZA=""; fi
 PRZED="$(git rev-parse -q --verify "origin/$GALAZ" || true)"
 [ -n "$BAZA" ] && git reset -q --soft "$BAZA"
 git add -A
-git commit -q -m "Claude Bot $WERSJA" || echo "→ Brak zmian w kodzie względem GitHuba."
+if git diff --cached --quiet; then echo "→ Brak zmian w kodzie względem GitHuba."
+else git commit -q -m "Claude Bot $WERSJA"; fi   # błąd zapisu = koniec z komunikatem gita (nie „brak zmian”)
 wyslij -u origin "HEAD:refs/heads/$GALAZ"
 
 # nic nowego nie poszło (ten sam kod, np. po usunięciu wydania) → uruchom budowanie ręcznie

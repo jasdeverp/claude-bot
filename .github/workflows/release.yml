@@ -14,16 +14,25 @@ on:
   pull_request:
   workflow_dispatch:
 
+# BEZPIECZEŃSTWO: budowanie (tu działa kod – też kolegi – testy, npm) ma tylko odczyt; wydanie robi osobne zadanie
+# na czystej maszynie, które nie uruchamia żadnego kodu z repozytorium, tylko publikuje gotowe pliki.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   mac:
     runs-on: macos-latest   # Apple Silicon (arm64)
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      name: ${{ steps.ver.outputs.name }}
+      release: ${{ steps.ver.outputs.release }}
+      latest: ${{ steps.ver.outputs.latest }}
+      channel: ${{ steps.ver.outputs.channel }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # potrzebne tagi, żeby policzyć numer wersji
+          persist-credentials: false   # kod (też kolegi) uruchamiany w testach i budowaniu nie dostaje klucza do repozytorium
 
       - uses: actions/setup-node@v4
         with:
@@ -63,31 +72,43 @@ jobs:
           path: |
             Claude-Bot-mac-arm64.zip
             dist/poprawka.json
+            dist/notatki.md
 
-      - name: Wydanie ${{ steps.ver.outputs.tag }}
-        if: steps.ver.outputs.release == 'true'
+
+  wydanie:
+    needs: mac
+    if: needs.mac.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Claude-Bot-mac-arm64
+
+      - name: Wydanie ${{ needs.mac.outputs.tag }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: ${{ steps.ver.outputs.name }}
+          tag_name: ${{ needs.mac.outputs.tag }}
+          name: ${{ needs.mac.outputs.name }}
           target_commitish: ${{ github.sha }}
           body_path: dist/notatki.md
-          make_latest: ${{ steps.ver.outputs.latest }}
-          prerelease: ${{ steps.ver.outputs.channel != '' }}
+          make_latest: ${{ needs.mac.outputs.latest }}
+          prerelease: ${{ needs.mac.outputs.channel != '' }}
           files: |
             Claude-Bot-mac-arm64.zip
             dist/poprawka.json
 
       # kanał kolegi: stały adres najnowszej poprawki tego kanału (…/releases/download/kanal-jasdeverp/poprawka.json),
       # z którego aplikacje zbudowane na tym kanale biorą aktualizacje (wydanie „latest” należy do main)
-      - name: Najnowsza poprawka kanału ${{ steps.ver.outputs.channel }}
-        if: steps.ver.outputs.release == 'true' && steps.ver.outputs.channel != ''
+      - name: Najnowsza poprawka kanału ${{ needs.mac.outputs.channel }}
+        if: needs.mac.outputs.channel != ''
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: kanal-${{ steps.ver.outputs.channel }}
-          name: Kanał ${{ steps.ver.outputs.channel }} – najnowsza wersja
+          tag_name: kanal-${{ needs.mac.outputs.channel }}
+          name: Kanał ${{ needs.mac.outputs.channel }} – najnowsza wersja
           target_commitish: ${{ github.sha }}
-          body: "Zawsze najnowsza wersja z kanału ${{ steps.ver.outputs.channel }} (aktualizuje się sama). Konkretne wersje: wydania ${{ steps.ver.outputs.channel }}-v…"
+          body: "Zawsze najnowsza wersja z kanału ${{ needs.mac.outputs.channel }} (aktualizuje się sama). Konkretne wersje: wydania ${{ needs.mac.outputs.channel }}-v…"
           prerelease: true
           make_latest: false
           overwrite_files: true
@@ -103,6 +124,8 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22

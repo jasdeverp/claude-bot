@@ -23,7 +23,8 @@ function readRelease (file) {
   const kind = m ? m[1].toLowerCase() : 'poprawka'
   if (!(kind in KINDS)) throw new Error(`WYDANIE.txt: nieznany rodzaj „${kind}” (poprawka / aktualizacja / duza)`)
   const notes = (txt.split(/^#?\s*co nowego.*$/im)[1] || '').split('\n').filter(l => l.trim() && !l.trim().startsWith('#')).join('\n').trim()
-  return { kind, notes }
+  const f = /^\s*wersja\s*:\s*v?(\d+\.\d+\.\d+)/im.exec(txt) // wymuszony numer (np. po usuniętym wydaniu)
+  return { kind, notes, force: f ? f[1] : null }
 }
 
 function bump (base, kind) {
@@ -33,9 +34,14 @@ function bump (base, kind) {
 }
 
 /** Wynik: { version, release, latest } dla danego zdarzenia GitHuba. */
-function compute ({ tags, ref, event, kind, headTags }) {
+function compute ({ tags, ref, event, kind, headTags, force }) {
   const top = highest(tags)
   let v; let release = false
+  // „wersja: 2.8.1” w WYDANIE.txt: dokładnie ten numer, o ile jeszcze nie ma takiego tagu (inaczej zwykłe podbicie)
+  if (force && parse(force) && !tags.map(parse).filter(Boolean).some(t => cmp(t, parse(force)) === 0) && !/^refs\/tags\//.test(ref || '')) {
+    v = parse(force)
+    return { version: v.join('.'), release: (event === 'push' || event === 'workflow_dispatch') && ref === 'refs/heads/main', latest: cmp(v, top) >= 0 }
+  }
   const tagged = /^refs\/tags\/(v\d+\.\d+\.\d+)$/.exec(ref || '')
   if (tagged) { v = parse(tagged[1]); release = true } else if ((headTags || []).map(parse).filter(Boolean).length) { v = highest(headTags); release = event === 'push' } else { v = bump(top, kind); release = (event === 'push' || event === 'workflow_dispatch') && ref === 'refs/heads/main' } // ręczne „uruchom jeszcze raz” = też wydanie (np. po usuniętym wydaniu)
   return { version: v.join('.'), release, latest: cmp(v, top) >= 0 }
@@ -70,7 +76,7 @@ if (require.main === module) {
   const ch = channelOf(process.env.GITHUB_REF)
   const r = ch
     ? computeChannel({ tags: sh(`git tag -l "${ch}-v*"`).split('\n').filter(Boolean), ch, event: process.env.GITHUB_EVENT_NAME, kind: rel.kind })
-    : compute({ tags: sh('git tag -l "v*"').split('\n').filter(Boolean), headTags: sh('git tag --points-at HEAD -l "v*"').split('\n').filter(Boolean), ref: process.env.GITHUB_REF, event: process.env.GITHUB_EVENT_NAME, kind: rel.kind })
+    : compute({ tags: sh('git tag -l "v*"').split('\n').filter(Boolean), headTags: sh('git tag --points-at HEAD -l "v*"').split('\n').filter(Boolean), ref: process.env.GITHUB_REF, event: process.env.GITHUB_EVENT_NAME, kind: rel.kind, force: rel.force })
   const pkgFile = path.join(ROOT, 'package.json')
   const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8')); pkg.version = r.version
   fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + '\n')

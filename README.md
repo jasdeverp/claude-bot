@@ -53,7 +53,7 @@ Schemat pobrany ze zgłoszenia: wrzuć do `~/ClaudeBotBridge/schematy` i w grze 
 
 ## Współpracownicy (kanały)
 
-Kolega dodany jako współpracownik wysyła tą samą komendą, ale z linijką `kanal: jasdeverp` w `WYDANIE.txt`: kod idzie na jego gałąź `jasdeverp`, GitHub sam nadaje numery `jasdeverp-v1.0.0, 1.0.1…` i robi wydania testowe (pre-release) na tej samej stronie Releases. Aplikacje z jego kanału aktualizują się z `kanal-jasdeverp`, a te z głównego – tylko z wydań `v2.x`. Na `main` wysyła tylko właściciel (reguła w Settings → Rules).
+Kolega **nie ma dostępu** do repozytorium. Ma własny kanał (`jasdeverp`): jego skrypt robi kopię (fork) i prośbę o zmiany do gałęzi `jasdeverp`, a automat (`.github/workflows/kanal-kolegi.yml`) wlewa ją tylko wtedy, gdy zmienione są wyłącznie pliki `app/…` i `WYDANIE.txt`, po czym GitHub robi wydanie testowe `jasdeverp-v1.x` na tej samej stronie Releases. Main, wydania v2.x i pliki budowania zmienia tylko właściciel. Instrukcja dla kolegi (też do wklejenia do ChatGPT): [DLA-KOLEGI.md](DLA-KOLEGI.md).
 
 ## Dla programisty
 ```bash
