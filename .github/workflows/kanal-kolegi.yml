@@ -1,13 +1,15 @@
 name: Kanał kolegi – automat
 # Kolega NIE ma dostępu do repozytorium. Jego skrypt robi kopię (fork) i prośbę o zmiany (pull request) do gałęzi
-# jego kanału. Ten automat sam ją wlewa i uruchamia wydanie „<kanał>-v1.x”, ale tylko gdy:
-#  • prośba jest od osoby z listy KOLEDZY i idzie do gałęzi o tej samej nazwie co jej kanał,
+# jego kanału. Ten automat co 10 minut przegląda otwarte prośby i sam je wlewa + uruchamia wydanie „<kanał>-v1.x”,
+# ale tylko gdy:
+#  • prośba jest od osoby z listy KOLEDZY i idzie do gałęzi o tej samej nazwie co jej login,
 #  • zmienione są wyłącznie pliki aplikacji (app/…) i WYDANIE.txt (z linijką „kanal: <kanał>”).
-# Pliki budowania i wydawania (.github, build, package.json…) kolega zmienić nie może – automat odmawia.
 # Kodu kolegi automat NIE pobiera ani nie uruchamia (patrzy tylko na listę plików przez API).
+# (Zamiast pull_request_target, które GitHub domyślnie blokuje w publicznych repozytoriach – harmonogram działa bez ustawień.)
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
 permissions:
   contents: write
   pull-requests: write
@@ -19,41 +21,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Sprawdź i wlej
+      - name: Sprawdź i wlej prośby kolegów
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          AUTOR: ${{ github.event.pull_request.user.login }}
-          BAZA: ${{ github.event.pull_request.base.ref }}
-          NR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.event.pull_request.head.sha }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           set -e
-          AUTOR_L="$(echo "$AUTOR" | tr 'A-Z' 'a-z')"
-          # tylko koledzy z listy, tylko do własnej gałęzi; inne prośby (np. do main) automat zostawia Piotrkowi
-          if ! echo " $KOLEDZY " | grep -qi " $AUTOR_L "; then echo "Nie kolega z listy – zostawiam."; exit 0; fi
-          if [ "$BAZA" != "$AUTOR_L" ]; then
-            gh pr comment "$NR" -R "$REPO" --body "🤖 Wysyłaj tylko do gałęzi **$AUTOR_L** (Twój kanał), nie do \`$BAZA\`. W WYDANIE.txt ustaw \`kanal: $AUTOR_L\`."
-            exit 1
-          fi
-          ZLE="$(gh api "repos/$REPO/pulls/$NR/files" --paginate -q '.[].filename' | grep -vE '^(app/.+|WYDANIE\.txt)$' | grep -vE '^app/update-repo\.json$' || true)"
-          ZLE="$ZLE$(gh api "repos/$REPO/pulls/$NR/files" --paginate -q '.[].filename' | grep -E '^app/update-repo\.json$' || true)"
-          if [ -n "$ZLE" ]; then
-            gh pr comment "$NR" -R "$REPO" --body "🤖 Nie wlewam: te pliki może zmieniać tylko Piotrek (budowanie i wydawanie):
-          \`\`\`
-          $ZLE
-          \`\`\`
-          Cofnij w nich zmiany (pobierz je z najnowszego kodu kanału) i wyślij jeszcze raz."
-            exit 1
-          fi
-          # WYDANIE.txt z prośby (tylko odczyt przez API) – kanał musi się zgadzać
-          KANAL="$(gh api "repos/$HEAD_REPO/contents/WYDANIE.txt?ref=$SHA" -q .content | base64 -d | grep -m1 -iE '^kana(l|ł):' | sed 's/.*: *//' | tr -d '\r ' | tr 'A-Z' 'a-z' || true)"
-          if [ "$KANAL" != "$AUTOR_L" ]; then
-            gh pr comment "$NR" -R "$REPO" --body "🤖 W WYDANIE.txt brakuje linijki \`kanal: $AUTOR_L\` (jest: \`${KANAL:-brak}\`)."
-            exit 1
-          fi
-          gh pr merge "$NR" -R "$REPO" --merge --match-head-commit "$SHA"
-          # wlanie przez automat nie uruchamia samo budowania – uruchamiam je ręcznie na gałęzi kanału
-          gh workflow run release.yml -R "$REPO" --ref "$BAZA"
-          gh pr comment "$NR" -R "$REPO" --body "🤖 Wlane do \`$BAZA\`. GitHub buduje wydanie z dopiskiem **$BAZA** (ok. 10 min): https://github.com/$REPO/releases"
+          odpisz () { # jeden komentarz na daną wersję prośby (bez spamu co 10 minut)
+            if ! gh api "repos/$REPO/issues/$1/comments" --paginate -q '.[].body' | grep -q "automat:$2"; then
+              gh pr comment "$1" -R "$REPO" --body "$3
+          <!-- automat:$2 -->"
+            fi
+          }
+          for KTO in $KOLEDZY; do
+            for NR in $(gh pr list -R "$REPO" --state open --author "$KTO" --json number -q '.[].number'); do
+              BAZA="$(gh pr view "$NR" -R "$REPO" --json baseRefName -q .baseRefName)"
+              SHA="$(gh pr view "$NR" -R "$REPO" --json headRefOid -q .headRefOid)"
+              HEAD_REPO="$(gh api "repos/$REPO/pulls/$NR" -q .head.repo.full_name)"
+              echo "→ prośba #$NR od $KTO do $BAZA ($SHA)"
+              if [ "$BAZA" != "$KTO" ]; then odpisz "$NR" "$SHA" "🤖 Wysyłaj tylko do gałęzi **$KTO** (Twój kanał), nie do \`$BAZA\`."; continue; fi
+              ZLE="$(gh api "repos/$REPO/pulls/$NR/files" --paginate -q '.[].filename' | grep -vE '^(app/.+|WYDANIE\.txt)$' || true)$(gh api "repos/$REPO/pulls/$NR/files" --paginate -q '.[].filename' | grep -E '^app/update-repo\.json$' || true)"
+              if [ -n "$ZLE" ]; then odpisz "$NR" "$SHA" "🤖 Nie wlewam – te pliki może zmieniać tylko Piotrek: $(echo $ZLE | sed 's/ /, /g'). Cofnij w nich zmiany i wyślij jeszcze raz."; continue; fi
+              KANAL="$(gh api "repos/$HEAD_REPO/contents/WYDANIE.txt?ref=$SHA" -q .content | base64 -d | grep -m1 -iE '^kana(l|ł):' | sed 's/.*: *//' | tr -d '\r ' | tr 'A-Z' 'a-z' || true)"
+              if [ "$KANAL" != "$KTO" ]; then odpisz "$NR" "$SHA" "🤖 W WYDANIE.txt brakuje linijki \`kanal: $KTO\` (jest: \`${KANAL:-brak}\`)."; continue; fi
+              gh pr merge "$NR" -R "$REPO" --merge --match-head-commit "$SHA"
+              gh workflow run release.yml -R "$REPO" --ref "$BAZA"   # wlanie przez automat samo nie uruchamia budowania
+              gh pr comment "$NR" -R "$REPO" --body "🤖 Wlane do \`$BAZA\`. GitHub buduje wydanie z dopiskiem **$BAZA** (ok. 10 min): https://github.com/$REPO/releases"
+            done
+          done
