@@ -79,6 +79,11 @@ const up = createUpdates({ patchDir, getSettings: () => S, current: () => curren
     assert.strictEqual(main('duza').version, '3.0.0')
     assert.deepStrictEqual(W.compute({ tags: tags.concat('v2.4.0'), ref: 'refs/tags/v2.4.0', event: 'push', kind: 'poprawka' }), { version: '2.4.0', release: true, latest: false }, 'stara wersja nie jest „najnowsza”')
     assert.strictEqual(W.compute({ tags, ref: 'refs/pull/1/merge', event: 'pull_request', kind: 'poprawka' }).release, false)
+    // kanał kolegi: własna numeracja od 1.0.0, wydanie testowe, nie miesza się z v2.x
+    assert.deepStrictEqual(W.computeChannel({ tags: tags.concat('jasdeverp-v1.0.2'), ch: 'jasdeverp', event: 'push', kind: 'poprawka' }), { version: '1.0.3', release: true, latest: false, tag: 'jasdeverp-v1.0.3', channel: 'jasdeverp' })
+    assert.strictEqual(W.computeChannel({ tags, ch: 'jasdeverp', event: 'push', kind: 'aktualizacja' }).tag, 'jasdeverp-v1.0.0')
+    assert.strictEqual(W.channelOf('refs/heads/jasdeverp'), 'jasdeverp'); assert.strictEqual(W.channelOf('refs/heads/main'), '')
+    assert.strictEqual(main('poprawka').version, '2.5.3', 'tagi kanału nie zmieniają numeru głównego')
     assert(['poprawka', 'aktualizacja', 'duza'].includes(W.readRelease(path.join(code.ROOT, 'WYDANIE.txt')).kind))
     assert(W.readRelease(path.join(code.ROOT, 'WYDANIE.txt')).notes.length > 5)
   })

@@ -42,6 +42,19 @@ kop schody w dół 10 · usuń bloki robocze · zrób farmę · zbierz pszenicę
 pokaż mapę · test · dodaj do listy: X · lista · zapamiętaj, że … · naucz się X: a; b · zbuduj X (wzór) · tak/nie.
 Wszystko inne pisz normalnie – pomyśli model.
 
+## Zgłoszenia, schematy i wtyczki
+
+W zakładce **[Issues](../../issues/new/choose)** są formularze dla każdego: 🐞 błąd, 💡 pomysł, 🏠 schemat budowli (`.json`), 🧩 wtyczka (`.zip` z `.js` albo kod w bloku). Pliki przeciąga się do formularza. Automat (`build/sprawdz-zgloszenie.js`) czyta załączniki i odpisuje komentarzem:
+- schemat – czy bot umie go postawić (format, bloki z 26.1, stany, rozmiar, materiały),
+- wtyczka – składnia, budowa i ostrzeżenia (sieć, programy, usuwanie plików) – **niczego nie uruchamia**,
+- błąd – czy jest nowsza wersja i ostatnie błędy z dziennika `bot-log.txt`.
+
+Schemat pobrany ze zgłoszenia: wrzuć do `~/ClaudeBotBridge/schematy` i w grze napisz „zbuduj NAZWA”. W aplikacji: **Aplikacja → Zgłoszenia na GitHubie**.
+
+## Współpracownicy (kanały)
+
+Kolega **nie ma dostępu** do repozytorium. Ma własny kanał (`jasdeverp`): jego skrypt robi kopię (fork) i prośbę o zmiany do gałęzi `jasdeverp`, a automat (`.github/workflows/kanal-kolegi.yml`) wlewa ją tylko wtedy, gdy zmienione są wyłącznie pliki `app/…` i `WYDANIE.txt`, po czym GitHub robi wydanie testowe `jasdeverp-v1.x` na tej samej stronie Releases. Main, wydania v2.x i pliki budowania zmienia tylko właściciel. Instrukcja dla kolegi (też do wklejenia do ChatGPT): [DLA-KOLEGI.md](DLA-KOLEGI.md).
+
 ## Dla programisty
 ```bash
 npm ci

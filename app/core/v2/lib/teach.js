@@ -17,8 +17,7 @@ const ITEM_OF = { wall_torch: 'torch', soul_wall_torch: 'soul_torch', redstone_w
 // i pliki dopisane ręcznie (np. przez Claude'a) w ~/ClaudeBotBridge/schematy – te są wspólne dla wszystkich światów.
 // zapisywane właściwości: tylko te, które wybiera budujący (kierunek, połówka, oś, zawiasy); połączenia gra liczy sama
 const KEEP = ['facing', 'half', 'type', 'axis', 'hinge', 'rotation', 'face']
-const parseBlock = (str) => { const m = /^([a-z0-9_:]+)(?:\[(.*)\])?$/.exec(String(str).trim()); if (!m) return null; const state = {}; for (const kv of (m[2] || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); if (k && v != null) state[k.trim()] = v.trim() } return { name: m[1].replace(/^minecraft:/, ''), state: Object.keys(state).length ? state : null } }
-const withState = (n, st) => st && Object.keys(st).length ? `${n}[${Object.entries(st).map(([k, v]) => k + '=' + v).join(',')}]` : n
+const { parseBlock, withState } = U
 const SKIP = /^(air|cave_air|void_air|water|lava|fire|soul_fire|light|moving_piston|piston_head|nether_portal|end_portal|bubble_column|short_grass|tall_grass|fern|large_fern)$/
 
 function createTeach (ctx) {

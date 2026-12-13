@@ -1,0 +1,27 @@
+name: 🏠 Schemat budowli
+description: Podziel się budowlą – plik .json z folderu schematy albo wzory. Automat sprawdzi, czy bot umie go postawić.
+title: "[Schemat] "
+labels: ["schemat"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        W grze: stań w rogu i napisz „róg 1”, w drugim „róg 2”, potem „zapisz wzór NAZWA”.
+        Plik jest w `~/ClaudeBotBridge/claude-pamiec/…/wzory/NAZWA.json`. Schematy pobrane stąd wrzuć do `~/ClaudeBotBridge/schematy` i napisz „zbuduj NAZWA”.
+  - type: input
+    id: nazwa
+    attributes:
+      label: Nazwa budowli
+    validations:
+      required: true
+  - type: textarea
+    id: pliki
+    attributes:
+      label: Plik schematu (.json) i zdjęcie
+      description: Przeciągnij tu plik .json albo kilka spakowanych w .zip (i zrzut ekranu budowli)
+    validations:
+      required: true
+  - type: textarea
+    id: opis
+    attributes:
+      label: Opis (styl, z czego, ile bloków)

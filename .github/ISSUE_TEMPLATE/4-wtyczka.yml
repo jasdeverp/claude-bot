@@ -1,0 +1,30 @@
+name: 🧩 Wtyczka (dla programistów)
+description: Nowa umiejętność bota jako wtyczka .js. Automat sprawdzi składnię i budowę wtyczki (nie uruchamia jej).
+title: "[Wtyczka] "
+labels: ["wtyczka"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Wtyczka = plik `nazwa.js` w `~/ClaudeBotBridge/wtyczki`:
+        `module.exports = (ctx) => ({ name, commands: [[/regex/iu, (m, text) => 'odpowiedź']], jobs: { kind: { label, run } } })`.
+        Wtyczki od innych osób instaluj dopiero po przeczytaniu kodu – mają dostęp do bota.
+  - type: input
+    id: nazwa
+    attributes:
+      label: Nazwa wtyczki
+    validations:
+      required: true
+  - type: textarea
+    id: pliki
+    attributes:
+      label: Plik wtyczki
+      description: Przeciągnij tu plik .js spakowany w .zip albo wklej kod w bloku ```js … ```
+    validations:
+      required: true
+  - type: textarea
+    id: opis
+    attributes:
+      label: Co robi? Jakie polecenia dodaje?
+    validations:
+      required: true

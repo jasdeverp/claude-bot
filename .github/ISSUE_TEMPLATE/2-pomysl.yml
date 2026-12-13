@@ -1,0 +1,19 @@
+name: 💡 Pomysł
+description: Nowa umiejętność bota albo funkcja aplikacji
+title: "[Pomysł] "
+labels: ["pomysł"]
+body:
+  - type: textarea
+    id: pomysl
+    attributes:
+      label: Co bot albo aplikacja ma umieć?
+    validations:
+      required: true
+  - type: textarea
+    id: po-co
+    attributes:
+      label: Po co? Jak to ma wyglądać w grze?
+  - type: textarea
+    id: pliki
+    attributes:
+      label: Obrazki, przykłady (opcjonalnie)

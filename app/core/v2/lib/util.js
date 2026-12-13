@@ -42,6 +42,9 @@ U.flag = (name) => {
   const algo = LAB && (LAB.algos.find(a => a.id === lab.algo) || LAB.algos[0])
   return algo ? algo.flags[name] !== false : true
 }
+// blok jak w komendzie /setblock: 'oak_stairs[facing=north,half=bottom]' ↔ { name, state } (schematy, budowa komendami)
+U.parseBlock = (str) => { const m = /^([a-z0-9_:]+)(?:\[(.*)\])?$/.exec(String(str).trim()); if (!m) return null; const state = {}; for (const kv of (m[2] || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); if (k && v != null) state[k.trim()] = v.trim() } return { name: m[1].replace(/^minecraft:/, ''), state: Object.keys(state).length ? state : null } }
+U.withState = (n, st) => st && Object.keys(st).length ? `${n}[${Object.entries(st).map(([k, v]) => k + '=' + v).join(',')}]` : n
 U.isOwner = (name) => !!name && String(name).toLowerCase() === U.owner().toLowerCase()
 /**
  * Czy zadanie może samo dać sobie zgodę (rozbiórka, schody w dół)? Tylko gdy zlecił je właściciel albo bot sam

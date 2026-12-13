@@ -292,6 +292,12 @@ $('btn-update-check').onclick = async () => {
 }
 $('btn-update-apply').onclick = async () => { $('update-result').textContent = 'Pobieram…'; const r = await claude.invoke('update:apply'); $('update-result').textContent = r.ok ? `✓ gotowe: ${r.applied} – przeładowuję` : '✗ ' + r.error }
 $('btn-dev-open').onclick = () => claude.invoke('dev:open')
+// formularze zgłoszeń na GitHubie: wersja i system wpisują się same (pola formularza po id)
+const ghRepo = () => (S && S.app.updateRepo) || 'piotrekkulik2014-byte/claude-bot'
+const OS = /Mac/i.test(navigator.platform) ? 'macOS' : /Win/i.test(navigator.platform) ? 'Windows' : 'Linux'
+document.querySelectorAll('.gh-form').forEach(b => { b.onclick = () => { const q = new URLSearchParams({ template: b.dataset.form }); if (b.dataset.form === '1-blad.yml') { q.set('wersja', codeVersion || ''); q.set('system', OS) } claude.openUrl(`https://github.com/${ghRepo()}/issues/new?${q}`) } })
+$('btn-gh-issues').onclick = () => claude.openUrl(`https://github.com/${ghRepo()}/issues`)
+$('btn-bridge-files').onclick = () => claude.invoke('bridge:open')
 
 // ---------- ALFA: wersje algorytmów i eksperymenty ----------
 let LAB = null
