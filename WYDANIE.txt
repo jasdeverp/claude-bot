@@ -1,0 +1,12 @@
+# RODZAJ WYDANIA – numer wersji nadaje GitHub sam (od ostatniego wydania w Releases):
+#   poprawka      → np. 2.5.2 → 2.5.3   (same naprawy błędów)
+#   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
+#   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
+rodzaj: aktualizacja
+
+# Co nowego (trafia do opisu wydania na GitHubie):
+- Percepcja: bot słyszy dźwięki z serwera – syk zapalonego creepera (pewny zapłon zamiast zgadywania), wybuchy, strzały z łuku, potwory za ścianą
+- Źródło każdego obrażenia (kto/co i skąd): w odpowiedzi bije najpierw tego, kto go zranił; przyczyna śmierci w dzienniku i dla AI
+- Meldunki: „👂 Słyszę – zastanawiam się…” (gdy AI myśli), „▶ Zaczynam”, „⏳ jak idzie” co ~45 s, „✅ Gotowe” / „❌ Nie wyszło” – zawsze wiesz, że bot usłyszał i co robi (Zachowanie → Meldunki)
+- AI zaczyna każdą prośbę od krótkiego zdania, co zrobi
+- Test na prawdziwym serwerze w GitHub Actions: oficjalny serwer Minecraft, bot sprawdza kopanie (czas serwera), stawianie (czy nic nie przepada), dźwięki, metadane creepera i źródło obrażeń – raport „test-serwer” w zakładce Actions
