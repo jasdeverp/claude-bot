@@ -91,7 +91,21 @@ function createActions (ctx) {
       r = await move.goto(sig, p, range, Object.assign({ noCrumbs: true }, o))
       if (bot.blockAt(p) && A.reachOk(p)) return { ok: true }
     }
-    return fail('nie dochodzę do ' + U.fmt(p) + (r && r.why ? ' (' + r.why + ')' : ''), { tried: r && r.tried })
+    return fail('nie dochodzę do ' + U.fmt(p) + (r && r.why ? ' (' + r.why + ')' : ''), { tried: r && r.tried, blocked: { kind: 'reach', pos: U.arr(p) } })
+  }
+
+  A.reachFromSide = async (sig, pos) => {
+    const target = U.v(pos)
+    const candidates = [[3, 0], [-3, 0], [0, 3], [0, -3]]
+      .flatMap(([x, z]) => [0, -1, 1].map(y => target.offset(x, y, z)))
+      .filter(p => move.fits(p) && bot.entity.position.distanceTo(p) > 1)
+      .sort((a, b) => a.distanceTo(bot.entity.position) - b.distanceTo(bot.entity.position))
+    for (const pos of candidates.slice(0, 3)) {
+      U.check(sig)
+      const r = await move.goto(sig, pos, 0, { noCrumbs: true, maxMs: 12000 })
+      if (r.ok && A.reachOk(target, 4.3)) return { ok: true }
+    }
+    return fail('nie znalazłem dojścia z boku')
   }
 
   // ---------- IDŹ ----------
@@ -176,7 +190,7 @@ function createActions (ctx) {
     const tool = bot.pathfinder.bestHarvestTool(bl)
     if (!bl.harvestTools || (tool && bl.harvestTools[tool.type])) return { ok: true }
     const need = Object.keys(bl.harvestTools).map(id => reg.items[id] && reg.items[id].name).filter(Boolean)
-    return fail(`do ${bl.name} potrzebuję ${/pickaxe/.test(need[0]) ? 'kilofa' : /shovel/.test(need[0]) ? 'łopaty' : 'siekiery'}`, { needTool: need })
+    return fail(`do ${bl.name} potrzebuję ${/pickaxe/.test(need[0]) ? 'kilofa' : /shovel/.test(need[0]) ? 'łopaty' : 'siekiery'}`, { needTool: need, blocked: { kind: 'tool', items: need } })
   }
 
   /** Kop obszar (od góry, warstwami). Zwraca ile wykopał i co nie wyszło. */
@@ -219,7 +233,7 @@ function createActions (ctx) {
       }
     }
     if (!A.findItem(a.item) && A.creative() && reg.itemsByName[a.item]) await A.creativeGive(a.item, 64)
-    const it = A.findItem(a.item); if (!it) return fail('nie mam: ' + a.item)
+    const it = A.findItem(a.item); if (!it) return fail('nie mam: ' + a.item, { blocked: { kind: 'item', item: a.item } })
     let cur = bot.blockAt(p)
     if (!cur) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r; cur = bot.blockAt(p) }
     if (!cur) return fail('nie widzę tego miejsca')
@@ -237,7 +251,7 @@ function createActions (ctx) {
       await move.pf(sig, new goals.GoalInvert(new goals.GoalNear(p.x, p.y, p.z, 1)), move.moves.safe, { maxMs: 5000 })
     }
     const ref = findRef(); if (!ref) return fail('brak podparcia')
-    const it2 = A.findItem(a.item); if (!it2) return fail('nie mam: ' + a.item)
+    const it2 = A.findItem(a.item); if (!it2) return fail('nie mam: ' + a.item, { blocked: { kind: 'item', item: a.item } })
     await bot.equip(it2, 'hand')
     step('stawiam ' + it2.name + ' na ' + U.fmt(p))
     world.expect(p, why(job), a.tag)
@@ -298,7 +312,7 @@ function createActions (ctx) {
       if (ok()) { ctx._cmdPerm = true; return { ok: true, done: pos.length, cmd: true } }
     }
     const need = pos.filter(q => { const b = world.blockAt(q); return !b || REPLACEABLE_RE.test(b.name) }).length
-    if (A.count(a.item) < need) return fail(`potrzebuję ${need}× ${a.item}, mam ${A.count(a.item)}`, { need, have: A.count(a.item) })
+    if (A.count(a.item) < need) return fail(`potrzebuję ${need}× ${a.item}, mam ${A.count(a.item)}`, { need, have: A.count(a.item), blocked: { kind: 'item', item: a.item, count: need } })
     let done = 0; const bad = []
     for (const q of pos) {
       U.check(sig)
@@ -535,7 +549,7 @@ function createActions (ctx) {
     cp.toolFail[type] = Date.now()
     if (!req) return { ok: true } // da się ręką – tylko wolniej
     const pl = { pickaxe: 'kilofa', shovel: 'łopaty', axe: 'siekiery' }[type]
-    return fail(`do ${bl.name} potrzebuję ${pl}, a nie dałem rady go zrobić: ${last ? last.why : 'brak materiałów'}`, { needTool: names, loop: last && last.loop })
+    return fail(`do ${bl.name} potrzebuję ${pl}, a nie dałem rady go zrobić: ${last ? last.why : 'brak materiałów'}`, { needTool: names, loop: last && last.loop, blocked: { kind: 'tool', items: names } })
   }
 
   // ---------- PRZETAPIANIE ----------
@@ -732,6 +746,23 @@ function createActions (ctx) {
   }
 
   // ---------- JEDZENIE, SEN ----------
+  const walkingFood = /^(cooked_\w+|bread|baked_potato|golden_carrot|apple|pumpkin_pie)$/
+  A.walkingFood = () => A.findItem(walkingFood)
+  const eatHeld = async (sig, food, walking) => {
+    await bot.equip(food, 'hand')
+    U.check(sig)
+    if (!walking) await bot.look(bot.entity.yaw, Math.PI / 2, true).catch(() => {}) // w niebo: jedzenie, które da się posadzić, nie trafi w ziemię
+    U.check(sig)
+    const before = bot.food
+    const watch = walking && setInterval(() => { if (sig.aborted && bot.usingHeldItem) bot.deactivateItem() }, 100)
+    try { await bot.consume() } catch (e) { U.check(sig); throw new Error('nie zjadłem: ' + e.message) } finally {
+      if (watch) clearInterval(watch)
+    }
+    U.check(sig)
+    return !walking || bot.food > before ? { ok: true, ate: food.name } : fail('serwer nie potwierdził jedzenia')
+  }
+  A.eatWhileWalking = (sig, food) => eatHeld(sig, food, true)
+
   A.eat = async (sig, a) => {
     const foods = items().filter(i => FOOD_RE.test(i.name) && !BAD_FOOD_RE.test(i.name))
     const pref = (n) => /golden/.test(n) ? (a && a.urgent ? -1 : 9) : /^cooked_|bread|baked_potato|pie|stew|golden_carrot/.test(n) ? 0 : 5
@@ -740,13 +771,10 @@ function createActions (ctx) {
       const c = world.findInChests(FOOD_RE).filter(x => !BAD_FOOD_RE.test(x.item)).map(x => Object.assign(x, { d: U.v(x.chest).distanceTo(bot.entity.position) })).filter(x => x.d < 64).sort((x, y) => x.d - y.d)[0]
       if (c) { const r = await A.take(sig, { pos: c.chest, item: c.item, count: 8 }); if (r.ok) return A.eat(sig, Object.assign({}, a, { noChest: true })) }
     }
-    const f = foods[0]; if (!f) return fail('nie mam nic do jedzenia (ani w znanych skrzyniach)')
+    const f = foods[0]; if (!f) return fail('nie mam nic do jedzenia (ani w znanych skrzyniach)', { blocked: { kind: 'food' } })
     if (bot.food >= 20 && !(a && a.urgent)) return { ok: true, already: true }
     step('jem ' + f.name)
-    await bot.equip(f, 'hand')
-    await bot.look(bot.entity.yaw, Math.PI / 2, true).catch(() => {}) // w niebo: jedzenie, które da się posadzić, nie trafi w ziemię
-    await bot.consume().catch(e => { throw new Error('nie zjadłem: ' + e.message) })
-    return { ok: true, ate: f.name }
+    return eatHeld(sig, f, false)
   }
   A.sleep = async (sig, a, job) => {
     if (bot.isSleeping) { while (bot.isSleeping) { if (sig && sig.aborted) { await bot.wake().catch(() => {}); U.check(sig) } await U.sleep(500) } return { ok: true } }

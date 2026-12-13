@@ -70,6 +70,32 @@ const up = createUpdates({ patchDir, getSettings: () => S, current: () => curren
     fs.writeFileSync(path.join(devDir, 'probe.js'), "module.exports = require.resolve('mineflayer')")
     assert(require(path.join(devDir, 'probe.js')).includes(path.join(code.ROOT, 'node_modules')))
   })
+  await T('kanał jasdeverp ładuje poprawkę z niższym numerem i wraca do wbudowanego kodu', async () => {
+    try {
+      current = { version: code.PKG.version, kind: 'bundle' }
+      S.app.updateChannel = 'jasdeverp'
+      const lower = '1.0.2'
+      const channelPatch = mkPatch({ version: lower, channel: 'jasdeverp' })
+      assert(code.cmpVer(lower, current.version) < 0)
+      global.fetch = async (url) => {
+        assert.match(url, /\/kanal-jasdeverp\/poprawka\.json$/)
+        return { ok: true, json: async () => channelPatch }
+      }
+      const c = await up.check()
+      assert(c.patch && c.switching)
+      await up.apply()
+      current = code.choose({ devMode: false, devDir, patchDir })
+      assert.equal(current.version, lower)
+      assert.equal(up.channels().running, 'jasdeverp')
+      S.app.updateChannel = 'main'
+      github(mkPatch({ version: code.PKG.version }))
+      assert((await up.check()).patch)
+      await up.apply()
+      current = code.choose({ devMode: false, devDir, patchDir })
+      assert.equal(current.kind, 'bundle')
+      assert.equal(up.channels().running, '')
+    } finally { delete S.app.updateChannel }
+  })
   await T('numer wersji nadaje GitHub: rodzaj z WYDANIE.txt + najwyższy tag', () => {
     const W = require(path.join(code.ROOT, 'build', 'wersja.js'))
     const tags = ['v2.3.1', 'v2.5.2', 'v2.5.1', 'v1.2.0']

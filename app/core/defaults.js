@@ -28,7 +28,7 @@ module.exports = () => ({
     ignorePlayers: [], chatPrefix: ['!']  // + nazwa bota i przezwiska
   },
   // ALFA: wersja algorytmów AI (bieżąca albo poprzednia) i eksperymenty do przetestowania przed pełnym wydaniem
-  lab: { algo: '2.2', pvp2: false, build2: false, instinct2: false, commands: false },
+  lab: { algo: '2.2', pvp2: false, build2: false, instinct2: false, commands: false, goals29: false, channels29: false },
   app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/claude-bot', updateChannel: 'auto' }
 })
 
@@ -52,6 +52,10 @@ module.exports.LAB = {
       flags: { tools: false, chains: false, body: false, pickup: false, loops: false, danger: false, reach: false, food: false, tidy: false, recover: false, creeper: false, doors: false, preclear: false, stuckfix: false, fall: false, safety: false } }
   ],
   experiments: [
+    { id: 'goals29', name: 'Planer celów (2.9)', desc: 'Po rozpoznaniu braku materiału, narzędzia, jedzenia lub zasięgu próbuje rozwiązać brak i wznawia ten sam krok. Zatrzymuje powtarzające się próby.',
+      howto: 'Zleć plan ze sprawdzeniem materiału, którego bot nie ma, i kolejnym krokiem. Sprawdź, czy zdobędzie materiał przed wznowieniem.' },
+    { id: 'channels29', name: 'Akcje równoległe (2.9)', desc: 'Na trasie bez kopania, stawiania i otwierania drzwi bot może jeść. Przy podejściu na budowie może podnieść tarczę. W nagłym niebezpieczeństwie działa odruch.',
+      howto: 'Daj głodnemu botowi chleb lub pieczone mięso i wskaż odległe miejsce na otwartym terenie. Sprawdź, czy je bez zrywania marszu.' },
     { id: 'pvp2', name: 'Nowe PvP (walka z potworami)', desc: 'Łuk z wyprzedzeniem celu na dystans (creepery i szkielety z daleka), wybór celu po zagrożeniu (kto bije ciebie, creeper obok, łucznicy), odwrót, gdy wrogów jest za dużo jak na jego sprzęt. Graczy nadal nie atakuje.',
       howto: 'Daj botowi łuk i strzały, wieczorem stań przy nim i poczekaj na potwory. Patrz, czy strzela do creeperów z daleka i czy wybiera groźniejszy cel.' },
     { id: 'build2', name: 'Nowe budowanie', desc: 'Najpierw wybiera styl (klasyczny, chata z bali, kamienny dworek, nowoczesny) i lekko inne wymiary – każdy dom trochę inny (albo „zbuduj chatę”, „zbuduj nowoczesny dom”). Fundament do gruntu, pochodnie dookoła, piec w dużym domu, dachy ze schodów i półbloków (2.8: okap, kalenica, schody we właściwą stronę), w kreatywnym palety bloków („zbuduj dom w palecie skandynawskiej”), sadzonki w miejsce ściętych drzew, sam sprawdza i poprawia braki.',

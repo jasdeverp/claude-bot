@@ -64,8 +64,34 @@ function createCore (bot, store, o) {
   // TRYB KREATYWNY: nieśmiertelny – bez odruchów walki/ucieczki/jedzenia/spania, bez zbierania; materiały z ekwipunku
   // twórczego, a z eksperymentem „komendy” (i OP) budowa /fill i podróż /tp. Jedno miejsce prawdy dla całego bota.
   c.creative = () => !!(bot.game && /creative|spectator/.test(bot.game.gameMode))
-  bot.on('physicsTick', () => { if (c.creative()) return; try { c.combat.tick() } catch (e) { U.log('combat: ' + e.message) } })
+  bot.on('physicsTick', () => { if (c.creative() || (c.move.handsBusy && !c.combat.target)) return; try { c.combat.tick() } catch (e) { U.log('combat: ' + e.message) } })
   c.act = createActions(c)
+  c.move.walkHands = () => {
+    const active = c.brain?.cur
+    if (!U.flag('channels29') || !active || active.type === 'reflex' || c.combat.target || c.creative() ||
+      bot.isSleeping || bot.currentWindow || bot.usingHeldItem || bot.entity?.isInWater) return null
+    const kind = active.job?.kind
+    if (/^(eat|sleep|recover)$/.test(kind)) return null
+    const now = Date.now()
+    const food = bot.food > 6 && bot.food <= 14 && now - (c._eatT || 0) > 30000 && c.act.walkingFood()
+    if (food) return { kind: 'eat', run: sig => {
+      c._eatT = Date.now()
+      return c.act.eatWhileWalking(sig, food)
+    } }
+    // Tarcza tylko podczas podejścia na budowie, gdy wróg jest przed botem. Walka ma własny odruch.
+    if (!/^(build|cave)$/.test(kind) || now - (c._shieldT || 0) < 4000 || bot.inventory.slots[45]?.name !== 'shield') return null
+    const threat = c.combat.pickTarget(null, 12)
+    if (!threat) return null
+    const d = threat.position.minus(bot.entity.position)
+    const forward = -Math.sin(bot.entity.yaw) * d.x - Math.cos(bot.entity.yaw) * d.z
+    if (forward < Math.hypot(d.x, d.z) * 0.6) return null
+    return { kind: 'shield', run: async sig => {
+      U.check(sig)
+      c._shieldT = Date.now()
+      bot.activateItem(true)
+      try { await U.wait(sig, 1200) } finally { bot.deactivateItem() }
+    } }
+  }
   c.instinct = createInstinct(c)
   c.move.fastTravel = async (T) => {
     const top = c.brain && c.brain.top && c.brain.top()
@@ -240,7 +266,9 @@ function needs (c, top) {
   if (c.brain.has(j => j.kind === 'sleep' || j.kind === 'eat')) return null
   // głód: zjedz, gdy jest co
   const hasFood = bot.inventory.items().some(i => c.act.FOOD_RE.test(i.name) && !/rotten|spider_eye|poisonous|pufferfish|^chicken$/.test(i.name))
-  if (bot.food <= 14 && Date.now() - (c._eatT || 0) > 30000 && hasFood) {
+  const walkingMeal = U.flag('channels29') && bot.food > 6 && c.act.walkingFood() && top &&
+    (/^(goto|come)$/.test(top.kind) || c.move.handsBusy === 'eat')
+  if (!walkingMeal && bot.food <= 14 && Date.now() - (c._eatT || 0) > 30000 && hasFood) {
     c._eatT = Date.now(); return { kind: 'eat', args: {}, meta: { by: 'bot', for: 'ja', why: 'jestem głodny', label: 'jem (głód)' } }
   }
   // głodny i nic nie ma → zadanie „jem” samo zdobędzie jedzenie (problem → rozwiązanie), co najwyżej raz na 3 min

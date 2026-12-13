@@ -11,16 +11,23 @@ function createUpdates (o) {
   let last = null
   const baked = () => code.readJson(path.join(code.APP, 'update-repo.json')) || {}
   const repo = () => (o.getSettings().app.updateRepo || baked().repo || 'piotrekkulik2014-byte/claude-bot').trim()
-  // KANAŁY: '' = główny (Piotrek, wydanie „latest”), np. „jasdeverp” = wersje Jasia (stałe wydanie kanal-jasdeverp).
-  // Domyślny = wbudowany przy budowaniu; w Alfie można wybrać inny (app.updateChannel: 'main' | 'jasdeverp' | brak = domyślny)
-  const defaultChannel = () => String(baked().channel || '').trim()
-  const channel = () => { const c = o.getSettings().app.updateChannel; return c == null || c === '' || c === 'auto' ? defaultChannel() : c === 'main' ? '' : String(c).trim() }
-  // kanał kodu, który teraz działa: z zainstalowanej poprawki, a bez niej – wbudowany
-  const runningChannel = () => { const p = code.readJson(path.join(o.patchDir, 'poprawka.json')); return p && p.version === o.current().version.replace(/-dev$/, '') && p.channel != null ? String(p.channel) : defaultChannel() }
+  const defaultChannel = code.updateChannel
+  const channel = () => {
+    const selected = o.getSettings().app.updateChannel
+    if (selected === 'main') return ''
+    return /^[a-z0-9_-]+$/i.test(selected || '') && selected !== 'auto' ? selected : defaultChannel()
+  }
+  const runningChannel = () => {
+    const current = o.current()
+    if (current.kind === 'patch') return code.patchInfo(o.patchDir)?.channel ?? defaultChannel()
+    if (current.kind === 'dev' && current.root) return code.readJson(path.join(current.root, 'poprawka.json'))?.channel ?? defaultChannel()
+    return defaultChannel()
+  }
 
   // Bez API GitHuba (ma limit 60 zapytań na godzinę i odpowiada 403): plik z najnowszego wydania pobieramy
   // bezpośrednim linkiem …/releases/latest/download/poprawka.json – wersja jest w samym pliku.
   async function check () {
+    last = null
     if (!repo()) return { ok: false, error: 'brak repozytorium aktualizacji (Aplikacja → Repozytorium)' }
     const ch = channel()
     const page = ch ? `https://github.com/${repo()}/releases/tag/kanal-${ch}` : `https://github.com/${repo()}/releases/latest`
@@ -31,11 +38,15 @@ function createUpdates (o) {
     const patch = await r.json()
     const version = String(patch.version || '')
     const cur = o.current().version.replace(/-dev$/, '')
-    // inny kanał niż działający kod → bierzemy jego wersję, nawet jeśli ma niższy numer (np. Jaś 1.0.3 zamiast 2.8.1)
-    const switching = String(patch.channel || '') !== runningChannel()
-    if (!version || (!switching && code.cmpVer(version, cur) <= 0) || (switching && version === cur && String(patch.channel || '') === ch)) { last = null; return { ok: true, upToDate: true, version: cur, channel: ch } }
-    if (patch.fp !== code.FP) { last = null; return { ok: true, version, full: true, url: page, why: 'nowe biblioteki – potrzebna pełna wersja', channel: ch } }
-    last = patch
+    const switching = ch !== runningChannel()
+    if (String(patch.channel || '') !== ch) return { ok: false, error: 'poprawka pochodzi z innego kanału', channel: ch }
+    if (!version || (!switching && code.cmpVer(version, cur) <= 0)) return { ok: true, upToDate: true, version: cur, channel: ch }
+    if (switching && ch === defaultChannel() && code.cmpVer(version, code.PKG.version) <= 0) {
+      last = { bundle: true, channel: ch, version: code.PKG.version }
+      return { ok: true, version: last.version, patch: true, size: 0, channel: ch, switching }
+    }
+    if (patch.fp !== code.FP) return { ok: true, version, full: true, url: page, why: 'nowe biblioteki – potrzebna pełna wersja', channel: ch }
+    last = { patch, channel: ch, version }
     return { ok: true, version, patch: true, size: JSON.stringify(patch).length, channel: ch, switching }
   }
 
@@ -58,10 +69,17 @@ function createUpdates (o) {
     fs.rmSync(o.patchDir + '.stara', { recursive: true, force: true })
   }
 
+  function applyChecked () {
+    const { bundle, patch, version } = last
+    if (bundle) fs.rmSync(o.patchDir, { recursive: true, force: true })
+    else install(patch)
+    last = null
+    return version
+  }
+
   async function apply () {
-    if (!last) { const c = await check(); if (!c.patch) return c }
-    install(last)
-    const v = last.version; last = null
+    if (!last || last.channel !== channel()) { const c = await check(); if (!c.patch) return c }
+    const v = applyChecked()
     o.reload('aktualizacja ' + v)
     return { ok: true, applied: v }
   }
@@ -77,7 +95,7 @@ function createUpdates (o) {
     if (!o.getSettings().app.autoUpdate || !repo()) return null
     try {
       const c = await Promise.race([check(), new Promise((resolve) => setTimeout(() => resolve(null), 5000))])
-      if (c && c.patch && last) { install(last); const v = last.version; last = null; return { applied: v } }
+      if (c && c.patch && last?.channel === channel()) return { applied: applyChecked() }
       return c
     } catch (e) { return null }
   }

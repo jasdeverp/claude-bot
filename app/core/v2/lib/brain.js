@@ -41,6 +41,8 @@ function createBrain (ctx) {
       parts.push(j.label + (j.progress ? ` (${j.progress})` : '') + (j.for && j.for !== 'ja' ? ` — dla ${j.for}` : '') + (j.why ? `, bo ${j.why}` : ''))
       if (B.stepText && Date.now() - B.stepT < 20000) parts.push('teraz: ' + B.stepText)
     } else parts.push(routineText())
+    if (move.handsBusy === 'eat') parts.push('jem w marszu')
+    if (move.handsBusy === 'shield') parts.push('osłaniam się tarczą')
     const held = bot.heldItem ? bot.heldItem.name : null
     if (held) parts.push('w ręce: ' + held)
     const paused = S.jobs.filter(j => j.status === 'wstrzymane' && (!c || c.job !== j))
@@ -147,6 +149,52 @@ function createBrain (ctx) {
       start(want)
     } finally { switching = false }
   }
+  // Rozwiąż brakujący warunek pod tym samym zadaniem. Punkt kontrolny pozostaje na nieudanym kroku.
+  async function runJob (j, sig) {
+    const run = JOBS[j.kind].run
+    while (true) {
+      const result = await run(ctx, j, sig)
+      U.check(sig)
+      if (!U.flag('goals29') || !result || result.ok !== false || !result.blocked || result.loop || result.protected) return result
+      const { blocked } = result
+      const step = result.step ?? null
+      if (j.cp.goals?.step !== step) j.cp.goals = { step, tried: [] }
+      const tried = j.cp.goals.tried
+      const key = JSON.stringify(blocked)
+      if (tried.includes(key) || tried.length >= 3) return { ...result, why: result.why + ' (wyczerpałem próby rozwiązania)' }
+      const recovery = await solveGoal(blocked, j, sig)
+      U.check(sig)
+      if (!recovery.ok) return { ...result, why: result.why + ' — ' + recovery.why }
+      tried.push(key)
+      B.checkpoint()
+    }
+  }
+
+  async function solveGoal (blocked, j, sig) {
+    const { act, bot } = ctx
+    // Podcel nie przejmuje zgód na kopanie, stawianie komendami ani niszczenie budowli.
+    const sub = { kind: 'recovery', by: 'bot', for: j.for, grants: {}, t: j.t }
+    if (blocked.kind === 'item' || blocked.kind === 'tool') {
+      const items = (blocked.kind === 'tool' ? (blocked.items || []) : [blocked.item])
+        .filter(n => typeof n === 'string' && Object.hasOwn(bot.registry.itemsByName, n))
+      const count = blocked.count ?? 1
+      if (!items.length || !Number.isInteger(count) || count < 1 || count > 256) return { ok: false, why: 'brak dostępnego podcelu materiałowego' }
+      let why = 'nie udało się zdobyć przedmiotu'
+      for (const item of items) {
+        U.check(sig)
+        if (act.count(item) >= count) return { ok: true }
+        B.step('zdobywam ' + item + ' przed wznowieniem')
+        const r = await act.obtain(sig, { item, count }, sub)
+        if (act.count(item) >= count) return { ok: true }
+        if (r.why) why = r.why
+      }
+      return { ok: false, why }
+    }
+    if (blocked.kind === 'reach') return act.reachFromSide(sig, blocked.pos)
+    if (blocked.kind === 'food' && j.kind !== 'eat') return JOBS.eat.run(ctx, { ...sub, args: {}, cp: {} }, sig)
+    return { ok: false, why: 'potrzebuję pomocy z tym warunkiem' }
+  }
+
   function start (w) {
     const sig = U.signal()
     const cur = Object.assign({ sig, t: Date.now(), done: false }, w)
@@ -163,7 +211,7 @@ function createBrain (ctx) {
         if (!j.startT) j.startT = Date.now()
         save()
       }
-      p = Promise.resolve().then(async () => { if (bot.isSleeping && j.kind !== 'sleep') await bot.wake().catch(() => {}); return JOBS[j.kind].run(ctx, j, sig) })
+      p = Promise.resolve().then(async () => { if (bot.isSleeping && j.kind !== 'sleep') await bot.wake().catch(() => {}); return runJob(j, sig) })
     } else if (w.type === 'reflex') {
       const shot = /lawa|tonę|uciekam|creeper/.test(w.kind) && ctx.photo ? ctx.photo(w.kind) : null
       U.emit('reflex', { kind: w.kind, label: w.label, hp: Math.round(bot.health), pos: U.arr(bot.entity.position), job: B.top() ? B.top().label : null, photo: shot })
