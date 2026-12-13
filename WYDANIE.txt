@@ -6,6 +6,4 @@
 rodzaj: poprawka
 
 # Co nowego
-- Plan 3.0 uzupełniony: instalator .dmg dla nowych użytkowników, prędkość odświeżania podglądu, polecany model lokalny wg Maca (model, czip, RAM), polecana opcja myślenia, zadania dla kanału Jasia (Aplikacja ChatGPT), Windows między 3.0 a 4.0
-- Kanał Jasia może sam uzupełniać plan (PLAN-3.0.md), README, listę do zrobienia i dodawać biblioteki (package.json); zablokowane zostają tylko automaty budowania i wydań
-- Kanały mogą jednorazowo przeskoczyć numer wersji (linijka `wersja: 3.0.0` w WYDANIE.txt)
+- Plan 3.0: „mapa” i osobne instrukcje tylko dla Ollamy (stała lista umiejętności z przykładami, krótki stan gry, gotowe przykłady odpowiedzi, opis słowny zamiast zdjęć dla modeli bez widzenia, wbudowane narzędzia Ollamy, proste polecenia bez modelu)

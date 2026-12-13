@@ -26,7 +26,11 @@ https://github.com/piotrekkulik2014-byte/claude-bot/archive/refs/heads/jasdeverp
    ```
    Numer (np. 1.1.1) nadaje GitHub sam. Wyjątek: jednorazowy przeskok numeru – linijka `wersja: 3.0.0`
    (tylko gdy Jaś o to prosi; w następnej wysyłce ją usuń).
-4. **Plan** (`PLAN-3.0.md`): gdy zrobisz punkt z planu – oznacz go ✅ i dopisz w jednym zdaniu, jak działa; nowe pomysły Jasia dopisuj do odpowiedniej sekcji. Aktualny plan zawsze czytaj z repozytorium (gałąź `jasdeverp`): https://github.com/piotrekkulik2014-byte/claude-bot/blob/jasdeverp/PLAN-3.0.md
+4. **Plan i lista do zrobienia** – prowadź je na bieżąco, to pamięć projektu między rozmowami:
+   - zrobiony punkt z `PLAN-3.0.md` → oznacz ✅ i dopisz jedno zdanie, jak działa;
+   - nowy pomysł Jasia (albo Twój, gdy Jaś się zgodzi) → dopisz do `PLAN-3.0.md` pod wersję, do której pasuje (2.9, 3.0, między 3.0 a 4.0…), jednym–dwoma zdaniami: co i po co;
+   - zauważony błąd albo drobna rzecz do poprawy, której teraz nie robisz → dopisz do `DO-ZROBIENIA.md` (co się dzieje, kiedy, w którym pliku);
+   - zawsze czytaj aktualną wersję z gałęzi `jasdeverp`: https://github.com/piotrekkulik2014-byte/claude-bot/blob/jasdeverp/PLAN-3.0.md
 5. **Sprawdź** przed spakowaniem:
    - każdy zmieniony plik `.js`: `node --check plik.js` (bez błędów),
    - że zmienione są tylko dozwolone pliki (porównaj z oryginałem – skrypt niżej robi to sam),

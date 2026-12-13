@@ -73,6 +73,15 @@ Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikie
 
 - **Instalator .dmg dla nowych użytkowników**: w wydaniu plik `Claude-Bot.dmg` – otwierasz, przeciągasz Claude Bota do folderu Aplikacje i gotowe (zamiast zipa i komend w Terminalu). Budowany w GitHub Actions obok zipa (zip zostaje dla aktualizatora); na stronie wydania i w README „Pobierz Claude-Bot.dmg”.
 
+- **„Mapa” dla Ollamy (tylko dla Ollamy):** aplikacja = frontend, logika i funkcje = backend, model językowy = bot. Claude i ChatGPT same dobrze rozumieją funkcje, stan i dane, a mały lokalny model (Ollama) gubi się i robi anomalie. Dla Ollamy osobny pakiet instrukcji, tylko gdy wybrany jest dostawca `ollama`:
+  - krótka, stała „mapa”: lista umiejętności z jednym przykładem użycia każdej, co zwraca każda czynność, typowe błędy i co wtedy zrobić;
+  - stan gry podany jako krótki tekst w stałym układzie (pozycja, życie, głód, ekwipunek, najbliższe budowle/skrzynie, cel zadania), bez długiego JSON-a;
+  - 3–5 gotowych przykładów „sytuacja → poprawna odpowiedź JSON” (few-shot) i ścisły schemat odpowiedzi; zła odpowiedź → jedna poprawka z podpowiedzią, co było nie tak;
+  - zdjęcia (kostka, widok z góry): większość modeli Ollamy ich nie widzi → zamiast obrazka opis słowny (co jest wokół, gdzie dziury, czego brakuje); obrazek tylko dla modeli z widzeniem (np. gemma3, llava, qwen-vl);
+  - mniejszy kontekst: tylko to, co potrzebne do bieżącego kroku.
+  - **wbudowane narzędzia Ollamy (tool calling):** modele, które to umieją (np. Qwen 3, Llama 3.1, nowsze Gemma), dostają umiejętności (`craft`, `goto`, `dig`…) jako prawdziwe narzędzia z opisem parametrów, a nie tekst do przeczytania – dużo pewniej trafiają (np. u Jasia Ollama nie skraftowała, bo nie powiązała prośby z `craft`); dla modeli bez narzędzi zostaje „mapa” tekstowa;
+  - **proste polecenia bez modelu:** „zrób kilof”, „zbierz drewno”, „chodź” bot rozpoznaje sam i wykonuje od razu; model tylko do rzeczy, których bot nie zna – mniej miejsc, gdzie słaby model może się pomylić.
+
 ## Kanał Jasia (jasdeverp) – zadania dla niego
 - **Aplikacja ChatGPT jako myślenie bota**: ChatGPT ma przeanalizować, jak działa „Aplikacja Claude” (folder-most `~/ClaudeBotBridge`, skrypt `most.py`, pętla czekaj → odpowiedz, kod w `app/core/bridge.js` i `app/core/bridge/`) i zrobić odpowiednik dla aplikacji ChatGPT na Maca (ChatGPT Desktop) – jeśli ChatGPT Desktop umie czytać/pisać pliki albo uruchamiać polecenia w pętli. Najpierw sprawdzić, czy to w ogóle możliwe; jeśli nie – napisać dlaczego i co by było potrzebne.
 - Na jego kanale ta opcja ma być **polecana**.
