@@ -268,14 +268,27 @@ function releaseKind (cur, next) {
 }
 let codeVersion = ''
 let bannerUrl = ''
-function needsReinstall (r) { bannerUrl = r.url || 'https://github.com/' + (S && S.app.updateRepo || 'piotrekkulik2014-byte/claude-bot') + '/releases/latest'; $('update-banner-ver').textContent = r.version ? `(jest ${r.version})` : ''; $('update-banner').classList.remove('hidden') }
-$('update-banner-btn').onclick = () => claude.openUrl(bannerUrl)
-const KIND = { bundle: 'z aplikacji', patch: 'z poprawki', dev: 'TRYB DEWELOPERA' }
+let canFull = false // powłoka 2.8.3+ umie sama pobrać pełną wersję i uruchomić się ponownie
+// pełna aktualizacja: pobranie całej aplikacji + ponowne uruchomienie (starsza aplikacja → strona wydania z aktualizatorem)
+async function fullUpdate (el) {
+  if (!canFull) { claude.openUrl(bannerUrl); return }
+  if (el) el.textContent = 'Pobieram – aplikacja uruchomi się ponownie…'
+  const r = await claude.invoke('update:full')
+  if (!r.ok) { if (el) el.textContent = '✗ ' + r.error; if (r.old) claude.openUrl(bannerUrl) }
+}
+function needsReinstall (r) {
+  bannerUrl = r.url || 'https://github.com/' + (S && S.app.updateRepo || 'piotrekkulik2014-byte/claude-bot') + '/releases/latest'
+  $('update-banner-ver').textContent = r.version ? `(jest ${r.version}${canFull ? ' – wymaga ponownego uruchomienia aplikacji' : ''})` : ''
+  $('update-banner-btn').textContent = canFull ? releaseKind(codeVersion, r.version).button.replace('Dodaj poprawkę', 'Zaktualizuj') : 'Pobierz nową wersję'
+  $('update-banner').classList.remove('hidden')
+}
+$('update-banner-btn').onclick = () => fullUpdate($('update-banner-ver'))
+const KIND = { bundle: 'zainstalowany', patch: 'zaktualizowany', dev: 'TRYB DEWELOPERA' }
 function showCode (c) {
   $('side-ver').textContent = c.version
   $('code-version').textContent = 'Claude Bot ' + c.version
-  $('code-detail').textContent = `wersja z GitHuba · instalacja aplikacji nr ${c.appNo || 1} (rośnie tylko, gdy trzeba zainstalować od nowa) · kod: ${KIND[c.kind] || c.kind}`
-  codeVersion = c.version
+  $('code-detail').textContent = `wersja z GitHuba · aplikacja (biblioteki): ${c.appVersion || '—'} · kod: ${KIND[c.kind] || c.kind}`
+  codeVersion = c.version; canFull = !!c.fullUpdate
 }
 claude.invoke('app:info').then(showCode)
 $('btn-update-check').onclick = async () => {
@@ -288,11 +301,15 @@ $('btn-update-check').onclick = async () => {
   const k = releaseKind(codeVersion, r.version)
   if (r.patch) { $('update-result').textContent = `Jest ${r.version} – ${k.what}, zalecana (${Math.max(1, Math.round(r.size / 1024))} KB)`; $('btn-update-apply').textContent = k.button; $('btn-update-apply').classList.remove('hidden'); return }
   needsReinstall(r)
+  if (canFull) { $('update-result').textContent = `Jest ${r.version} – ${k.what}, zalecana; wymaga ponownego uruchomienia aplikacji.`; $('btn-update-apply').textContent = k.button.replace('Dodaj poprawkę', 'Zaktualizuj'); $('btn-update-apply').dataset.full = '1'; $('btn-update-apply').classList.remove('hidden'); return }
   $('update-result').innerHTML = ''
-  $('update-result').append(`Jest ${r.version} – ${k.what}, zalecana; potrzebna pełna wersja${r.why ? ' (' + r.why + ')' : ''}. `)
+  $('update-result').append(`Jest ${r.version} – ${k.what}, zalecana; potrzebna nowa wersja aplikacji. `)
   const a = document.createElement('button'); a.className = 'link'; a.textContent = 'Otwórz stronę wydania'; a.onclick = () => claude.openUrl(r.url); $('update-result').appendChild(a)
 }
-$('btn-update-apply').onclick = async () => { $('update-result').textContent = 'Pobieram…'; const r = await claude.invoke('update:apply'); $('update-result').textContent = r.ok ? `✓ gotowe: ${r.applied} – przeładowuję` : '✗ ' + r.error }
+$('btn-update-apply').onclick = async () => {
+  if ($('btn-update-apply').dataset.full) return fullUpdate($('update-result'))
+  $('update-result').textContent = 'Pobieram…'; const r = await claude.invoke('update:apply'); $('update-result').textContent = r.ok ? `✓ gotowe: ${r.applied} – przeładowuję` : '✗ ' + r.error
+}
 $('btn-dev-open').onclick = () => claude.invoke('dev:open')
 // formularze zgłoszeń na GitHubie: wersja i system wpisują się same (pola formularza po id)
 const ghRepo = () => (S && S.app.updateRepo) || 'piotrekkulik2014-byte/claude-bot'
@@ -368,7 +385,12 @@ $('btn-lab-report').onclick = async () => {
 document.querySelector('nav button[data-tab="lab"]').addEventListener('click', fillLab)
 $('btn-aiview').onclick = () => claude.invoke('view:open')
 $('open-aiview').onclick = () => claude.invoke('view:open')
-claude.on('update', (m) => { if (m.applied) addLog(`Zaktualizowano do ${m.applied} (poprawka).`); else if (m.error) addLog(m.error, 'ERROR'); else if (m.full) { needsReinstall(m); addLog(`Jest ${m.version} – nie wszystko da się zaktualizować samo, zainstaluj nową wersję z GitHuba.`, 'WARN') } })
+claude.on('update', (m) => {
+  if (m.applied) addLog(`Zainstalowano: ${m.from ? releaseKind(m.from, m.applied).what : 'aktualizacja'} ${m.applied}.`)
+  else if (m.progress) { addLog(m.progress); $('update-result').textContent = m.progress; $('update-banner-ver').textContent = m.progress }
+  else if (m.error) addLog(m.error, 'ERROR')
+  else if (m.full) { needsReinstall(m); addLog(m.auto ? `Jest ${m.version} – pobieram i uruchamiam aplikację ponownie…` : `Jest ${m.version} – aktualizacja wymaga ponownego uruchomienia aplikacji (przycisk u góry).`, 'WARN') }
+})
 
 // ---------- lista zadań ----------
 let lastTasks = ''

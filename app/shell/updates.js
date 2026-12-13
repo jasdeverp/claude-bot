@@ -2,8 +2,12 @@
 // AKTUALIZACJE-POPRAWKI z GitHub Releases: wydanie ma plik „poprawka.json” (sam kod aplikacji, ~300 KB).
 // Pasuje → pobieramy tylko go i przeładowujemy kod (bez zamykania aplikacji). Inne biblioteki/Electron →
 // trzeba pobrać pełną wersję (link do wydania).
+// PEŁNA AKTUALIZACJA (2.8.3, „updater”): gdy poprawka nie wystarczy (nowe biblioteki / nowa powłoka), aplikacja sama
+// pobiera pełną wersję, zamyka się, mały skrypt podmienia aplikację, uruchamia ją ponownie i sprząta pliki tymczasowe.
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
+const { execFileSync, spawn } = require('child_process')
 const code = require('./code')
 
 function createUpdates (o) {
@@ -60,10 +64,11 @@ function createUpdates (o) {
 
   async function apply () {
     if (!last) { const c = await check(); if (!c.patch) return c }
+    const from = o.current().version
     install(last)
     const v = last.version; last = null
     o.reload('aktualizacja ' + v)
-    return { ok: true, applied: v }
+    return { ok: true, applied: v, from }
   }
 
   function revert () {
@@ -72,18 +77,53 @@ function createUpdates (o) {
     return { ok: true }
   }
 
-  /** Przy starcie: sprawdź po cichu; poprawkę instaluj od razu (zanim bot wystartuje). */
+  /** Pełna aktualizacja: pobierz całą aplikację z wydania, zamknij się, podmień i uruchom ponownie. */
+  async function full () {
+    const bundle = o.appBundle && o.appBundle()
+    if (!bundle) return { ok: false, error: 'pełna aktualizacja działa tylko w zainstalowanej aplikacji (nie w trybie „npm start”)' }
+    try { fs.accessSync(path.dirname(bundle), fs.constants.W_OK) } catch (e) { return { ok: false, error: 'brak uprawnień do zapisu w ' + path.dirname(bundle) } }
+    const ch = channel()
+    const url = ch ? `https://github.com/${repo()}/releases/download/kanal-${ch}/Claude-Bot-mac-arm64.zip` : `https://github.com/${repo()}/releases/latest/download/Claude-Bot-mac-arm64.zip`
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-bot-aktualizacja-'))
+    try {
+      o.notify && o.notify({ progress: 'Pobieram pełną wersję…' })
+      const r = await fetch(url, { headers: { 'User-Agent': 'ClaudeBot' } })
+      if (!r.ok) throw new Error('GitHub: ' + r.status)
+      fs.writeFileSync(path.join(tmp, 'a.zip'), Buffer.from(await r.arrayBuffer()))
+      o.notify && o.notify({ progress: 'Rozpakowuję…' })
+      execFileSync('/usr/bin/ditto', ['-x', '-k', path.join(tmp, 'a.zip'), path.join(tmp, 'x')])
+      fs.rmSync(path.join(tmp, 'a.zip'), { force: true })
+      const found = (dir, depth) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory() && e.name.endsWith('.app')) return f; if (e.isDirectory() && depth > 0) { const g = found(f, depth - 1); if (g) return g } } return null }
+      const app = found(path.join(tmp, 'x'), 2); if (!app) throw new Error('w pobranej paczce nie ma aplikacji')
+      // skrypt czeka, aż aplikacja się zamknie, podmienia ją (z powrotem do starej przy błędzie), czyści, uruchamia
+      const sh = path.join(tmp, 'zamien.sh')
+      fs.writeFileSync(sh, `#!/bin/bash
+PID=${process.pid}; APP=${JSON.stringify(bundle)}; NEW=${JSON.stringify(app)}; TMP=${JSON.stringify(tmp)}; PATCH=${JSON.stringify(o.patchDir)}
+for i in $(seq 1 150); do kill -0 "$PID" 2>/dev/null || break; sleep 0.2; done
+rm -rf "$APP.stara"
+if mv "$APP" "$APP.stara" && /usr/bin/ditto "$NEW" "$APP"; then rm -rf "$APP.stara" "$PATCH"; else rm -rf "$APP"; mv "$APP.stara" "$APP"; fi
+/usr/bin/xattr -cr "$APP" 2>/dev/null; /usr/bin/codesign --force --deep --sign - "$APP" 2>/dev/null
+/usr/bin/open "$APP"
+rm -rf "$TMP"
+`)
+      spawn('/bin/bash', [sh], { detached: true, stdio: 'ignore' }).unref()
+      setTimeout(() => o.quit(), 300)
+      return { ok: true, restarting: true }
+    } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); return { ok: false, error: e.message } }
+  }
+
+  /** Przy starcie: sprawdź po cichu; poprawkę instaluj od razu (zanim bot wystartuje), pełną wersję – przez restart. */
   async function startup () {
     if (!o.getSettings().app.autoUpdate || !repo()) return null
     try {
       const c = await Promise.race([check(), new Promise((resolve) => setTimeout(() => resolve(null), 5000))])
-      if (c && c.patch && last) { install(last); const v = last.version; last = null; return { applied: v } }
+      if (c && c.patch && last) { const from = o.current().version; install(last); const v = last.version; last = null; return { applied: v, from } }
       return c
     } catch (e) { return null }
   }
 
   const channels = () => ({ default: defaultChannel(), chosen: channel(), running: runningChannel() })
-  return { check: (manual) => check().catch(e => ({ ok: false, error: e.message })), apply: () => apply().catch(e => ({ ok: false, error: e.message })), revert, startup, repo, channels }
+  return { check: (manual) => check().catch(e => ({ ok: false, error: e.message })), apply: () => apply().catch(e => ({ ok: false, error: e.message })), revert, startup, repo, channels, full: () => full().catch(e => ({ ok: false, error: e.message })) }
 }
 
 module.exports = { createUpdates }

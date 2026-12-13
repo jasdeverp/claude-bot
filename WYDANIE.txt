@@ -3,9 +3,12 @@
 #   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
+wersja: 2.8.3
 rodzaj: poprawka
 
 # Co nowego
 - Kanał aktualizacji w Alfie: domyślny (wbudowany w aplikację), Piotrek – główny albo Jaś – jasdeverp; po zmianie aplikacja sama pobiera wersję z wybranego kanału
 - Instrukcja dla ChatGPT, jak przygotować gotowy zip i komendę do wysłania (DLA-CHATGPT-WYSYLKA.md)
-- Nowa powłoka aplikacji (potrzebna do wyboru kanału) – ta wersja wymaga jednorazowo pobrania pełnej aplikacji
+- Aktualizator wbudowany w aplikację: gdy potrzebna jest pełna wersja (nowe biblioteki), „Zaktualizuj” pobiera ją, aplikacja uruchamia się ponownie i sama sprząta pliki tymczasowe; z włączoną auto-aktualizacją dzieje się to samo przy starcie
+- Starsze instalacje (do 2.8.1): pobierz z tego wydania **Zaktualizuj-Claude-Bot.command** i w Terminalu: `bash ~/Downloads/Zaktualizuj-Claude-Bot.command` – podmieni aplikację bez ręcznej instalacji (ustawienia zostają)
+- Wersja aplikacji w zakładce Aplikacja = wersja pełnej instalacji (biblioteki); komunikaty mówią „poprawka / aktualizacja / duża aktualizacja”, bez „małej poprawki”

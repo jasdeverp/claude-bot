@@ -73,6 +73,7 @@ jobs:
             Claude-Bot-mac-arm64.zip
             dist/poprawka.json
             dist/notatki.md
+            build/Zaktualizuj-Claude-Bot.command
 
 
   wydanie:
@@ -98,6 +99,7 @@ jobs:
           files: |
             Claude-Bot-mac-arm64.zip
             dist/poprawka.json
+            build/Zaktualizuj-Claude-Bot.command
 
       # kanał kolegi: stały adres najnowszej poprawki tego kanału (…/releases/download/kanal-jasdeverp/poprawka.json),
       # z którego aplikacje zbudowane na tym kanale biorą aktualizacje (wydanie „latest” należy do main)
