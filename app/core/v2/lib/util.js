@@ -37,7 +37,7 @@ let SETTINGS = () => ({})
 U.useSettings = (fn) => { if (typeof fn === 'function') SETTINGS = fn }
 U.flag = (name) => {
   const lab = (SETTINGS() || {}).lab || {}
-  if (name in { pvp2: 1, build2: 1, instinct2: 1, commands: 1 }) return lab[name] === true
+  if (name in { pvp2: 1, build2: 1, instinct2: 1, commands: 1, goals29: 1, channels29: 1 }) return lab[name] === true
   let LAB = null; try { LAB = require('../../defaults').LAB } catch (e) {}
   const algo = LAB && (LAB.algos.find(a => a.id === lab.algo) || LAB.algos[0])
   return algo ? algo.flags[name] !== false : true

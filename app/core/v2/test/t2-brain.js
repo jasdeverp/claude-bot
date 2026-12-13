@@ -95,6 +95,38 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     assert(!bot._said.some(s => /sonnet|przekazuj/i.test(s)), JSON.stringify(bot._said))
     assert.strictEqual(bot._said.filter(s => s === 'Hej').length, 1)
   })
+  await T('2.9: zdobywa przedmiot, wznawia ten sam krok i wykrywa powtórzenie warunku', async () => {
+    U.useSettings(() => ({ lab: { goals29: true } }))
+    let count = 0
+    const attempts = []
+    const { JOBS: realJobs } = require('../lib/jobs')
+    ctx.brain.setJobs({ ...JOBS, plan: realJobs.plan })
+    ctx.act = {
+      count: () => count,
+      obtain: async (sig, args, sub) => {
+        assert.deepStrictEqual(sub.grants, {})
+        assert.equal(sub.by, 'bot')
+        attempts.push(args.item)
+        count = args.count
+        return { ok: true }
+      },
+      place: async () => ({ ok: false, why: 'brak desek', blocked: { kind: 'item', item: 'oak_planks' } })
+    }
+    const j = ctx.brain.add('plan', {
+      steps: [{ do: 'say', text: 'Start planu 2.9' }, { do: 'have', item: 'oak_planks', count: 4 }]
+    }, { by: 'bot-local' })
+    await sleep(250)
+    assert.equal(j.status, 'gotowe')
+    assert.equal(j.cp.i, 2)
+    assert.deepStrictEqual(attempts, ['oak_planks'])
+    assert.equal(bot._said.filter(s => s === 'Start planu 2.9').length, 1)
+    count = 0
+    const loop = ctx.brain.add('plan', { steps: [{ do: 'place', item: 'oak_planks' }] }, { by: 'bot-local' })
+    await sleep(250)
+    assert.equal(loop.status, 'nieudane')
+    assert.match(loop.result, /wyczerpałem próby/)
+    assert.equal(attempts.length, 2)
+  })
   ctx.brain.stop(); store.stop()
   console.log(`\n${ok} testów OK`); process.exit()
 })()

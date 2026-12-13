@@ -1,10 +1,7 @@
-# RODZAJ WYDANIA – numer wersji nadaje GitHub sam (od ostatniego wydania w Releases):
-#   poprawka      → np. 2.5.2 → 2.5.3   (same naprawy błędów)
-#   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
-#   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
-#   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
-rodzaj: poprawka
+rodzaj: aktualizacja
 
 # Co nowego
-- Kanał jasdeverp na bazie Claude Bot 2.8.2: wybór kanału aktualizacji w Alfie, instrukcja dla ChatGPT do wysyłania (DLA-CHATGPT-WYSYLKA.md)
+- Etap 2.9: planer rozwiązuje rozpoznane braki i wznawia przerwany krok z limitem prób.
+- W marszu bot może jeść, a przy podejściu na budowie zasłonić się tarczą. Obie funkcje są w zakładce Alfa.
+- Przełączanie kanałów działa też przy różnych numeracjach wersji. Instalacje kanałów mają osobne katalogi poprawek.

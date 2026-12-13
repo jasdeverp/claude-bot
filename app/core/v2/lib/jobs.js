@@ -154,11 +154,11 @@ J.plan = {
         const want = new RegExp('^(' + String(s.block).replace(/\*/g, '.*') + ')$')
         r = b ? (want.test(b.name) ? { ok: true } : { ok: false, why: `w ${U.fmt(U.v(s.pos))} jest ${b.name}, a miało być ${s.block}` }) : { ok: false, why: 'nie widzę ' + U.fmt(U.v(s.pos)) }
       } else if (s.do === 'have') {
-        const n = ctx.act.count(s.item); r = n >= (s.count || 1) ? { ok: true } : { ok: false, why: `mam ${n}× ${s.item}, potrzeba ${s.count || 1}` }
+        const n = ctx.act.count(s.item); r = n >= (s.count || 1) ? { ok: true } : { ok: false, why: `mam ${n}× ${s.item}, potrzeba ${s.count || 1}`, blocked: { kind: 'item', item: s.item, count: s.count || 1 } }
       } else if (PRIM.includes(s.do)) r = await ctx.act[s.do](sig, s, job)
       else r = { ok: false, why: 'nieznany krok: ' + s.do }
       job.cp.results[i] = { do: s.do, ok: r.ok, why: r.why }
-      if (!r.ok && !s.optional) { job.cp.i = i; return { ok: false, why: `krok ${i + 1} (${s.do}): ${r.why}`, step: i, results: job.cp.results, tried: r.tried } }
+      if (!r.ok && !s.optional) { job.cp.i = i; return { ok: false, why: `krok ${i + 1} (${s.do}): ${r.why}`, step: i, results: job.cp.results, tried: r.tried, blocked: r.blocked, loop: r.loop, protected: r.protected } }
       job.cp.i = i + 1; ctx.store.mark('zadania')
     }
     return { ok: true, say: job.args.done || null, results: job.cp.results }

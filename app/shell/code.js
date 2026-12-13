@@ -25,6 +25,14 @@ Module._initPaths()
 
 const cmpVer = (a, b) => { const x = String(a).split('.').map(Number); const y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0) } return 0 }
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) } catch (e) { return null } }
+const updateChannel = () => {
+  const name = String(readJson(path.join(APP, 'update-repo.json'))?.channel || '').trim()
+  return /^[a-z0-9_-]+$/i.test(name) ? name : ''
+}
+const patchDirectory = (userData) => {
+  const channel = updateChannel()
+  return path.join(userData, channel ? 'poprawka-' + channel : 'poprawka')
+}
 
 function patchInfo (patchDir) {
   const meta = readJson(path.join(patchDir, 'poprawka.json'))
@@ -40,7 +48,10 @@ function choose (o) {
     return { root: o.devDir, kind: 'dev', version: (meta.version || PKG.version) + '-dev' }
   }
   const meta = patchInfo(o.patchDir)
-  if (meta && !bad.has('patch') && meta.fp === FP && cmpVer(meta.version, PKG.version) > 0) return { root: o.patchDir, kind: 'patch', version: meta.version }
+  if (meta && !bad.has('patch') && meta.fp === FP) {
+    const differentChannel = meta.channel != null && meta.channel !== updateChannel()
+    if (differentChannel || cmpVer(meta.version, PKG.version) > 0) return { root: o.patchDir, kind: 'patch', version: meta.version }
+  }
   return { root: APP, kind: 'bundle', version: PKG.version }
 }
 
@@ -61,4 +72,4 @@ function forget (root) {
   for (const k of Object.keys(require.cache)) if (pre.some(p => k.startsWith(p))) delete require.cache[k]
 }
 
-module.exports = { APP, ROOT, PKG, FP, fingerprint, choose, copyCode, forget, cmpVer, patchInfo, readJson }
+module.exports = { APP, ROOT, PKG, FP, fingerprint, choose, copyCode, forget, cmpVer, patchInfo, readJson, updateChannel, patchDirectory }
