@@ -7,4 +7,4 @@ kanal: jasdeverp
 rodzaj: poprawka
 
 # Co nowego
-- Kanał jasdeverp na bazie Claude Bot 2.8.1: automat wpuszczający zmiany kolegi (tylko app/), instrukcja DLA-KOLEGI.md, bezpieczniejsze wydania
+- Kanał jasdeverp na bazie Claude Bot 2.8.2: wybór kanału aktualizacji w Alfie, instrukcja dla ChatGPT do wysyłania (DLA-CHATGPT-WYSYLKA.md)

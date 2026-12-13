@@ -29,7 +29,7 @@ module.exports = () => ({
   },
   // ALFA: wersja algorytmów AI (bieżąca albo poprzednia) i eksperymenty do przetestowania przed pełnym wydaniem
   lab: { algo: '2.2', pvp2: false, build2: false, instinct2: false, commands: false },
-  app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/claude-bot' }
+  app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/claude-bot', updateChannel: 'auto' }
 })
 
 // Katalog dla zakładki „Alfa” (wersje algorytmów AI – nie aplikacji – i eksperymenty). Flagi czyta rdzeń: U.flag(nazwa).
