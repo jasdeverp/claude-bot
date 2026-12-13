@@ -6,6 +6,6 @@
 rodzaj: poprawka
 
 # Co nowego
-- Automat kanału kolegi działa teraz co 10 minut z harmonogramu (GitHub domyślnie blokuje „pull_request_target” w publicznych repozytoriach), bez zmian w ustawieniach
-- Naprawa: po wybraniu w Alfie kanału Jasia aplikacja co kilka sekund przeładowywała się i wracała do panelu głównego. Przyczyna: wybór kodu porównywał numery wersji z różnych kanałów (1.0.2 „starsze” od 2.8.3), więc pobrana wersja Jasia nigdy nie była używana i pobierała się w kółko. Teraz kod z wybranego kanału zawsze wygrywa, a bezpiecznik nie pozwala zainstalować tej samej poprawki dwa razy w 10 minut
-- Ta wersja zmienia część aplikacji, której nie da się podmienić poprawką – zainstaluje się przez ponowne uruchomienie (wbudowany aktualizator)
+- Plan 3.0 uzupełniony: instalator .dmg dla nowych użytkowników, prędkość odświeżania podglądu, polecany model lokalny wg Maca (model, czip, RAM), polecana opcja myślenia, zadania dla kanału Jasia (Aplikacja ChatGPT), Windows między 3.0 a 4.0
+- Kanał Jasia może sam uzupełniać plan (PLAN-3.0.md): oznaczać zrobione punkty i dopisywać pomysły
+- Kanały mogą jednorazowo przeskoczyć numer wersji (linijka `wersja: 3.0.0` w WYDANIE.txt)

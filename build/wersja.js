@@ -49,10 +49,12 @@ function compute ({ tags, ref, event, kind, headTags, force }) {
 
 /** KANAŁ (gałąź współpracownika, np. „jasdeverp”): własna numeracja z tagów „jasdeverp-v1.2.3”, pierwsza = 1.0.0.
  * Wydanie testowe (pre-release), nigdy „najnowsze” – aplikacja na kanale głównym go nie pobiera. */
-function computeChannel ({ tags, ch, event, kind }) {
+function computeChannel ({ tags, ch, event, kind, force }) {
   const pre = ch + '-v'
   const own = (tags || []).filter(t => t.startsWith(pre)).map(t => t.slice(pre.length))
-  const v = own.length ? bump(highest(own), kind) : [1, 0, 0]
+  // „wersja: 3.0.0” w WYDANIE.txt: jednorazowy przeskok numeru kanału (gdy takiej wersji kanału jeszcze nie ma)
+  const forced = force && parse(force) && !own.map(parse).filter(Boolean).some(t => cmp(t, parse(force)) === 0) ? parse(force) : null
+  const v = forced || (own.length ? bump(highest(own), kind) : [1, 0, 0])
   return { version: v.join('.'), release: event === 'push' || event === 'workflow_dispatch', latest: false, tag: pre + v.join('.'), channel: ch }
 }
 /** Nazwa kanału z gałęzi: main → '' (główny), inna → nazwa gałęzi (litery, cyfry, - _). */
@@ -75,7 +77,7 @@ if (require.main === module) {
   }
   const ch = channelOf(process.env.GITHUB_REF)
   const r = ch
-    ? computeChannel({ tags: sh(`git tag -l "${ch}-v*"`).split('\n').filter(Boolean), ch, event: process.env.GITHUB_EVENT_NAME, kind: rel.kind })
+    ? computeChannel({ tags: sh(`git tag -l "${ch}-v*"`).split('\n').filter(Boolean), ch, event: process.env.GITHUB_EVENT_NAME, kind: rel.kind, force: rel.force })
     : compute({ tags: sh('git tag -l "v*"').split('\n').filter(Boolean), headTags: sh('git tag --points-at HEAD -l "v*"').split('\n').filter(Boolean), ref: process.env.GITHUB_REF, event: process.env.GITHUB_EVENT_NAME, kind: rel.kind, force: rel.force })
   const pkgFile = path.join(ROOT, 'package.json')
   const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8')); pkg.version = r.version

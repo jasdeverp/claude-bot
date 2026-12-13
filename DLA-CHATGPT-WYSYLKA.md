@@ -11,7 +11,7 @@ https://github.com/piotrekkulik2014-byte/claude-bot/archive/refs/heads/jasdeverp
 
 ## Co oddajesz – krok po kroku
 1. **Rozpakuj** zip i pracuj na CAŁYM projekcie, a nie na wycinku (skrypt wysyłki potrzebuje wszystkich plików).
-2. **Zmieniaj tylko** pliki w `app/…` oraz `WYDANIE.txt`. Nie ruszaj: `.github/`, `build/`, `package.json`,
+2. **Zmieniaj tylko** pliki w `app/…`, `WYDANIE.txt` i plan `PLAN-3.0.md`. Nie ruszaj: `.github/`, `build/`, `package.json`,
    `package-lock.json`, `README.md`, `DLA-*.md`, `wyslij-na-github.command`, `uzupelnij-wersje.command`.
    Jeśli zmiana tego wymaga – powiedz Jasiowi, że musi to zrobić Piotrek.
 3. **WYDANIE.txt** – pierwsze linijki (bez komentarzy `#` przed nimi):
@@ -22,16 +22,18 @@ https://github.com/piotrekkulik2014-byte/claude-bot/archive/refs/heads/jasdeverp
    # Co nowego
    - krótko po polsku, co się zmieniło
    ```
-   Nie dodawaj linijki `wersja:` – numer (np. 1.0.4) nadaje GitHub sam.
-4. **Sprawdź** przed spakowaniem:
+   Numer (np. 1.1.1) nadaje GitHub sam. Wyjątek: jednorazowy przeskok numeru – linijka `wersja: 3.0.0`
+   (tylko gdy Jaś o to prosi; w następnej wysyłce ją usuń).
+4. **Plan** (`PLAN-3.0.md`): gdy zrobisz punkt z planu – oznacz go ✅ i dopisz w jednym zdaniu, jak działa; nowe pomysły Jasia dopisuj do odpowiedniej sekcji. Aktualny plan zawsze czytaj z repozytorium (gałąź `jasdeverp`): https://github.com/piotrekkulik2014-byte/claude-bot/blob/jasdeverp/PLAN-3.0.md
+5. **Sprawdź** przed spakowaniem:
    - każdy zmieniony plik `.js`: `node --check plik.js` (bez błędów),
    - że zmienione są tylko dozwolone pliki (porównaj z oryginałem – skrypt niżej robi to sam),
    - jeśli masz Node i zależności: `npm test` → „Wszystkie testy OK”.
-5. **Spakuj** do zipa o NOWEJ, niepowtarzalnej nazwie, z folderem o tej samej nazwie w środku:
+6. **Spakuj** do zipa o NOWEJ, niepowtarzalnej nazwie, z folderem o tej samej nazwie w środku:
    `claude-bot-jasdeverp-<krótki-opis>-<RRRRMMDD-GGMM>`, np. `claude-bot-jasdeverp-taniec-20261214-1630.zip`
    → w środku folder `claude-bot-jasdeverp-taniec-20261214-1630/` z całym projektem.
    Zachowaj uprawnienie uruchamiania pliku `wyslij-na-github.command` (i tak uruchamiamy go przez `bash`).
-6. **Oddaj Jasiowi** link do zipa i tę komendę (z prawdziwą nazwą):
+7. **Oddaj Jasiowi** link do zipa i tę komendę (z prawdziwą nazwą):
    ```
    cd ~/Downloads && unzip -oq NAZWA.zip && cd NAZWA && bash wyslij-na-github.command
    ```
@@ -44,7 +46,7 @@ import os, zipfile, filecmp, datetime
 ORYG = "claude-bot-jasdeverp"          # folder z rozpakowanego zipa (oryginał – nie zmieniaj go)
 NOWY = "praca"                          # kopia, w której zrobiłeś zmiany
 OPIS = "opis"                           # krótko, bez spacji, np. "taniec"
-DOZWOLONE = lambda p: p.startswith("app/") or p == "WYDANIE.txt"
+DOZWOLONE = lambda p: p.startswith("app/") or p in ("WYDANIE.txt", "PLAN-3.0.md")
 
 zmienione = []
 for root, _, files in os.walk(NOWY):

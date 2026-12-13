@@ -65,3 +65,19 @@ Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikie
 - [13.12] **Instynkt „etap gry”:** bot zna liczbę dni w świecie i swój dobytek (zbroja, narzędzia, jedzenie, baza) → ocenia, czy jest „do przodu” czy „w tyle” względem typowego postępu, i sam podpowiada sobie, czym się zająć (np. dzień 5 bez żelaza → kopalnia; brak łóżka → łóżko przed nocą).
   Tempo z graczem: w tyle → coraz wyraźniej popędza i proponuje, co robić („jesteśmy w tyle – chodźmy po żelazo?”) i sam pracuje, żeby wyrównać/wyprzedzić; normalnie → wykonuje polecenia, a bez poleceń dba o okolicę; do przodu → „możemy odpocząć, ale jak chcesz, to lecimy dalej”.
 - [13.12] Testy walki: Piotrek wyłączył spawn potworów na świecie testowym, bo bot ciągle ginął – walkę testować osobno, gdy będzie gotowa nowa wersja.
+
+## Do 3.0 – aplikacja (zapisane 13.12)
+- **Odświeżanie podglądu w przeglądarce** (localhost): ustawienie prędkości odświeżania (np. 0,5 s … 5 s, „wolno – mniej obciąża Maca”).
+- **Polecany model lokalny**: po wybraniu „Lokalny (Ollama)” aplikacja rozpoznaje komputer (MacBook Air / MacBook Pro / Mac mini / Mac Studio, czip M1–M5, ilość RAM) i podpowiada model, który się zmieści i będzie płynny („Polecany dla Twojego Maca”), z przyciskiem „pobierz”. Na razie tylko Mac.
+- **Polecana opcja** w kreatorze i w zakładce Model AI – oznaczona „(polecane)”: na kanale Piotrka **Aplikacja Claude**, na kanale Jasia **Aplikacja ChatGPT** (gdy powstanie).
+
+- **Instalator .dmg dla nowych użytkowników**: w wydaniu plik `Claude-Bot.dmg` – otwierasz, przeciągasz Claude Bota do folderu Aplikacje i gotowe (zamiast zipa i komend w Terminalu). Budowany w GitHub Actions obok zipa (zip zostaje dla aktualizatora); na stronie wydania i w README „Pobierz Claude-Bot.dmg”.
+
+## Kanał Jasia (jasdeverp) – zadania dla niego
+- **Aplikacja ChatGPT jako myślenie bota**: ChatGPT ma przeanalizować, jak działa „Aplikacja Claude” (folder-most `~/ClaudeBotBridge`, skrypt `most.py`, pętla czekaj → odpowiedz, kod w `app/core/bridge.js` i `app/core/bridge/`) i zrobić odpowiednik dla aplikacji ChatGPT na Maca (ChatGPT Desktop) – jeśli ChatGPT Desktop umie czytać/pisać pliki albo uruchamiać polecenia w pętli. Najpierw sprawdzić, czy to w ogóle możliwe; jeśli nie – napisać dlaczego i co by było potrzebne.
+- Na jego kanale ta opcja ma być **polecana**.
+- Numeracja: Jaś może przeskoczyć od razu na **3.0** (w WYDANIE.txt jednorazowo linijka `wersja: 3.0.0`), żeby numery kanałów szły równo z planem.
+
+## Między 3.0 a 4.0 – inne systemy
+- **Windows** – start prac nad wersją na Windowsa (Electron to umożliwia: instalator .exe zamiast .app, budowanie w GitHub Actions na `windows-latest`, aktualizator bez `ditto`/`codesign`, ścieżki i skróty Windowsa).
+- **Linux** – później, po Windowsie.
