@@ -9,7 +9,7 @@ run-name: ${{ github.ref_type == 'tag' && format('Claude Bot {0}', github.ref_na
 
 on:
   push:
-    branches: [main]
+    branches: [main, jasdeverp]   # main = Piotrek (wydania v2.x); jasdeverp = kanał kolegi (jasdeverp-v1.x, wydania testowe)
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -41,7 +41,7 @@ jobs:
         run: npm test
 
       - name: Skąd brać aplikacji aktualizacje (to repozytorium)
-        run: echo "{\"repo\":\"${{ github.repository }}\"}" > app/update-repo.json
+        run: echo "{\"repo\":\"${{ github.repository }}\",\"channel\":\"${{ steps.ver.outputs.channel }}\"}" > app/update-repo.json
 
       - name: Budowanie aplikacji
         run: npm run pack:mac
@@ -69,10 +69,28 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: Claude Bot ${{ steps.ver.outputs.version }}
+          name: ${{ steps.ver.outputs.name }}
           target_commitish: ${{ github.sha }}
           body_path: dist/notatki.md
           make_latest: ${{ steps.ver.outputs.latest }}
+          prerelease: ${{ steps.ver.outputs.channel != '' }}
+          files: |
+            Claude-Bot-mac-arm64.zip
+            dist/poprawka.json
+
+      # kanał kolegi: stały adres najnowszej poprawki tego kanału (…/releases/download/kanal-jasdeverp/poprawka.json),
+      # z którego aplikacje zbudowane na tym kanale biorą aktualizacje (wydanie „latest” należy do main)
+      - name: Najnowsza poprawka kanału ${{ steps.ver.outputs.channel }}
+        if: steps.ver.outputs.release == 'true' && steps.ver.outputs.channel != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kanal-${{ steps.ver.outputs.channel }}
+          name: Kanał ${{ steps.ver.outputs.channel }} – najnowsza wersja
+          target_commitish: ${{ github.sha }}
+          body: "Zawsze najnowsza wersja z kanału ${{ steps.ver.outputs.channel }} (aktualizuje się sama). Konkretne wersje: wydania ${{ steps.ver.outputs.channel }}-v…"
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
           files: |
             Claude-Bot-mac-arm64.zip
             dist/poprawka.json

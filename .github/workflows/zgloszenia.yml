@@ -1,0 +1,46 @@
+name: Zgłoszenia – automat
+# Sprawdza zgłoszenia z formularzy (błąd, schemat, wtyczka) i odpisuje komentarzem. Przysłanych plików nie uruchamia.
+on:
+  issues:
+    types: [opened, edited]
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: zgloszenie-${{ github.event.issue.number }}
+  cancel-in-progress: true
+jobs:
+  sprawdz:
+    if: github.event.issue.pull_request == null
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix /tmp/dep --ignore-scripts --no-audit --no-fund minecraft-data vec3 # tylko to, czego trzeba (bez Electrona)
+      - name: Etykiety (tworzy brakujące, dokleja z tytułu)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITLE: ${{ github.event.issue.title }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh label create "błąd" --color d73a4a -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh label create "pomysł" --color a2eeef -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh label create "schemat" --color 0e8a16 -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh label create "wtyczka" --color 5319e7 -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          case "$TITLE" in
+            "[Błąd]"*) L="błąd" ;; "[Pomysł]"*) L="pomysł" ;; "[Schemat]"*) L="schemat" ;; "[Wtyczka]"*) L="wtyczka" ;; *) L="" ;;
+          esac
+          if [ -n "$L" ]; then gh issue edit "$NUMBER" --add-label "$L" -R "$GITHUB_REPOSITORY" || true; fi
+      - run: node build/sprawdz-zgloszenie.js
+        env:
+          # treść zgłoszenia tylko przez zmienne (nigdy wklejana w skrypt)
+          BODY: ${{ github.event.issue.body }}
+          TITLE: ${{ github.event.issue.title }}
+          LABELS: ${{ toJson(github.event.issue.labels.*.name) }}
+          NUMBER: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_PATH: /tmp/dep/node_modules

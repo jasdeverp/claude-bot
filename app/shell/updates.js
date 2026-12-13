@@ -9,14 +9,19 @@ const code = require('./code')
 function createUpdates (o) {
   // o: { patchDir, getSettings, current: () => ({version, kind}), reload: (why) => {}, notify: (msg) => {} }
   let last = null
-  const repo = () => (o.getSettings().app.updateRepo || (code.readJson(path.join(code.APP, 'update-repo.json')) || {}).repo || 'piotrekkulik2014-byte/claude-bot').trim()
+  const baked = () => code.readJson(path.join(code.APP, 'update-repo.json')) || {}
+  const repo = () => (o.getSettings().app.updateRepo || baked().repo || 'piotrekkulik2014-byte/claude-bot').trim()
+  // kanał wbudowany przy budowaniu: '' = główny (wydanie „latest”), np. „jasdeverp” = wersje kolegi (stałe wydanie kanal-jasdeverp)
+  const channel = () => String(baked().channel || '').trim()
 
   // Bez API GitHuba (ma limit 60 zapytań na godzinę i odpowiada 403): plik z najnowszego wydania pobieramy
   // bezpośrednim linkiem …/releases/latest/download/poprawka.json – wersja jest w samym pliku.
   async function check () {
     if (!repo()) return { ok: false, error: 'brak repozytorium aktualizacji (Aplikacja → Repozytorium)' }
-    const page = `https://github.com/${repo()}/releases/latest`
-    const r = await fetch(page + '/download/poprawka.json', { headers: { 'User-Agent': 'ClaudeBot' } })
+    const ch = channel()
+    const page = ch ? `https://github.com/${repo()}/releases/tag/kanal-${ch}` : `https://github.com/${repo()}/releases/latest`
+    const file = ch ? `https://github.com/${repo()}/releases/download/kanal-${ch}/poprawka.json` : page + '/download/poprawka.json'
+    const r = await fetch(file, { headers: { 'User-Agent': 'ClaudeBot' } })
     if (r.status === 404) return { ok: false, error: 'nie ma jeszcze wydania z poprawką (GitHub buduje ok. 10 min) albo repozytorium jest prywatne' }
     if (!r.ok) throw new Error('GitHub: ' + r.status)
     const patch = await r.json()

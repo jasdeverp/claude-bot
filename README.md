@@ -42,6 +42,19 @@ kop schody w dół 10 · usuń bloki robocze · zrób farmę · zbierz pszenicę
 pokaż mapę · test · dodaj do listy: X · lista · zapamiętaj, że … · naucz się X: a; b · zbuduj X (wzór) · tak/nie.
 Wszystko inne pisz normalnie – pomyśli model.
 
+## Zgłoszenia, schematy i wtyczki
+
+W zakładce **[Issues](../../issues/new/choose)** są formularze dla każdego: 🐞 błąd, 💡 pomysł, 🏠 schemat budowli (`.json`), 🧩 wtyczka (`.zip` z `.js` albo kod w bloku). Pliki przeciąga się do formularza. Automat (`build/sprawdz-zgloszenie.js`) czyta załączniki i odpisuje komentarzem:
+- schemat – czy bot umie go postawić (format, bloki z 26.1, stany, rozmiar, materiały),
+- wtyczka – składnia, budowa i ostrzeżenia (sieć, programy, usuwanie plików) – **niczego nie uruchamia**,
+- błąd – czy jest nowsza wersja i ostatnie błędy z dziennika `bot-log.txt`.
+
+Schemat pobrany ze zgłoszenia: wrzuć do `~/ClaudeBotBridge/schematy` i w grze napisz „zbuduj NAZWA”. W aplikacji: **Aplikacja → Zgłoszenia na GitHubie**.
+
+## Współpracownicy (kanały)
+
+Kolega dodany jako współpracownik wysyła tą samą komendą, ale z linijką `kanal: jasdeverp` w `WYDANIE.txt`: kod idzie na jego gałąź `jasdeverp`, GitHub sam nadaje numery `jasdeverp-v1.0.0, 1.0.1…` i robi wydania testowe (pre-release) na tej samej stronie Releases. Aplikacje z jego kanału aktualizują się z `kanal-jasdeverp`, a te z głównego – tylko z wydań `v2.x`. Na `main` wysyła tylko właściciel (reguła w Settings → Rules).
+
 ## Dla programisty
 ```bash
 npm ci

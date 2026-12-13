@@ -37,30 +37,46 @@ function compute ({ tags, ref, event, kind, headTags }) {
   const top = highest(tags)
   let v; let release = false
   const tagged = /^refs\/tags\/(v\d+\.\d+\.\d+)$/.exec(ref || '')
-  if (tagged) { v = parse(tagged[1]); release = true } else if ((headTags || []).map(parse).filter(Boolean).length) { v = highest(headTags); release = event === 'push' } else { v = bump(top, kind); release = event === 'push' && ref === 'refs/heads/main' }
+  if (tagged) { v = parse(tagged[1]); release = true } else if ((headTags || []).map(parse).filter(Boolean).length) { v = highest(headTags); release = event === 'push' } else { v = bump(top, kind); release = (event === 'push' || event === 'workflow_dispatch') && ref === 'refs/heads/main' } // ręczne „uruchom jeszcze raz” = też wydanie (np. po usuniętym wydaniu)
   return { version: v.join('.'), release, latest: cmp(v, top) >= 0 }
 }
 
-module.exports = { compute, readRelease, bump, highest, parse }
+/** KANAŁ (gałąź współpracownika, np. „jasdeverp”): własna numeracja z tagów „jasdeverp-v1.2.3”, pierwsza = 1.0.0.
+ * Wydanie testowe (pre-release), nigdy „najnowsze” – aplikacja na kanale głównym go nie pobiera. */
+function computeChannel ({ tags, ch, event, kind }) {
+  const pre = ch + '-v'
+  const own = (tags || []).filter(t => t.startsWith(pre)).map(t => t.slice(pre.length))
+  const v = own.length ? bump(highest(own), kind) : [1, 0, 0]
+  return { version: v.join('.'), release: event === 'push' || event === 'workflow_dispatch', latest: false, tag: pre + v.join('.'), channel: ch }
+}
+/** Nazwa kanału z gałęzi: main → '' (główny), inna → nazwa gałęzi (litery, cyfry, - _). */
+const channelOf = (ref) => { const m = /^refs\/heads\/(.+)$/.exec(ref || ''); return !m || m[1] === 'main' ? '' : m[1].replace(/[^\w-]/g, '-') }
+/** Kanał z WYDANIE.txt („kanal: jasdeverp”; brak = główny) – dla skryptu wysyłki. */
+function readChannel (file) { const txt = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''; const m = /^\s*kana[lł]\s*:\s*(\S+)/im.exec(txt); const c = m ? m[1].toLowerCase().replace(/[^\w-]/g, '-') : ''; return c === 'main' || c === 'glowny' || c === 'główny' ? '' : c }
+
+module.exports = { compute, computeChannel, channelOf, readChannel, readRelease, bump, highest, parse }
 
 if (require.main === module) {
   const sh = (c) => { try { return execSync(c, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString() } catch (e) { return '' } }
   const rel = readRelease(path.join(ROOT, 'WYDANIE.txt'))
   if (process.argv.includes('--podglad')) {
     const tags = sh('git ls-remote --tags origin').split('\n').map(l => (l.split('refs/tags/')[1] || '').replace('^{}', '')).filter(Boolean)
-    const top = highest(tags)
+    const ch = readChannel(path.join(ROOT, 'WYDANIE.txt'))
+    if (ch) { const r = computeChannel({ tags, ch, event: 'push', kind: rel.kind }); console.log(`${ch}: ${r.tag}`); process.exit(0) }
+    const top = highest(tags.filter(t => /^v\d/.test(t)))
     console.log(`${rel.kind}: ${top.join('.')} → ${bump(top, rel.kind).join('.')}`)
     process.exit(0)
   }
-  const tags = sh('git tag -l "v*"').split('\n').filter(Boolean)
-  const headTags = sh('git tag --points-at HEAD -l "v*"').split('\n').filter(Boolean)
-  const r = compute({ tags, headTags, ref: process.env.GITHUB_REF, event: process.env.GITHUB_EVENT_NAME, kind: rel.kind })
+  const ch = channelOf(process.env.GITHUB_REF)
+  const r = ch
+    ? computeChannel({ tags: sh(`git tag -l "${ch}-v*"`).split('\n').filter(Boolean), ch, event: process.env.GITHUB_EVENT_NAME, kind: rel.kind })
+    : compute({ tags: sh('git tag -l "v*"').split('\n').filter(Boolean), headTags: sh('git tag --points-at HEAD -l "v*"').split('\n').filter(Boolean), ref: process.env.GITHUB_REF, event: process.env.GITHUB_EVENT_NAME, kind: rel.kind })
   const pkgFile = path.join(ROOT, 'package.json')
   const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8')); pkg.version = r.version
   fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + '\n')
   fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true })
   fs.writeFileSync(path.join(ROOT, 'dist', 'notatki.md'), `**${rel.kind === 'poprawka' ? 'Poprawka błędów' : rel.kind === 'aktualizacja' ? 'Aktualizacja' : 'Duża aktualizacja'}**\n\n${rel.notes}\n`)
-  const out = `version=${r.version}\ntag=v${r.version}\nrelease=${r.release}\nlatest=${r.latest}\n`
+  const out = `version=${r.version}\ntag=${r.tag || 'v' + r.version}\nrelease=${r.release}\nlatest=${r.latest}\nchannel=${ch}\nname=Claude Bot ${ch ? '(' + ch + ') ' : ''}${r.version}\n`
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, out)
   console.log(out.trim())
 }

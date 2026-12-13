@@ -2,13 +2,9 @@
 #   poprawka      → np. 2.5.2 → 2.5.3   (same naprawy błędów)
 #   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
+#   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
+kanal: jasdeverp
 rodzaj: aktualizacja
 
 # Co nowego
-- Mistrz budowy (początek): dachy ze schodów i półbloków – okap dookoła, schody tyłem do kalenicy, półbloki na szczycie (dwuspadowy i czterospadowy), dalej symetrycznie
-- Bloki ze stanem: bot stawia schody, półbloki, drzwi i skrzynie w dobrą stronę (obraca się i klika jak gracz); źle obrócony blok sam poprawia
-- Palety budowniczych (w kreatywnym): wiejska, skandynawska, dworska, nowoczesna, pustynna – „zbuduj dom w palecie skandynawskiej”; w przetrwaniu cały dom z jednego drewna
-- Format schematu v2: paleta bloków ze stanem (jak w /setblock); „zapisz wzór” zapamiętuje kierunki; pliki .json wrzucone do ~/ClaudeBotBridge/schematy są od razu wzorami („zbuduj <nazwa>”)
-- Dom wykopany w skale: „wykop dom w skale” (też „duży”, „z deskami”) – szuka zbocza z grubą skałą bez lawy/wody/żwiru w suficie, wykopuje pokój, łata podłogę, sufit i ściany, okna od zbocza, pochodnie, drzwi, urobek do skrzyni
-- Zdjęcie domu po budowie (do porównania ze zdjęciem miejsca przed)
-- Kropka „Myślenie” przy Ollamie: zielona od razu (nie dopiero po wejściu bota), czerwona z powodem, gdy Ollama jest wyłączona albo nie ma wybranego modelu
+- Start kanału jasdeverp (na bazie Claude Bot 2.8.0)

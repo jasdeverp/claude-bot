@@ -1,0 +1,44 @@
+name: 🐞 Błąd
+description: Bot albo aplikacja zrobiła coś źle. Dołącz dziennik i zdjęcia – automat je przejrzy.
+title: "[Błąd] "
+labels: ["błąd"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Najszybciej: w aplikacji **Aplikacja → Zgłoś błąd** (wersja wpisze się sama).
+        Dziennik bota: `~/ClaudeBotBridge/bot/bot-log.txt` – przeciągnij go niżej. **Nie wklejaj haseł, kluczy API ani tokenów.**
+  - type: input
+    id: wersja
+    attributes:
+      label: Wersja aplikacji
+      placeholder: np. 2.8.0
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [macOS, Windows, Linux]
+  - type: dropdown
+    id: model
+    attributes:
+      label: Model AI
+      options: [Aplikacja Claude, Ollama (lokalny), Claude API, OpenAI, bez AI]
+  - type: textarea
+    id: co
+    attributes:
+      label: Co się stało?
+      placeholder: np. bot postawił schody na dachu tyłem
+    validations:
+      required: true
+  - type: textarea
+    id: kroki
+    attributes:
+      label: Jak to powtórzyć?
+      placeholder: "1. napisałem „zbuduj dom”\n2. …"
+  - type: textarea
+    id: pliki
+    attributes:
+      label: Pliki (dziennik, zdjęcia, nagranie)
+      description: Przeciągnij tu bot-log.txt, zrzuty ekranu albo zdjęcia z folderu widok/
