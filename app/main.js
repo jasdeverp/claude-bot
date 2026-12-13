@@ -78,7 +78,7 @@ const updates = createUpdates({
 })
 
 function loadCode (resume) {
-  current = code.choose({ devMode: settings.app.devMode, devDir: devDir(), patchDir: PATCH_DIR, bad })
+  current = code.choose({ devMode: settings.app.devMode, devDir: devDir(), patchDir: PATCH_DIR, bad, channel: code.chosenChannel(settings) })
   try {
     const mod = require(path.join(current.root, 'core', 'app.js'))
     logic = mod.setup({
@@ -154,7 +154,7 @@ function createWindow () {
 
 app.whenReady().then(async () => {
   settings = loadSettings()
-  current = code.choose({ devMode: settings.app.devMode, devDir: devDir(), patchDir: PATCH_DIR, bad }) // sprawdzanie musi znać obecną wersję
+  current = code.choose({ devMode: settings.app.devMode, devDir: devDir(), patchDir: PATCH_DIR, bad, channel: code.chosenChannel(settings) }) // sprawdzanie musi znać obecną wersję
   const up = await updates.startup() // poprawka instaluje się przed startem bota; pełna wersja → restart
   loadCode(false)
   createWindow()

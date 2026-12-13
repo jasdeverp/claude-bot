@@ -15,12 +15,13 @@ function createUpdates (o) {
   let last = null
   const baked = () => code.readJson(path.join(code.APP, 'update-repo.json')) || {}
   const repo = () => (o.getSettings().app.updateRepo || baked().repo || 'piotrekkulik2014-byte/claude-bot').trim()
+  const applied = new Map() // bezpiecznik: ta sama poprawka drugi raz w 10 min = pętla (kod jej nie używa) → stop
   // KANAŁY: '' = główny (Piotrek, wydanie „latest”), np. „jasdeverp” = wersje Jasia (stałe wydanie kanal-jasdeverp).
   // Domyślny = wbudowany przy budowaniu; w Alfie można wybrać inny (app.updateChannel: 'main' | 'jasdeverp' | brak = domyślny)
-  const defaultChannel = () => String(baked().channel || '').trim()
-  const channel = () => { const c = o.getSettings().app.updateChannel; return c == null || c === '' || c === 'auto' ? defaultChannel() : c === 'main' ? '' : String(c).trim() }
-  // kanał kodu, który teraz działa: z zainstalowanej poprawki, a bez niej – wbudowany
-  const runningChannel = () => { const p = code.readJson(path.join(o.patchDir, 'poprawka.json')); return p && p.version === o.current().version.replace(/-dev$/, '') && p.channel != null ? String(p.channel) : defaultChannel() }
+  const defaultChannel = () => code.bakedChannel()
+  const channel = () => code.chosenChannel(o.getSettings())
+  // kanał kodu, który teraz działa (wybór kodu zna kanały – code.choose)
+  const runningChannel = () => { const c = o.current(); return c && c.channel != null ? String(c.channel) : defaultChannel() }
 
   // Bez API GitHuba (ma limit 60 zapytań na godzinę i odpowiada 403): plik z najnowszego wydania pobieramy
   // bezpośrednim linkiem …/releases/latest/download/poprawka.json – wersja jest w samym pliku.
@@ -64,8 +65,11 @@ function createUpdates (o) {
 
   async function apply () {
     if (!last) { const c = await check(); if (!c.patch) return c }
+    const key = last.version + '|' + String(last.channel || '')
+    if (Date.now() - (applied.get(key) || 0) < 600000) { last = null; return { ok: false, error: `poprawka ${key.replace('|', ' ')} była już instalowana – nie powtarzam (sprawdź kanał w Alfie)` } }
     const from = o.current().version
     install(last)
+    applied.set(key, Date.now())
     const v = last.version; last = null
     o.reload('aktualizacja ' + v)
     return { ok: true, applied: v, from }
