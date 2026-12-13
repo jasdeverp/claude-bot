@@ -1,0 +1,18 @@
+# RODZAJ WYDANIA – numer wersji nadaje GitHub sam (od ostatniego wydania w Releases):
+#   poprawka      → np. 2.5.2 → 2.5.3   (same naprawy błędów)
+#   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
+#   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
+rodzaj: poprawka
+
+# Co nowego (trafia do opisu wydania na GitHubie):
+- Pamięć świata po „odcisku” świata, a nie po adresie: po przeniesieniu serwera (inny adres) bot pamięta domy, skrzynie i bloki robocze
+- Koniec pętli śmierci w nocy: bez broni i zbroi chowa się na noc (dom albo budka); po rzeczy wraca tylko, gdy są warte ryzyka
+- Najpierw zniszcz, potem idź: krzak malin / pajęczyna znika ZANIM bot wejdzie na to pole
+- Po skosie tylko, gdy obie strony wolne; zawieszenie → zdjęcie (widok/zawieszenie.png) i usunięcie bloku z drogi
+- Instynkt upadku: przed wykopaniem bloku pod sobą liczy wysokość i obrażenia
+- Sprzątanie w kilku przejściach – nowe rusztowania też znikają; stare bloki robocze sprząta sam za dnia
+- Narzędzie do skali pracy (rozbiórka, sprzątanie, wycinka, poprawianie domu)
+- Kopanie kończy się dopiero, gdy serwer naprawdę zniszczy blok; dziennik zapisuje wolne kopanie
+- Domy: prostokąty o nieparzystych bokach, drzwi na środku, okna symetrycznie
+- Podnoszenie: przedmioty nie do dojścia pomijane przez 3 min
+- Skill mostu: AI rozłącza się tylko na „rozłącz się”
