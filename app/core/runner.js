@@ -1,0 +1,362 @@
+'use strict'
+// STEROWNIK BOTA dla aplikacji (zastępuje bot.js + Claude Bot.bat ze starego projektu).
+// Łączy z serwerem (IP albo domena, offline albo konto Microsoft), składa rdzeń v2 (core.js), obsługuje folder-most
+// dla Claude'a z aplikacji i wbudowanego myśliciela (Ollama/API). W trybie „auto” sam dołącza, gdy właściciel
+// wejdzie na serwer, i wychodzi minutę po nim.
+require('./v2/lib/patches') // poprawki bibliotek – PRZED mineflayerem
+const EventEmitter = require('events')
+const path = require('path')
+const fs = require('fs')
+const mineflayer = require('mineflayer')
+const mc = require('minecraft-protocol')
+const { pathfinder } = require('mineflayer-pathfinder')
+const armorManager = require('mineflayer-armor-manager')
+const U = require('./v2/lib/util')
+const { createStore, migrateV1 } = require('./v2/lib/store')
+const { createCore } = require('./v2/lib/core')
+const bridge = require('./bridge')
+const { Thinker } = require('./thinker')
+const models = require('./models')
+const lan = require('./lan')
+
+const OWNER_GONE_MS = 60000
+
+async function pingServer (host, port) {
+  try {
+    const r = await mc.ping({ host, port, closeTimeout: 4000 })
+    const names = (r.players && r.players.sample ? r.players.sample : []).map(p => p.name)
+    const motd = typeof r.description === 'string' ? r.description : (r.description && (r.description.text || '')) || ''
+    return { online: true, version: r.version && r.version.name, players: names, count: r.players ? r.players.online : names.length, max: r.players ? r.players.max : 0, motd }
+  } catch (e) {
+    return { online: false, error: e.code === 'ECONNREFUSED' ? 'serwer nie odpowiada' : e.message }
+  }
+}
+
+/** Pamięć świata osobno dla każdego serwera (adres + port); świat LAN po nazwie (port LAN jest losowy). */
+const worldKey = (s, lanWorld) => (lanWorld ? 'lan_' + lanWorld.motd : String(s.host || 'serwer') + '_' + (Number(s.port) || 25565)).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9._]+/g, '-').replace(/^-+|-+$/g, '')
+
+class BotRunner extends EventEmitter {
+  constructor (getCfg, opts = {}) {
+    super()
+    this.getCfg = getCfg
+    this.dataDir = opts.dataDir || process.env.CLAUDE_BOT_DATA || path.join(__dirname, 'data')
+    this.devMode = !!opts.devMode
+    this.codeInfo = opts.codeInfo || null // wersja i skąd kod (paczka / poprawka / tryb dewelopera)
+    this.bot = null
+    this.c = null
+    this.store = null
+    this.wanted = false
+    this.auto = false
+    this.state = 'offline'
+    this.reconnectDelay = 5000
+    this.flags = { sleepTonight: false }
+    this._onLog = (l) => this.emit('log', l)
+    U.bus.on('log', this._onLog)
+    this._onEvent = (ev) => this._event(ev)
+    U.bus.on('event', this._onEvent)
+    this._statusTimer = setInterval(() => this._emitStatus(), 2000)
+    this._prepare()
+  }
+
+  // folder-most i pamięć tego serwera (przed połączeniem, żeby lista zadań działała też offline)
+  _prepare () {
+    const cfg = this.getCfg()
+    const bdir = bridge.ensure(cfg.ai)
+    const key = worldKey(cfg.server, cfg.server.lan ? this.lanWorld : null)
+    if (this._worldKey === key && this.store) return
+    if (this.store) this.store.stop()
+    const mem = path.join(this.dataDir, 'swiaty', key)
+    U.init(bdir, { memory: mem })
+    U.setOwner(cfg.bot.owner)
+    this.store = createStore(U.MEM)
+    this._worldKey = key
+  }
+
+  /**
+   * PAMIĘĆ ŚWIATA PO ODCISKU, NIE PO ADRESIE. Wcześniej klucz pamięci = adres serwera, więc po przeniesieniu
+   * serwera (LAN → Linux, inny adres/port, duckdns zamiast IP) bot „zapominał” domy, skrzynie i bloki robocze –
+   * i stawiał nowy dom zamiast poprawiać stary. Teraz: ten sam świat (ten sam skrót ziarna) = ta sama pamięć.
+   */
+  _adoptWorld () {
+    if (!this._seed) return
+    const root = path.join(this.dataDir, 'swiaty'); const idxFile = path.join(root, '_odciski.json')
+    let idx = {}; try { idx = JSON.parse(fs.readFileSync(idxFile, 'utf8')) } catch (e) {}
+    const known = idx[this._seed]
+    const has = (k) => { try { return fs.readdirSync(path.join(root, k)).some(f => /^budowle|^miejsca|^zmiany/.test(f)) } catch (e) { return false } }
+    if (known && known !== this._worldKey && has(known)) {
+      U.log(`Rozpoznaję ten sam świat pod innym adresem – wczytuję jego pamięć (${known}).`)
+      if (this.store) this.store.stop()
+      U.init(U.BRIDGE, { memory: path.join(root, known) })
+      U.setOwner(this.getCfg().bot.owner)
+      this.store = createStore(U.MEM)
+      this._worldKey = known
+      return
+    }
+    // pierwszy raz z odciskiem, a tu pusto: może to świat, który bot zna spod starego adresu? Sprawdź na żywo –
+    // drzwi zapamiętanych domów w pobliżu muszą naprawdę stać tam, gdzie były.
+    if (!known && !has(this._worldKey) && this.bot && this.bot.entity) {
+      const bot = this.bot; const me = bot.entity.position
+      let best = null
+      for (const k of (() => { try { return fs.readdirSync(root) } catch (e) { return [] } })()) {
+        if (k === this._worldKey || k.startsWith('_') || Object.values(idx).includes(k)) continue
+        let B = null; try { B = JSON.parse(fs.readFileSync(path.join(root, k, 'budowle.json'), 'utf8')) } catch (e) { continue }
+        let hit = 0, miss = 0
+        for (const b of (B.list || [])) for (const d of (b.doors || [])) {
+          const p = d.pos || d; if (!Array.isArray(p) || Math.hypot(p[0] - me.x, p[2] - me.z) > 96) continue
+          const bl = bot.blockAt(new (require('vec3').Vec3)(p[0], p[1], p[2])); if (!bl) continue
+          if (/_door$/.test(bl.name)) hit++; else miss++
+        }
+        if (hit >= 1 && hit > miss && (!best || hit > best.hit)) best = { k, hit }
+      }
+      if (best) { idx[this._seed] = best.k; try { fs.writeFileSync(idxFile, JSON.stringify(idx, null, 1)) } catch (e) {} return this._adoptWorld() }
+    }
+    if (!known || !has(known)) { idx[this._seed] = this._worldKey; try { fs.mkdirSync(root, { recursive: true }); fs.writeFileSync(idxFile, JSON.stringify(idx, null, 1)) } catch (e) {} }
+  }
+
+  _setState (s) { this.state = s; this._emitStatus() }
+
+  _event (ev) {
+    if (ev.type === 'bot_say') this.emit('chat', { username: this.bot ? this.bot.username : 'bot', message: (ev.to ? '→ ' + ev.to + ': ' : '') + ev.text, self: true })
+  }
+
+  status () {
+    const c = this.c; const b = this.bot
+    const cfg = this.getCfg()
+    const st = bridge.status(cfg.ai)
+    const todo = this.store ? this.store.get('todo', () => ({ list: [], next: 1 })).list : []
+    const info = {
+      state: this.state, auto: this.auto, world: this._worldKey, todo,
+      mind: Object.assign({ provider: cfg.ai.provider, claudeListening: st.listening, thinker: Thinker.activeFor(cfg.ai), thinking: !!(this.thinker && this.thinker.busy) }, this._modelState(cfg.ai)),
+      dev: this.devMode, code: this.codeInfo, lab: cfg.lab || {}
+    }
+    if (c && b && b.entity && this.state === 'online') {
+      const brief = c.brain.brief()
+      const P = c.world.places()
+      Object.assign(info, {
+        pos: U.fmt(b.entity.position), health: Math.round(b.health || 0), food: Math.round(b.food || 0),
+        doing: brief.doing, step: brief.step, job: brief.job, queue: brief.queue, lastFail: brief.last_fail,
+        players: Object.keys(b.players), owner: c.ownerName(),
+        places: { base: P.base, beds: P.beds, named: Object.keys(P.named || {}), chests: Object.keys(P.chests || {}).length, farm: P.farm || null },
+        buildings: c.world.buildings().map(x => ({ id: x.id, name: x.name, owner: x.owner, status: x.status })).slice(0, 12),
+        plugins: c.hot ? c.hot.list().map(p => p.name) : []
+      })
+    }
+    return info
+  }
+
+  /** Czy wybrany model naprawdę odpowie (Ollama włączona, model pobrany) – sprawdzane co 20 s i po zmianie ustawień. */
+  _modelState (ai) {
+    const eff = Thinker.effective(ai) || {}
+    const key = [eff.provider, eff.model, eff.ollamaUrl].join('|')
+    const m = this._model || (this._model = {})
+    if (m.key !== key || Date.now() - (m.t || 0) > 20000) {
+      if (!m.busy) { m.busy = true; m.t = Date.now(); const k = key; models.ready(eff).then(r => { m.key = k; m.ok = r.ok; m.why = r.why || '' }).catch(() => {}).finally(() => { m.busy = false }) }
+    }
+    return m.key === key ? { ready: m.ok !== false, readyWhy: m.why || '' } : { ready: null, readyWhy: '' }
+  }
+
+  _emitStatus () { try { this.emit('status', this.status()) } catch (e) { this.emit('log', 'status: ' + e.message) } }
+
+  // ---------- ręcznie ----------
+  start () { this.wanted = true; if (!this.bot) this._connectSmart() }
+
+  /** Tryb LAN: znajdź otwarty świat (port zmienia się przy każdym otwarciu), potem połącz. */
+  async _connectSmart () {
+    const cfg = this.getCfg()
+    if (!cfg.server.lan) return this._connect()
+    this._setState('connecting')
+    const w = lan.pick(await lan.scan(3500), cfg.bot.owner)
+    if (!w) { U.log('Nie widzę otwartego świata LAN. W grze: Esc → Otwórz w sieci LAN.'); this.wanted = false; this._setState(this.auto ? 'watching' : 'offline'); return }
+    this.lanWorld = w
+    U.log(`Świat LAN: ${w.motd} (${w.host}:${w.port})`)
+    this._connect()
+  }
+
+  scanLan () { return lan.scan(3500) }
+  stop (reason = 'zatrzymano') {
+    this.wanted = false
+    clearTimeout(this._ownerGoneTimer)
+    this._disconnect(reason)
+    this._setState(this.auto ? 'watching' : 'offline')
+  }
+  restart () { this.stop('restart'); setTimeout(() => this.start(), 1500) }
+  say (text) { if (this.c && text) this.c.chat.say(text, { raw: true, public: true }) }
+
+  // ---------- lista zadań (ta sama, co „dodaj do listy: …” w grze) ----------
+  _todo () { this._prepare(); return this.store.get('todo', () => ({ list: [], next: 1 })) }
+  addTask (text) { const t = this._todo(); const it = { id: t.next++, text: String(text).trim(), t: Date.now() }; t.list.push(it); this.store.mark('todo'); this._emitStatus(); return it }
+  removeTask (id) { const t = this._todo(); t.list = t.list.filter(x => x.id !== id); this.store.mark('todo'); this._emitStatus() }
+  runTaskNow (id) {
+    const t = this._todo(); const it = t.list.find(x => x.id === id)
+    if (!it) return { ok: false, error: 'nie ma takiego zadania' }
+    if (!this.c || this.state !== 'online') return { ok: false, error: 'bot nie jest w grze' }
+    this.c._asker = this.c.ownerName()
+    const r = this.c.commands.handle(it.text)
+    this.c._asker = null
+    if (r.handled) { this.removeTask(id); return { ok: true } }
+    U.emit('todo', { item: it, all: t.list })
+    return { ok: true, thinking: true }
+  }
+
+  // ---------- panel: autotest i widok ----------
+  async selfTest () { if (!this.c) return { ok: false, summary: 'bot nie jest w grze' }; return this.c.selfTest() }
+  view (mode = 'top', at = 'bot', r) {
+    const v = this.c && this.c.hot && this.c.hot.plugin('widok')
+    if (!v || !v.render) return { ok: false, error: 'bot nie jest w grze' }
+    const dir = path.join(U.BRIDGE, 'widok')
+    const file = 'panel-' + mode + '.png'
+    const out = v.render({ at, mode, r: r || (mode === 'top' ? 32 : 16), dir, file })
+    return { ok: true, file: path.join(dir, file), info: out }
+  }
+
+  // ---------- automat ----------
+  setAuto (on) {
+    this.auto = on
+    clearInterval(this._watchTimer)
+    if (on) {
+      this._watchTimer = setInterval(() => this._watch(), 10000)
+      this._watch()
+      if (!this.bot) this._setState('watching')
+    } else if (!this.bot) this._setState('offline')
+  }
+
+  async _watch () {
+    if (this.bot || !this.auto) return
+    const cfg = this.getCfg()
+    if (cfg.server.lan) { // LAN: świat widać tylko, gdy właściciel go otworzy
+      const w = lan.pick(await lan.scan(2500), cfg.bot.owner)
+      this.emit('server', w ? { online: true, lan: true, motd: w.motd, version: 'LAN', players: [], count: 1, max: 8 } : { online: false, lan: true, error: 'nie widzę otwartego świata LAN' })
+      if (w && !this.bot) { this.lanWorld = w; this.wanted = true; U.log(`Świat LAN otwarty (${w.motd}) – dołączam.`); this._connect() }
+      return
+    }
+    if (!cfg.server.host) return
+    const s = await pingServer(cfg.server.host, cfg.server.port)
+    this.emit('server', s)
+    if (s.online && cfg.bot.owner && s.players.includes(cfg.bot.owner)) {
+      U.log(`${cfg.bot.owner} jest na serwerze – dołączam.`)
+      this.wanted = true
+      this._connect()
+    }
+  }
+
+  // ---------- połączenie ----------
+  _connect () {
+    const cfg = this.getCfg()
+    this._prepare()
+    this._setState('connecting')
+    const target = cfg.server.lan && this.lanWorld ? { host: this.lanWorld.host, port: this.lanWorld.port } : { host: cfg.server.host, port: Number(cfg.server.port) || 25565 }
+    if (!target.host) { U.log('Nie ustawiono adresu serwera.'); this.wanted = false; this._setState('offline'); return }
+    U.log(`Łączę z ${target.host}:${target.port} jako ${cfg.bot.username}…`)
+    const microsoft = cfg.bot.auth === 'microsoft'
+    const bot = mineflayer.createBot({
+      host: target.host,
+      port: target.port,
+      username: cfg.bot.username,
+      version: !cfg.server.version || cfg.server.version === 'auto' ? false : cfg.server.version,
+      auth: microsoft ? 'microsoft' : 'offline',
+      profilesFolder: path.join(this.dataDir, 'konta'),
+      onMsaCode: (data) => {
+        U.log(`Zaloguj konto bota: wejdź na ${data.verification_uri} i wpisz kod ${data.user_code}`)
+        this.emit('msa', { code: data.user_code, url: data.verification_uri })
+      },
+      checkTimeoutInterval: 60000,
+      logErrors: false
+    })
+    this.bot = bot
+    // „odcisk” świata z pakietu logowania (skrót ziarna) – ten sam świat pod innym adresem = ta sama pamięć
+    this._seed = null
+    bot._client.on('login', (pk) => { const s = pk.hashedSeed != null ? pk.hashedSeed : pk.worldState && pk.worldState.hashedSeed; if (s != null) this._seed = Array.isArray(s) ? s.join('_') : String(s) })
+    bot.loadPlugin(pathfinder)
+    bot.loadPlugin(armorManager)
+
+    bot.once('spawn', () => {
+      try { this._onSpawn(bot) } catch (e) { U.log('start: ' + (e.stack || e.message)) }
+    })
+    bot.on('playerLeft', (p) => {
+      const owner = this.getCfg().bot.owner
+      if (!this.auto || !owner || p.username !== owner) return
+      clearTimeout(this._ownerGoneTimer)
+      this._ownerGoneTimer = setTimeout(() => {
+        if (!bot.players[owner]) { U.log('Właściciel wyszedł – wychodzę.'); this.wanted = false; this._disconnect('właściciel wyszedł') }
+      }, OWNER_GONE_MS)
+    })
+    bot.on('playerJoined', (p) => { if (p.username === this.getCfg().bot.owner) clearTimeout(this._ownerGoneTimer) })
+    bot.on('chat', (username, message) => { if (username !== bot.username) this.emit('chat', { username, message }) })
+    bot.on('whisper', (username, message) => this.emit('chat', { username, message: '(szept) ' + message }))
+    bot.on('kicked', (reason) => {
+      const text = typeof reason === 'string' ? reason : JSON.stringify(reason)
+      U.log('Wyrzucony: ' + text); U.emit('bot_kicked', { reason: text })
+      if (this.c) this.c.chat.onKick(text)
+      if (/verify|authenticat|premium|Failed to log in/i.test(text) && !microsoft) U.log(cfg.server.lan ? 'Świat LAN wpuszcza tylko konta Minecraft (online-mode). Bot potrzebuje „Konta bota: Microsoft” albo w grze moda, który otwiera LAN bez weryfikacji kont.' : 'Ten serwer wymaga konta Minecraft. Ustaw „Konto bota: Microsoft” (bot potrzebuje własnego, kupionego konta).')
+      if (/outdated|version|incompatible/i.test(text)) U.log('Niezgodna wersja – ustaw wersję „automatycznie” albo taką jak na serwerze.')
+    })
+    bot.on('error', (err) => {
+      U.log('Błąd: ' + err.message)
+      if (err.code === 'ECONNREFUSED') U.log(cfg.server.lan ? 'Świat LAN się zamknął albo zmienił port – szukam go ponownie.' : `Serwer ${target.host}:${target.port} nie odpowiada – sprawdź adres i czy serwer działa.`)
+      if (err.code === 'ENOTFOUND') U.log(`Nie ma takiego adresu: ${target.host} – sprawdź pisownię.`)
+    })
+    bot.on('end', (reason) => {
+      U.log('Rozłączono: ' + reason); U.emit('bot_disconnected', { reason: String(reason) })
+      this._teardown()
+      if (this.bot === bot) this.bot = null
+      clearTimeout(this._ownerGoneTimer)
+      if (this.wanted) {
+        U.log(`Ponowne łączenie za ${this.reconnectDelay / 1000} s…`)
+        this._setState('connecting')
+        setTimeout(() => { if (this.wanted && !this.bot) this._connectSmart() }, this.reconnectDelay)
+        this.reconnectDelay = Math.min(this.reconnectDelay * 2, 60000)
+      } else this._setState(this.auto ? 'watching' : 'offline')
+    })
+  }
+
+  _onSpawn (bot) {
+    const cfg = this.getCfg()
+    U.log('Zespawnowany w świecie (' + bot.version + ')')
+    this._adoptWorld()
+    const migrated = migrateV1(this.store, U.BRIDGE)
+    if (migrated.length) U.log('Przeniesiona stara pamięć: ' + migrated.join(', '))
+    const CFG = { username: cfg.bot.username, leashFar: cfg.behavior.leashFar || 100, leashNear: cfg.behavior.leashNear || 60 }
+    if (cfg.behavior.idleWork === false) this.flags.idleWork = false
+    const c = createCore(bot, this.store, { CFG, flags: this.flags, settings: this.getCfg, exit: (code) => this._exit(code), devMode: this.devMode })
+    c.appVersion = this.codeInfo ? this.codeInfo.version + (this.codeInfo.kind === 'patch' ? ' (poprawka)' : this.codeInfo.kind === 'dev' ? ' (tryb dewelopera)' : '') : null
+    this.c = c
+    this.thinker = new Thinker(c, U, this.getCfg)
+    c.chat.thinker = this.thinker
+    this._stopBridge = bridge.serve(c, U)
+    this.reconnectDelay = 5000
+    this._setState('online')
+  }
+
+  /** Rdzeń prosi o restart (op „restart” albo nowa wersja w trybie dewelopera) → ponowne połączenie z nowym kodem. */
+  _exit (code) {
+    if (code === 99) { U.log('Restart rdzenia…'); this.emit('reload'); return }
+    this.stop('koniec')
+  }
+
+  _teardown () {
+    try { if (this._stopBridge) this._stopBridge() } catch (e) {}
+    try { if (this.thinker) this.thinker.stop() } catch (e) {}
+    try { if (this.c) { this.c.act.closeWindows(); this.c.stop() } } catch (e) {}
+    try { if (this.store) this.store.flush() } catch (e) {}
+    this.c = null; this.thinker = null; this._stopBridge = null
+  }
+
+  _disconnect (reason) {
+    const bot = this.bot
+    if (!bot) return
+    try { if (this.c) this.c.act.closeWindows() } catch (e) {}
+    try { bot.quit(reason) } catch (e) { try { bot.end(reason) } catch (e2) {} }
+  }
+
+  dispose () {
+    clearInterval(this._statusTimer)
+    clearInterval(this._watchTimer)
+    this.stop('zamknięto aplikację')
+    this._teardown()
+    try { if (this.store) this.store.stop() } catch (e) {}
+    U.bus.off('log', this._onLog)
+    U.bus.off('event', this._onEvent)
+  }
+}
+
+module.exports = { BotRunner, pingServer, worldKey }

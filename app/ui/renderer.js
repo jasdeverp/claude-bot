@@ -1,0 +1,442 @@
+'use strict'
+/* global claude */
+const $ = (id) => document.getElementById(id)
+let S = null // ustawienia
+
+// ---------- zakładki ----------
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b))
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab))
+}))
+
+// ---------- dziennik ----------
+function addLog (text, cls = '') {
+  const log = $('log')
+  const line = document.createElement('div')
+  line.className = cls
+  line.textContent = text
+  log.appendChild(line)
+  while (log.children.length > 500) log.removeChild(log.firstChild)
+  log.scrollTop = log.scrollHeight
+}
+claude.onLog(l => addLog(typeof l === 'string' ? l : l.line, /Błąd|błąd|Wyrzucony|uncaught/.test(typeof l === 'string' ? l : l.line) ? 'ERROR' : ''))
+claude.onChat(c => addLog(`<${c.username}> ${c.message}`, c.self ? 'chat self' : 'chat'))
+$('clear-log').onclick = () => { $('log').innerHTML = '' }
+
+// ---------- ustawienia <-> formularz ----------
+const val = (id) => $(id).value.trim()
+const num = (id) => Number($(id).value)
+const chk = (id) => $(id).checked
+const list = (id) => $(id).value.split(',').map(s => s.trim()).filter(Boolean).slice(0, 20)
+
+function provider () { return (document.querySelector('input[name=provider]:checked') || {}).value || 'ollama' }
+
+function showProvider () {
+  const p = provider()
+  document.querySelectorAll('.form[data-for]').forEach(f => f.classList.toggle('show', f.dataset.for === p))
+}
+document.querySelectorAll('input[name=provider]').forEach(r => r.addEventListener('change', showProvider))
+
+function fill () {
+  const { server, bot, ai, behavior, app } = S
+  $('lan').checked = !!server.lan
+  $('host').value = server.host; $('port').value = server.port; $('version').value = server.version || 'auto'; $('auth').value = bot.auth || 'offline'
+  $('username').value = bot.username; $('owner').value = bot.owner; $('obeyOthers').checked = bot.obeyOthers
+  const models = ai.models || {}
+  const keys = ai.keys || {}
+  document.querySelector(`input[name=provider][value="${ai.provider || 'ollama'}"]`).checked = true
+  $('ollamaUrl').value = ai.ollamaUrl
+  $('baseUrl').value = ai.baseUrl
+  $('apiKey-anthropic').value = keys.anthropic || ''
+  $('apiKey-openai').value = keys.openai || ''
+  $('model-anthropic').value = models.anthropic || 'claude-haiku-5-5'
+  $('model-openai').value = models.openai || 'gpt-4o-mini'
+  $('bridge-path').textContent = ai.bridgeDir || '~/ClaudeBotBridge'
+  $('dev-path').textContent = (ai.bridgeDir || '~/ClaudeBotBridge') + '/kod'
+  $('aiEnabled').checked = ai.enabled !== false; $('maxRounds').value = ai.maxRounds || 6
+  const th = ai.thinking || {}
+  $('think-on').checked = !!th.enabled; $('think-level').value = th.level || 'medium'
+  $('customPrompt').value = ai.customPrompt || ''
+  $('sessionNote').value = ai.sessionNote || ''
+  const fb = ai.fallback || {}
+  $('fb-on').checked = !!fb.enabled; $('fb-provider').value = fb.provider === 'claude-app' ? 'ollama' : (fb.provider || 'ollama'); $('fb-model').value = fb.model || ''
+  $('aliases').value = (bot.aliases || []).join(', ')
+  $('noPrefixOwner').checked = behavior.noPrefixOwner !== false
+  $('ignorePlayers').value = (behavior.ignorePlayers || []).join(', ')
+  $('whisper').checked = !!behavior.whisper
+  $('alertsPublic').checked = behavior.alertsPublic !== false
+  $('statusMessages').checked = behavior.statusMessages !== false
+  $('idleWork').checked = behavior.idleWork !== false
+  $('leashFar').value = behavior.leashFar || 100
+  $('checkpointEvery').value = behavior.checkpointEvery || 1
+  $('auto-join').checked = !!app.autoJoin
+  $('updateRepo').value = app.updateRepo || ''
+  $('autoUpdate').checked = app.autoUpdate !== false
+  $('devMode').checked = !!app.devMode
+  $('webView').checked = app.webView !== false; $('viewPort').value = app.viewPort || 3007; $('viewPort-show').textContent = app.viewPort || 3007
+  showProvider(); showLan()
+  refreshModels(models.ollama || ai.model)
+  updateAiCard()
+}
+
+function showLan () { $('server-fields').classList.toggle('dim', chk('lan')); $('lan-row').classList.toggle('hidden', !chk('lan')) }
+$('lan').onchange = showLan
+
+function collect () {
+  const p = provider()
+  const models = { ...(S.ai.models || {}), ollama: $('ollamaModel').value || (S.ai.models || {}).ollama, anthropic: val('model-anthropic'), openai: val('model-openai') }
+  const keys = { anthropic: val('apiKey-anthropic'), openai: val('apiKey-openai') }
+  const fbp = $('fb-provider').value
+  return {
+    ...S,
+    server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan') },
+    bot: { ...S.bot, username: val('username') || 'Claude', owner: val('owner'), obeyOthers: chk('obeyOthers'), auth: $('auth').value, aliases: list('aliases') },
+    ai: {
+      ...S.ai, provider: p, models, keys,
+      model: p === 'claude-app' ? 'claude (aplikacja)' : models[p],
+      ollamaUrl: val('ollamaUrl'), baseUrl: val('baseUrl'),
+      thinking: { enabled: chk('think-on'), level: $('think-level').value },
+      customPrompt: $('customPrompt').value.slice(0, 2000),
+      sessionNote: val('sessionNote'),
+      fallback: { enabled: chk('fb-on'), provider: fbp, model: val('fb-model') || models[fbp] || '', ollamaUrl: val('ollamaUrl'), baseUrl: val('baseUrl') },
+      enabled: chk('aiEnabled'), maxRounds: num('maxRounds') || 6
+    },
+    behavior: {
+      ...S.behavior, noPrefixOwner: chk('noPrefixOwner'), ignorePlayers: list('ignorePlayers'),
+      whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
+    },
+    app: { ...S.app, autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007 }
+  }
+}
+
+async function save (resultEl) {
+  S = collect()
+  const r = await claude.saveSettings(S)
+  S = await claude.getSettings()
+  updateAiCard()
+  const msg = r.restart ? 'Zapisano. Zmieniłeś serwer, nazwę albo konto – kliknij „Wyjdź” i „Dołącz”.' : 'Zapisano – działa od razu.'
+  if (resultEl) { $(resultEl).textContent = msg; setTimeout(() => { $(resultEl).textContent = '' }, 6000) } else addLog(msg)
+}
+$('btn-save-model').onclick = () => save('test-result')
+$('btn-save-server').onclick = () => save('ping-result')
+$('btn-save-behavior').onclick = () => save('behavior-result')
+$('btn-save-app').onclick = () => save('app-result')
+$('auto-join').onchange = () => save()
+$('devMode').onchange = () => save('app-result')
+
+// ---------- Ollama ----------
+// wykrywanie modeli z Ollamy: lista do wyboru (też dla modelu zapasowego); gdy zapisanego modelu nie ma – pierwszy zainstalowany
+async function refreshModels (selected) {
+  const sel = $('ollamaModel')
+  const r = await claude.ollamaModels(val('ollamaUrl'))
+  const found = r.ok ? r.models : []
+  sel.innerHTML = ''
+  $('ollama-list').innerHTML = ''
+  for (const m of found) { const o = document.createElement('option'); o.value = m; $('ollama-list').appendChild(o) }
+  const list = found.slice()
+  if (selected && !list.includes(selected)) {
+    if (found.length) { addLog(`Model ${selected} nie jest zainstalowany w Ollamie – wybieram ${found[0]}. Zapisz, żeby zostało.`, 'WARN'); selected = found[0] } else list.unshift(selected)
+  }
+  for (const m of list) { const o = document.createElement('option'); o.value = o.textContent = m; sel.appendChild(o) }
+  if (selected) sel.value = selected
+  if (!r.ok) addLog(r.error, 'WARN')
+  else if (!found.length) addLog('Ollama działa, ale nie ma modeli – w Terminalu: ollama pull gemma4:12b', 'WARN')
+}
+document.querySelector('nav button[data-tab="model"]').addEventListener('click', () => refreshModels($('ollamaModel').value))
+$('btn-refresh-models').onclick = () => refreshModels($('ollamaModel').value)
+
+// ---------- test modelu ----------
+async function testModel (out) {
+  const s = collect()
+  const ai = { ...s.ai, apiKey: (s.ai.keys || {})[s.ai.provider] || '' }
+  $(out).textContent = 'Testuję…'
+  const r = await claude.testModel(ai)
+  $(out).textContent = r.ok ? `✓ działa (${(r.ms / 1000).toFixed(1)} s): ${r.msg}` : `✗ ${r.error}`
+}
+$('btn-test').onclick = () => testModel('test-result')
+$('btn-test-panel').onclick = () => testModel('ai-detail')
+$('btn-open-bridge').onclick = () => claude.openBridge()
+$('btn-save-skill').onclick = async () => { const p = await claude.saveSkill(); addLog(`Zapisano umiejętność: ${p}`) }
+$('btn-test-bridge').onclick = () => testModel('bridge-test')
+document.querySelectorAll('[data-url]').forEach(b => { b.onclick = () => claude.openUrl(b.dataset.url) })
+document.querySelectorAll('[data-copy-from]').forEach(b => {
+  b.onclick = async () => { await claude.copy($(b.dataset.copyFrom).textContent); const t = b.textContent; b.textContent = 'Skopiowano ✓'; setTimeout(() => { b.textContent = t }, 1500) }
+})
+$('note-form').onsubmit = async (e) => { e.preventDefault(); await save(); $('note-saved').textContent = 'zapisano – działa od następnej rozmowy'; setTimeout(() => { $('note-saved').textContent = '' }, 4000) }
+
+function updateAiCard () {
+  const names = { ollama: 'Lokalny (Ollama)', 'claude-app': 'Aplikacja Claude', anthropic: 'Claude API', openai: 'API OpenAI' }
+  $('ai-state').textContent = S.ai.enabled !== false ? names[S.ai.provider] || S.ai.provider : 'AI wyłączone'
+  $('ai-detail').textContent = S.ai.provider === 'claude-app' ? 'przez folder-most' : (S.ai.model || '—')
+}
+
+// ---------- serwer ----------
+async function ping (out) {
+  const s = collect()
+  if (s.server.lan) { const w = await scanLan(); if (out) $(out).textContent = w.length ? `✓ świat LAN: ${w[0].motd}` : '✗ nie widzę otwartego świata LAN'; return }
+  const r = await claude.ping(s.server.host, s.server.port)
+  showServer(r)
+  if (out) $(out).textContent = r.online ? `✓ ${r.version}, graczy: ${r.count}/${r.max}` : `✗ ${r.error}`
+}
+function showServer (r) {
+  $('srv-state').innerHTML = r.online ? '<span class="dot ok"></span>' + (r.lan ? 'Świat LAN' : 'Online') : '<span class="dot bad"></span>' + (r.lan ? 'Brak świata LAN' : 'Offline')
+  $('srv-detail').textContent = r.online ? (r.lan ? r.motd : `${r.version} · ${r.count}/${r.max} graczy${r.players.length ? ': ' + r.players.join(', ') : ''}`) : r.error || '—'
+}
+async function scanLan () {
+  $('lan-result').textContent = 'Szukam (3 s)…'
+  const w = await claude.invoke('lan:scan')
+  $('lan-result').textContent = w.length ? `znalezione: ${w.length}` : 'nic – w grze: Esc → Otwórz w sieci LAN'
+  const ul = $('lan-list'); ul.innerHTML = ''
+  for (const x of w) { const li = document.createElement('li'); li.textContent = `${x.motd} — ${x.host}:${x.port}`; ul.appendChild(li) }
+  showServer(w.length ? { online: true, lan: true, motd: w[0].motd } : { online: false, lan: true, error: 'w grze: Esc → Otwórz w sieci LAN' })
+  return w
+}
+$('btn-lan').onclick = scanLan
+claude.onServer(showServer)
+claude.on('code', (c) => addLog(`Przeładowano kod (${c.why}) – ${KIND[c.kind] || c.kind} ${c.version}`))
+$('btn-ping').onclick = () => ping()
+$('btn-ping2').onclick = () => ping('ping-result')
+
+// ---------- bot ----------
+$('btn-start').onclick = () => claude.start()
+$('btn-stop').onclick = () => claude.stop()
+$('say-form').onsubmit = (e) => { e.preventDefault(); const t = val('say-input'); if (t) { claude.say(t); $('say-input').value = '' } }
+
+const STATE = { offline: ['Offline', 'bad'], watching: ['Czeka na Ciebie', 'warn'], connecting: ['Łączy…', 'warn'], online: ['W grze', 'ok'] }
+const esc = (t) => String(t == null ? '' : t)
+function li (ul, text, cls) { const x = document.createElement('li'); x.textContent = text; if (cls) x.className = cls; ul.appendChild(x) }
+let lastPanel = ''
+claude.onStatus(s => {
+  const [label, cls] = STATE[s.state] || [s.state, '']
+  $('bot-state').innerHTML = `<span class="dot ${cls}"></span>${label}`
+  $('side-state').textContent = label + (s.dev ? ' · DEV' : '')
+  $('bot-detail').textContent = s.state === 'online'
+    ? `❤ ${s.health}/20 · 🍗 ${s.food}/20 · ${s.pos}`
+    : s.state === 'watching' ? (S && S.server.lan ? 'Dołączy, gdy otworzysz świat w sieci LAN' : `Dołączy, gdy ${S ? S.bot.owner : 'właściciel'} wejdzie na serwer`) : '—'
+  renderTasks(s.todo || [])
+  const m = s.mind || {}
+  $('bridge-state').innerHTML = m.claudeListening ? '<span class="dot ok"></span>Claude w aplikacji słucha' : '<span class="dot bad"></span>Claude w aplikacji nie słucha'
+  if (S) {
+    const names = { ollama: 'Lokalny (Ollama)', 'claude-app': 'Aplikacja Claude', anthropic: 'Claude API', openai: 'API OpenAI' }
+    // kropka: zielona = model odpowie (Claude słucha albo model gotowy), czerwona = wybrany model nie działa (np. Ollama wyłączona), żółta = tylko proste polecenia
+    const dot = m.claudeListening || (m.thinker && m.ready !== false) ? 'ok' : m.thinker ? 'bad' : 'warn'
+    $('ai-state').innerHTML = S.ai.enabled === false ? 'AI wyłączone' : `<span class="dot ${dot}"></span>` + (m.claudeListening ? 'Claude słucha' : m.thinker ? names[S.ai.provider === 'claude-app' ? (S.ai.fallback || {}).provider : S.ai.provider] || 'model' : 'tylko proste polecenia')
+    $('ai-detail').textContent = m.thinking ? 'myśli…' : (m.claudeListening ? 'przez folder-most' : m.thinker && m.ready === false ? m.readyWhy : m.thinker ? (S.ai.provider === 'claude-app' ? 'zapasowy: ' + ((S.ai.fallback || {}).model || '') : S.ai.model || '') : S.ai.provider === 'claude-app' ? 'otwórz czat w aplikacji Claude' : '—')
+  }
+  if (s.code) showCode(s.code)
+  const key = JSON.stringify([s.doing, s.step, s.job, s.queue, s.lastFail, s.places, s.buildings, s.world])
+  if (key === lastPanel) return
+  lastPanel = key
+  $('world-key').textContent = s.world || ''
+  if (s.state !== 'online') { $('doing').textContent = '—'; $('doing-detail').textContent = '—'; $('queue').innerHTML = ''; return }
+  $('doing').textContent = esc(s.doing)
+  $('doing-detail').textContent = [s.step, s.job ? `dla: ${s.job.for}` + (s.job.progress ? ` · ${s.job.progress}` : '') : '', s.lastFail ? `ostatnio nie wyszło: ${s.lastFail.label} – ${s.lastFail.why}` : ''].filter(Boolean).join(' · ') || '—'
+  const q = $('queue'); q.innerHTML = ''
+  for (const j of s.queue || []) li(q, `${j.label} [${j.status}]`)
+  const P = s.places || {}
+  const f = (p) => p ? p.join(' ') : '—'
+  $('places').textContent = `baza: ${f(P.base)} · moje łóżko: ${f(P.beds && P.beds.mine)} · twoje łóżko: ${f(P.beds && P.beds.owner)} · skrzynie: ${P.chests || 0}` + (P.farm ? ` · pole: ${f(P.farm)}` : '') + (P.named && P.named.length ? ` · miejsca: ${P.named.join(', ')}` : '')
+  const b = $('buildings'); b.innerHTML = ''
+  for (const x of s.buildings || []) li(b, `${x.name} (${x.owner}${x.status ? ', ' + x.status : ''})`)
+})
+
+$('btn-selftest').onclick = async () => {
+  $('selftest').textContent = 'Sprawdzam…'
+  const r = await claude.invoke('bot:test')
+  $('selftest').textContent = r.summary || '—'
+  if (r.items) for (const it of r.items) addLog(`${it.ok ? '✓' : '✗'} ${it.name}${it.info ? ' – ' + it.info : ''}`, it.ok ? '' : 'WARN')
+}
+async function showView (mode, at) {
+  $('view-box').textContent = 'Rysuję…'
+  const r = await claude.invoke('bot:view', mode, at)
+  if (!r.ok) { $('view-box').textContent = r.error; return }
+  $('view-box').innerHTML = ''
+  const img = document.createElement('img'); img.src = r.png; img.className = 'map'; $('view-box').appendChild(img)
+}
+$('view-top').onclick = () => showView('top', 'owner')
+$('view-side').onclick = () => showView('side', 'bot')
+
+// ---------- aplikacja: wersja, aktualizacje, tryb dewelopera ----------
+// rodzaj wydania z samych numerów: inna 1. liczba = duża aktualizacja, 2. = aktualizacja, tylko 3. = poprawka
+function releaseKind (cur, next) {
+  const a = String(cur || '').replace(/-dev$/, '').split('.').map(Number), b = String(next || '').split('.').map(Number)
+  if (b[0] !== a[0]) return { what: 'duża aktualizacja', button: 'Zaktualizuj (duża aktualizacja)' }
+  if (b[1] !== a[1]) return { what: 'aktualizacja', button: 'Zaktualizuj' }
+  return { what: 'poprawka błędów', button: 'Dodaj poprawkę' }
+}
+let codeVersion = ''
+let bannerUrl = ''
+function needsReinstall (r) { bannerUrl = r.url || 'https://github.com/' + (S && S.app.updateRepo || 'piotrekkulik2014-byte/claude-bot') + '/releases/latest'; $('update-banner-ver').textContent = r.version ? `(jest ${r.version})` : ''; $('update-banner').classList.remove('hidden') }
+$('update-banner-btn').onclick = () => claude.openUrl(bannerUrl)
+const KIND = { bundle: 'z aplikacji', patch: 'z poprawki', dev: 'TRYB DEWELOPERA' }
+function showCode (c) {
+  $('side-ver').textContent = c.version
+  $('code-version').textContent = 'Claude Bot ' + c.version
+  $('code-detail').textContent = `wersja z GitHuba · instalacja aplikacji nr ${c.appNo || 1} (rośnie tylko, gdy trzeba zainstalować od nowa) · kod: ${KIND[c.kind] || c.kind}`
+  codeVersion = c.version
+}
+claude.invoke('app:info').then(showCode)
+$('btn-update-check').onclick = async () => {
+  if (val('updateRepo') !== (S.app.updateRepo || '')) await save()
+  $('update-result').textContent = 'Sprawdzam…'
+  const r = await claude.invoke('update:check')
+  $('btn-update-apply').classList.add('hidden')
+  if (!r.ok) { $('update-result').textContent = '✗ ' + r.error; return }
+  if (r.upToDate) { $('update-result').textContent = `✓ masz najnowszą (${r.version})`; return }
+  const k = releaseKind(codeVersion, r.version)
+  if (r.patch) { $('update-result').textContent = `Jest ${r.version} – ${k.what}, zalecana (${Math.max(1, Math.round(r.size / 1024))} KB)`; $('btn-update-apply').textContent = k.button; $('btn-update-apply').classList.remove('hidden'); return }
+  needsReinstall(r)
+  $('update-result').innerHTML = ''
+  $('update-result').append(`Jest ${r.version} – ${k.what}, zalecana; potrzebna pełna wersja${r.why ? ' (' + r.why + ')' : ''}. `)
+  const a = document.createElement('button'); a.className = 'link'; a.textContent = 'Otwórz stronę wydania'; a.onclick = () => claude.openUrl(r.url); $('update-result').appendChild(a)
+}
+$('btn-update-apply').onclick = async () => { $('update-result').textContent = 'Pobieram…'; const r = await claude.invoke('update:apply'); $('update-result').textContent = r.ok ? `✓ gotowe: ${r.applied} – przeładowuję` : '✗ ' + r.error }
+$('btn-dev-open').onclick = () => claude.invoke('dev:open')
+
+// ---------- ALFA: wersje algorytmów i eksperymenty ----------
+let LAB = null
+async function fillLab () {
+  const r = await claude.invoke('lab:info'); LAB = r.catalog; const lab = r.lab || {}
+  // przypominajka: ile wersji funkcyjnych zostało do 3.0.0
+  const rm = $('lab-roadmap'); rm.innerHTML = ''
+  if (LAB.roadmap) {
+    const cur = ($('side-ver').textContent || '0.0').split('.').map(Number)
+    const todo = LAB.roadmap.steps.filter(s => { const v = s.v.split('.').map(Number); return v[0] > cur[0] || (v[0] === cur[0] && v[1] > cur[1]) })
+    const h = document.createElement('div'); h.className = 'guide-head'
+    const b = document.createElement('b'); b.textContent = `Droga do ${LAB.roadmap.target} (nowe jądro): zostało ${Math.max(0, todo.length - 1)} wersji funkcyjnych`
+    h.appendChild(b); rm.appendChild(h)
+    const ol = document.createElement('ol'); ol.className = 'steps'
+    for (const s of LAB.roadmap.steps) { const li = document.createElement('li'); li.textContent = `${s.v}: ${s.what}`; if (!todo.includes(s)) li.style.opacity = 0.5; ol.appendChild(li) }
+    rm.appendChild(ol)
+  }
+  const box = $('lab-algos'); box.innerHTML = ''
+  for (const a of LAB.algos) {
+    const l = document.createElement('label'); l.className = 'prov'
+    const i = document.createElement('input'); i.type = 'radio'; i.name = 'lab-algo'; i.value = a.id; i.checked = (lab.algo || LAB.algos[0].id) === a.id
+    const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = a.name + (a.id === LAB.algos[0].id ? ' – aktualna' : '')
+    const sm = document.createElement('small'); sm.textContent = a.changes.join(' · ')
+    d.append(b, sm); l.append(i, d); box.appendChild(l)
+  }
+  const ex = $('lab-exps'); ex.innerHTML = ''
+  for (const e of LAB.experiments) {
+    const wrap = document.createElement('div'); wrap.className = 'guide'
+    const l = document.createElement('label'); l.className = 'switch'
+    const i = document.createElement('input'); i.type = 'checkbox'; i.id = 'lab-' + e.id; i.checked = lab[e.id] === true
+    const sp = document.createElement('span'); l.append(i, sp, document.createTextNode(' ' + e.name))
+    const p1 = document.createElement('p'); p1.className = 'muted'; p1.textContent = e.desc
+    const p2 = document.createElement('p'); p2.className = 'muted'; p2.textContent = 'Jak przetestować: ' + e.howto
+    wrap.append(l, p1, p2); ex.appendChild(wrap)
+  }
+}
+function collectLab () {
+  const lab = { algo: (document.querySelector('input[name=lab-algo]:checked') || {}).value || LAB.algos[0].id }
+  lab.pinned = lab.algo !== LAB.algos[0].id // starsza wersja wybrana świadomie – nie przełączaj przy aktualizacji
+  for (const e of LAB.experiments) lab[e.id] = $('lab-' + e.id).checked
+  return lab
+}
+$('btn-save-lab').onclick = async () => { S = { ...collect(), lab: collectLab() }; await claude.saveSettings(S); S = await claude.getSettings(); $('lab-result').textContent = 'Zapisano – działa od razu, bez ponownego łączenia.'; setTimeout(() => { $('lab-result').textContent = '' }, 5000) }
+$('btn-lab-report').onclick = async () => {
+  const lab = collectLab(); const on = LAB.experiments.filter(e => lab[e.id]).map(e => e.name)
+  const txt = `Raport z testu Alfa – Claude Bot ${$('side-ver').textContent}\nAlgorytmy: ${lab.algo}\nWłączone eksperymenty: ${on.join(', ') || 'żadne'}\n\nCo działało:\n- \n\nCo nie działało (co bot robił, gdzie stał):\n- \n\nCzy gotowe do pełnego wydania? tak / nie`
+  await claude.copy(txt); $('lab-result').textContent = 'Skopiowano – uzupełnij i wklej mi w czacie.'
+}
+document.querySelector('nav button[data-tab="lab"]').addEventListener('click', fillLab)
+$('btn-aiview').onclick = () => claude.invoke('view:open')
+$('open-aiview').onclick = () => claude.invoke('view:open')
+claude.on('update', (m) => { if (m.applied) addLog(`Zaktualizowano do ${m.applied} (poprawka).`); else if (m.error) addLog(m.error, 'ERROR'); else if (m.full) { needsReinstall(m); addLog(`Jest ${m.version} – nie wszystko da się zaktualizować samo, zainstaluj nową wersję z GitHuba.`, 'WARN') } })
+
+// ---------- lista zadań ----------
+let lastTasks = ''
+function renderTasks (tasks) {
+  const key = JSON.stringify(tasks)
+  if (key === lastTasks) return
+  lastTasks = key
+  const ul = $('task-list')
+  ul.innerHTML = ''
+  if (!tasks.length) { ul.innerHTML = '<li class="muted">Lista jest pusta.</li>'; return }
+  for (const t of tasks) {
+    const li = document.createElement('li')
+    const span = document.createElement('span')
+    span.className = 't'
+    span.textContent = `#${t.id} ${t.text}`
+    const run = document.createElement('button'); run.textContent = 'Teraz'
+    run.onclick = async () => { const r = await claude.runTask(t.id); if (!r.ok) addLog(r.error, 'WARN'); else if (r.thinking) addLog('Przekazane do przemyślenia: ' + t.text) }
+    const del = document.createElement('button'); del.textContent = 'Usuń'
+    del.onclick = () => claude.removeTask(t.id)
+    li.append(span, run, del)
+    ul.appendChild(li)
+  }
+}
+$('task-form').onsubmit = async (e) => { e.preventDefault(); const t = val('task-input'); if (t) { await claude.addTask(t); $('task-input').value = '' } }
+
+$('open-data').onclick = () => claude.openData()
+$('open-wizard').onclick = () => openWizard()
+
+// ---------- logowanie Microsoft (konto bota) ----------
+let msaUrl = ''
+claude.onMsa(m => { msaUrl = m.url; $('msa-code').textContent = m.code; $('msa').classList.add('show') })
+$('msa-open').onclick = () => claude.openUrl(msaUrl)
+$('msa-close').onclick = () => $('msa').classList.remove('show')
+
+// ---------- kreator pierwszego uruchomienia ----------
+let step = 1
+function showStep () {
+  document.querySelectorAll('.wiz-step').forEach(s => s.classList.toggle('show', Number(s.dataset.step) === step))
+  $('wiz-step-label').textContent = `Krok ${step} z 4`
+  $('w-back').style.visibility = step === 1 ? 'hidden' : 'visible'
+  $('w-next').textContent = step === 4 ? 'Zakończ' : 'Dalej'
+  $('w-err').textContent = ''
+  if (step === 3) wizModels()
+  if (step === 4) $('w-hint').textContent = 'pomoc'
+}
+async function wizModels () {
+  const r = await claude.ollamaModels(S.ai.ollamaUrl)
+  const sel = $('w-ollama-model')
+  sel.innerHTML = ''
+  for (const m of (r.ok ? r.models : [])) { const o = document.createElement('option'); o.value = o.textContent = m; sel.appendChild(o) }
+  if (!r.ok || !r.models.length) { const o = document.createElement('option'); o.textContent = r.ok ? 'brak modeli – ollama pull gemma4:12b' : 'Ollama nie działa'; o.value = ''; sel.appendChild(o) }
+}
+$('w-refresh').onclick = wizModels
+$('w-ping').onclick = async () => {
+  $('w-ping-res').textContent = 'Sprawdzam…'
+  const r = await claude.ping(val('w-host'), num('w-port') || 25565)
+  $('w-ping-res').textContent = r.online ? `✓ ${r.version}, graczy: ${r.count}/${r.max}` : `✗ ${r.error}`
+}
+$('w-back').onclick = () => { if (step > 1) { step--; showStep() } }
+$('w-next').onclick = async () => {
+  if (step === 1 && !/^[A-Za-z0-9_]{3,16}$/.test(val('w-owner'))) return ($('w-err').textContent = 'Wpisz swój nick (3–16 znaków: litery, cyfry, _).')
+  if (step === 1 && !/^[A-Za-z0-9_]{3,16}$/.test(val('w-username'))) return ($('w-err').textContent = 'Nazwa bota: 3–16 znaków (litery, cyfry, _).')
+  if (step === 2 && !val('w-host') && !chk('w-lan')) return ($('w-err').textContent = 'Wpisz adres serwera albo zaznacz świat LAN.')
+  if (step < 4) { step++; showStep(); return }
+  const prov = document.querySelector('input[name=w-provider]:checked').value
+  S = {
+    ...S,
+    server: { ...S.server, host: val('w-host'), port: num('w-port') || 25565, version: 'auto', lan: chk('w-lan') },
+    bot: { ...S.bot, owner: val('w-owner'), username: val('w-username'), auth: $('w-auth').value },
+    ai: prov === 'later' ? S.ai : { ...S.ai, provider: prov, model: prov === 'ollama' ? ($('w-ollama-model').value || S.ai.model) : 'claude (aplikacja)', models: { ...(S.ai.models || {}), ollama: $('w-ollama-model').value || (S.ai.models || {}).ollama } },
+    app: { ...S.app, autoJoin: $('w-auto').checked, configured: true }
+  }
+  await claude.saveSettings(S)
+  S = await claude.getSettings()
+  fill()
+  $('wizard').classList.remove('show')
+  ping()
+}
+function openWizard () {
+  $('w-owner').value = S.bot.owner || ''
+  $('w-username').value = S.bot.username || 'Claude'
+  $('w-host').value = S.server.host || ''
+  $('w-port').value = S.server.port || 25565
+  $('w-auth').value = S.bot.auth || 'offline'
+  $('w-lan').checked = !!S.server.lan
+  step = 1; showStep()
+  $('wizard').classList.add('show')
+}
+
+// ---------- start ----------
+;(async () => {
+  S = await claude.getSettings()
+  fill()
+  if (!S.app.configured || !S.bot.owner || (!S.server.host && !S.server.lan)) openWizard() // przy pierwszym uruchomieniu trzeba skonfigurować
+  else ping()
+})()

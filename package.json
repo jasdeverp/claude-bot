@@ -1,0 +1,34 @@
+{
+  "name": "claude-bot",
+  "productName": "Claude Bot",
+  "version": "2.8.0",
+  "description": "Claude Bot 2 – myślący bot-gracz do Minecrafta (rdzeń v2 z Claude Loadera) z wyborem modelu AI",
+  "main": "app/main.js",
+  "author": "Piotrek",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "bot": "node app/core/cli.js",
+    "test": "node app/core/v2/test/run-all.js",
+    "pack:mac": "electron-packager . \"Claude Bot\" --platform=darwin --arch=arm64 --icon=build/icon.icns --app-bundle-id=pl.piotrek.claudebot --app-category-type=public.app-category.games --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --ignore=app/core/v2/test --ignore=^/data --ignore=^/\\.github",
+    "postpack:mac": "node build/trim.js \"dist/Claude Bot-darwin-arm64/Claude Bot.app\" && cp build/Zainstaluj.command build/PRZECZYTAJ.txt \"dist/Claude Bot-darwin-arm64/\" && chmod +x \"dist/Claude Bot-darwin-arm64/Zainstaluj.command\" && rm -f \"dist/Claude Bot-darwin-arm64/version\"",
+    "patch": "node build/make-patch.js",
+    "test:serwer": "node build/test-serwer.js"
+  },
+  "dependencies": {
+    "minecraft-protocol": "^1.60.0",
+    "mineflayer": "^4.39.0",
+    "mineflayer-armor-manager": "^2.0.1",
+    "mineflayer-pathfinder": "^2.4.5",
+    "prismarine-block": "^1.23.0",
+    "prismarine-chunk": "^1.41.0",
+    "prismarine-recipe": "^1.3.1",
+    "prismarine-registry": "^1.11.0",
+    "vec3": "^0.1.10"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "electron": "^33.2.1"
+  },
+  "claudeShell": 1
+}

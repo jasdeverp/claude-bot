@@ -1,0 +1,106 @@
+# Buduje aplikację na Macu (Apple Silicon) w chmurze GitHuba.
+# - każdy push: testy + zbudowana aplikacja do pobrania w zakładce Actions (artefakt)
+# - push na main: GitHub SAM nadaje numer (najwyższy tag + rodzaj z WYDANIE.txt) i robi wydanie w Releases:
+#   pełna aplikacja (.zip) + mała poprawka (poprawka.json), którą aplikacja pobiera sama
+# - tag v* wypchnięty ręcznie (uzupełnianie starych wersji): wydanie z dokładnie tym numerem, nie „najnowsze”
+name: Zbuduj Claude Bot
+# nazwa przebiegu: tag → „Claude Bot v2.4.0”, push → opis commita (skrypt wysyłki pisze „Claude Bot v2.5.4”)
+run-name: ${{ github.ref_type == 'tag' && format('Claude Bot {0}', github.ref_name) || github.event.head_commit.message || 'Claude Bot' }}
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-latest   # Apple Silicon (arm64)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # potrzebne tagi, żeby policzyć numer wersji
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalacja
+        run: npm ci
+
+      - name: Numer wersji (z WYDANIE.txt)
+        id: ver
+        run: node build/wersja.js
+
+      - name: Testy
+        run: npm test
+
+      - name: Skąd brać aplikacji aktualizacje (to repozytorium)
+        run: echo "{\"repo\":\"${{ github.repository }}\"}" > app/update-repo.json
+
+      - name: Budowanie aplikacji
+        run: npm run pack:mac
+
+      - name: Poprawka (sam kod, kilkaset KB)
+        run: npm run patch
+
+      - name: Podpis ad-hoc (żeby macOS na Apple Silicon uruchomił aplikację)
+        run: codesign --force --deep --sign - "dist/Claude Bot-darwin-arm64/Claude Bot.app"
+
+      - name: Pakowanie
+        run: |
+          cd dist
+          ditto -c -k --keepParent "Claude Bot-darwin-arm64" "../Claude-Bot-mac-arm64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Claude-Bot-mac-arm64
+          path: |
+            Claude-Bot-mac-arm64.zip
+            dist/poprawka.json
+
+      - name: Wydanie ${{ steps.ver.outputs.tag }}
+        if: steps.ver.outputs.release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Claude Bot ${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          body_path: dist/notatki.md
+          make_latest: ${{ steps.ver.outputs.latest }}
+          files: |
+            Claude-Bot-mac-arm64.zip
+            dist/poprawka.json
+
+  # 2.7: TEST NA PRAWDZIWYM SERWERZE – oficjalny serwer Minecraft w chmurze GitHuba, bot łączy się i sprawdza
+  # kopanie (czas serwera), stawianie (czy nic nie przepada), dźwięki (syk creepera, wybuch) i źródło obrażeń.
+  # Nie blokuje wydania (continue-on-error) – raport do pobrania w zakładce Actions („test-serwer”).
+  serwer:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Instalacja
+        run: npm ci
+      - name: Test na prawdziwym serwerze
+        run: node build/test-serwer.js
+      - name: Raport
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-serwer
+          path: dist/test-serwer.json
+          if-no-files-found: ignore
