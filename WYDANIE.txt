@@ -3,17 +3,9 @@
 #   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
-wersja: 2.8.1
 rodzaj: poprawka
 
 # Co nowego
-- Mistrz budowy (początek): dachy ze schodów i półbloków – okap dookoła, schody tyłem do kalenicy, półbloki na szczycie (dwuspadowy i czterospadowy), dalej symetrycznie
-- Bloki ze stanem: bot stawia schody, półbloki, drzwi i skrzynie w dobrą stronę (obraca się i klika jak gracz); źle obrócony blok sam poprawia
-- Palety budowniczych (w kreatywnym): wiejska, skandynawska, dworska, nowoczesna, pustynna – „zbuduj dom w palecie skandynawskiej”; w przetrwaniu cały dom z jednego drewna
-- Format schematu v2: paleta bloków ze stanem (jak w /setblock); „zapisz wzór” zapamiętuje kierunki; pliki .json wrzucone do ~/ClaudeBotBridge/schematy są od razu wzorami („zbuduj <nazwa>”)
-- Dom wykopany w skale: „wykop dom w skale” (też „duży”, „z deskami”) – szuka zbocza z grubą skałą bez lawy/wody/żwiru w suficie, wykopuje pokój, łata podłogę, sufit i ściany, okna od zbocza, pochodnie, drzwi, urobek do skrzyni
-- Zdjęcie domu po budowie (do porównania ze zdjęciem miejsca przed)
-- Kropka „Myślenie” przy Ollamie: zielona od razu (nie dopiero po wejściu bota), czerwona z powodem, gdy Ollama jest wyłączona albo nie ma wybranego modelu
-- Zgłoszenia na GitHubie: formularze (błąd, pomysł, schemat, wtyczka) z plikami + automat, który sprawdza przysłane pliki i odpisuje; w aplikacji przyciski w zakładce Aplikacja
-- Kanał kolegi (jasdeverp): bez dostępu do repozytorium – wysyła przez fork i prośbę o zmiany, automat wpuszcza tylko pliki app/ i robi wydania testowe „jasdeverp-v…” na tej samej stronie; instrukcja DLA-KOLEGI.md (też dla ChatGPT)
-- Wysyłka: nie kasuje historii na GitHubie, pokazuje prawdziwy błąd zamiast „brak zmian”; wydania robi osobne zadanie, do którego kod z testów nie ma dostępu
+- Kanał aktualizacji w Alfie: domyślny (wbudowany w aplikację), Piotrek – główny albo Jaś – jasdeverp; po zmianie aplikacja sama pobiera wersję z wybranego kanału
+- Instrukcja dla ChatGPT, jak przygotować gotowy zip i komendę do wysłania (DLA-CHATGPT-WYSYLKA.md)
+- Nowa powłoka aplikacji (potrzebna do wyboru kanału) – ta wersja wymaga jednorazowo pobrania pełnej aplikacji

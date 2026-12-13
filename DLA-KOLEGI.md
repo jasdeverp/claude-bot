@@ -35,6 +35,7 @@ Bot ma własny „mózg” (instynkty → polecenia → zadania → praca w tle)
    - co zmieniłeś, po polsku, krótko
    ```
 5. Wyślij: w Terminalu `cd` do folderu i `bash wyslij-na-github.command`.
+   **Najprościej z ChatGPT:** wklej mu też `DLA-CHATGPT-WYSYLKA.md` – odda Ci gotowy zip i jedną komendę do wklejenia.
 6. Na stronie https://github.com/piotrekkulik2014-byte/claude-bot/pulls zobaczysz swoją prośbę i odpowiedź
    automatu (🤖). Gdy wleje – po ok. 10 min jest wydanie „Claude Bot (jasdeverp) 1.0.x” w Releases.
    Aplikacja zbudowana z Twojego kanału aktualizuje się sama z Twoich wydań.
@@ -61,3 +62,6 @@ Bot ma własny „mózg” (instynkty → polecenia → zadania → praca w tle)
 - Nie zabija zwierząt w zagrodach (zostawia min. 2 danego gatunku); nie łamie zasad publicznych serwerów.
 - Błędy naprawiaj u przyczyny (tak, żeby ten sam błąd nie wrócił w innej postaci), poprawiaj istniejące pliki zamiast dokładać nowe.
 - Teksty dla gracza po polsku, krótko.
+
+## Aktualizacje aplikacji z Twojego kanału
+W aplikacji: zakładka **Alfa → Kanał aktualizacji** → „Jaś – jasdeverp” → Zapisz. Aplikacja sama pobierze Twoją najnowszą wersję i potem aktualizuje się z Twoich wydań. Powrót: „Piotrek – główny”.

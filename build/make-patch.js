@@ -15,7 +15,8 @@ function walk (dir) {
   }
 }
 walk('core'); walk('ui')
-const out = { version: code.PKG.version, fp: code.FP, t: Date.now(), files }
+const baked = code.readJson(path.join(ROOT, 'app', 'update-repo.json')) || {}
+const out = { version: code.PKG.version, fp: code.FP, channel: String(baked.channel || ''), t: Date.now(), files } // kanał: '' = główny
 fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true })
 const f = path.join(ROOT, 'dist', 'poprawka.json')
 fs.writeFileSync(f, JSON.stringify(out))

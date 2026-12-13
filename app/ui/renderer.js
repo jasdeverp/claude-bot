@@ -71,6 +71,8 @@ function fill () {
   $('checkpointEvery').value = behavior.checkpointEvery || 1
   $('auto-join').checked = !!app.autoJoin
   $('updateRepo').value = app.updateRepo || ''
+  $('updateChannel').value = app.updateChannel || 'auto'
+  showChannels()
   $('autoUpdate').checked = app.autoUpdate !== false
   $('devMode').checked = !!app.devMode
   $('webView').checked = app.webView !== false; $('viewPort').value = app.viewPort || 3007; $('viewPort-show').textContent = app.viewPort || 3007
@@ -105,7 +107,7 @@ function collect () {
       ...S.behavior, noPrefixOwner: chk('noPrefixOwner'), ignorePlayers: list('ignorePlayers'),
       whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
     },
-    app: { ...S.app, autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007 }
+    app: { ...S.app, updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007 }
   }
 }
 
@@ -340,7 +342,24 @@ function collectLab () {
   for (const e of LAB.experiments) lab[e.id] = $('lab-' + e.id).checked
   return lab
 }
-$('btn-save-lab').onclick = async () => { S = { ...collect(), lab: collectLab() }; await claude.saveSettings(S); S = await claude.getSettings(); $('lab-result').textContent = 'Zapisano – działa od razu, bez ponownego łączenia.'; setTimeout(() => { $('lab-result').textContent = '' }, 5000) }
+$('btn-save-lab').onclick = async () => {
+  const chBefore = (S.app || {}).updateChannel || 'auto'
+  S = { ...collect(), lab: collectLab() }; await claude.saveSettings(S); S = await claude.getSettings(); $('lab-result').textContent = 'Zapisano – działa od razu, bez ponownego łączenia.'; setTimeout(() => { $('lab-result').textContent = '' }, 5000)
+  if ((S.app.updateChannel || 'auto') !== chBefore) { // zmiana kanału → od razu pobierz wersję z nowego kanału
+    showChannels(); $('lab-result').textContent = 'Kanał zmieniony – sprawdzam aktualizacje…'
+    const r = await claude.invoke('update:check')
+    if (r && r.patch) { $('lab-result').textContent = `Pobieram ${r.version} z kanału ${chName(r.channel)}…`; await claude.invoke('update:apply') } else if (r && r.full) needsReinstall(r); else $('lab-result').textContent = r && r.ok ? `Na kanale ${chName(r.channel)} masz już najnowszą wersję.` : 'Aktualizacja: ' + ((r && r.error) || 'błąd')
+  }
+}
+// kanał aktualizacji: nazwa dla człowieka + co jest domyślne i co teraz działa
+const chName = (c) => !c ? 'Piotrek (główny)' : c === 'jasdeverp' ? 'Jaś (jasdeverp)' : c
+async function showChannels () {
+  const c = await claude.invoke('update:channels').catch(() => null)
+  const opt = document.querySelector('#updateChannel option[value="auto"]')
+  if (!c) { if (opt) opt.textContent = 'Domyślny'; $('channel-info').textContent = 'Wybór kanału zadziała po pobraniu pełnej wersji aplikacji (2.8.2+).'; return }
+  if (opt) opt.textContent = `Domyślny – ${chName(c.default)}`
+  $('channel-info').textContent = `Domyślny kanał tej aplikacji: ${chName(c.default)} · wybrany: ${chName(c.chosen)} · teraz działa kod z kanału: ${chName(c.running)}`
+}
 $('btn-lab-report').onclick = async () => {
   const lab = collectLab(); const on = LAB.experiments.filter(e => lab[e.id]).map(e => e.name)
   const txt = `Raport z testu Alfa – Claude Bot ${$('side-ver').textContent}\nAlgorytmy: ${lab.algo}\nWłączone eksperymenty: ${on.join(', ') || 'żadne'}\n\nCo działało:\n- \n\nCo nie działało (co bot robił, gdzie stał):\n- \n\nCzy gotowe do pełnego wydania? tak / nie`

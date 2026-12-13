@@ -11,8 +11,12 @@ function createUpdates (o) {
   let last = null
   const baked = () => code.readJson(path.join(code.APP, 'update-repo.json')) || {}
   const repo = () => (o.getSettings().app.updateRepo || baked().repo || 'piotrekkulik2014-byte/claude-bot').trim()
-  // kanał wbudowany przy budowaniu: '' = główny (wydanie „latest”), np. „jasdeverp” = wersje kolegi (stałe wydanie kanal-jasdeverp)
-  const channel = () => String(baked().channel || '').trim()
+  // KANAŁY: '' = główny (Piotrek, wydanie „latest”), np. „jasdeverp” = wersje Jasia (stałe wydanie kanal-jasdeverp).
+  // Domyślny = wbudowany przy budowaniu; w Alfie można wybrać inny (app.updateChannel: 'main' | 'jasdeverp' | brak = domyślny)
+  const defaultChannel = () => String(baked().channel || '').trim()
+  const channel = () => { const c = o.getSettings().app.updateChannel; return c == null || c === '' || c === 'auto' ? defaultChannel() : c === 'main' ? '' : String(c).trim() }
+  // kanał kodu, który teraz działa: z zainstalowanej poprawki, a bez niej – wbudowany
+  const runningChannel = () => { const p = code.readJson(path.join(o.patchDir, 'poprawka.json')); return p && p.version === o.current().version.replace(/-dev$/, '') && p.channel != null ? String(p.channel) : defaultChannel() }
 
   // Bez API GitHuba (ma limit 60 zapytań na godzinę i odpowiada 403): plik z najnowszego wydania pobieramy
   // bezpośrednim linkiem …/releases/latest/download/poprawka.json – wersja jest w samym pliku.
@@ -27,10 +31,12 @@ function createUpdates (o) {
     const patch = await r.json()
     const version = String(patch.version || '')
     const cur = o.current().version.replace(/-dev$/, '')
-    if (!version || code.cmpVer(version, cur) <= 0) { last = null; return { ok: true, upToDate: true, version: cur } }
-    if (patch.fp !== code.FP) { last = null; return { ok: true, version, full: true, url: page, why: 'nowe biblioteki – potrzebna pełna wersja' } }
+    // inny kanał niż działający kod → bierzemy jego wersję, nawet jeśli ma niższy numer (np. Jaś 1.0.3 zamiast 2.8.1)
+    const switching = String(patch.channel || '') !== runningChannel()
+    if (!version || (!switching && code.cmpVer(version, cur) <= 0) || (switching && version === cur && String(patch.channel || '') === ch)) { last = null; return { ok: true, upToDate: true, version: cur, channel: ch } }
+    if (patch.fp !== code.FP) { last = null; return { ok: true, version, full: true, url: page, why: 'nowe biblioteki – potrzebna pełna wersja', channel: ch } }
     last = patch
-    return { ok: true, version, patch: true, size: JSON.stringify(patch).length }
+    return { ok: true, version, patch: true, size: JSON.stringify(patch).length, channel: ch, switching }
   }
 
   /** Zapisz poprawkę obok i podmień (atomowo); potem przeładuj kod. */
@@ -45,7 +51,7 @@ function createUpdates (o) {
       fs.writeFileSync(f, Buffer.from(b64, 'base64'))
     }
     if (!fs.existsSync(path.join(tmp, 'core', 'app.js'))) throw new Error('niepełna poprawka')
-    fs.writeFileSync(path.join(tmp, 'poprawka.json'), JSON.stringify({ version: patch.version, fp: patch.fp, t: Date.now() }))
+    fs.writeFileSync(path.join(tmp, 'poprawka.json'), JSON.stringify({ version: patch.version, fp: patch.fp, channel: String(patch.channel || ''), t: Date.now() }))
     fs.rmSync(o.patchDir + '.stara', { recursive: true, force: true })
     if (fs.existsSync(o.patchDir)) fs.renameSync(o.patchDir, o.patchDir + '.stara')
     fs.renameSync(tmp, o.patchDir)
@@ -76,7 +82,8 @@ function createUpdates (o) {
     } catch (e) { return null }
   }
 
-  return { check: (manual) => check().catch(e => ({ ok: false, error: e.message })), apply: () => apply().catch(e => ({ ok: false, error: e.message })), revert, startup, repo }
+  const channels = () => ({ default: defaultChannel(), chosen: channel(), running: runningChannel() })
+  return { check: (manual) => check().catch(e => ({ ok: false, error: e.message })), apply: () => apply().catch(e => ({ ok: false, error: e.message })), revert, startup, repo, channels }
 }
 
 module.exports = { createUpdates }

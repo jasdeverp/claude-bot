@@ -90,6 +90,8 @@ function setup (env) {
   handle('app:info', () => info())
   handle('lab:info', () => ({ catalog: require('./defaults').LAB, lab: S().lab }))
   handle('update:check', () => env.updates.check(true))
+  // kanał aktualizacji (stara powłoka aplikacji nie zna kanałów → UI prosi o pełną wersję)
+  handle('update:channels', () => env.updates.channels ? env.updates.channels() : null)
   handle('update:apply', () => env.updates.apply())
   handle('dev:open', () => shell.openPath(env.devDir()))
   handle('view:open', () => { if (viewPort) shell.openExternal(`http://localhost:${viewPort}`); return !!viewPort })
