@@ -11,9 +11,11 @@ https://github.com/piotrekkulik2014-byte/claude-bot/archive/refs/heads/jasdeverp
 
 ## Co oddajesz – krok po kroku
 1. **Rozpakuj** zip i pracuj na CAŁYM projekcie, a nie na wycinku (skrypt wysyłki potrzebuje wszystkich plików).
-2. **Zmieniaj tylko** pliki w `app/…`, `WYDANIE.txt` i plan `PLAN-3.0.md`. Nie ruszaj: `.github/`, `build/`, `package.json`,
-   `package-lock.json`, `README.md`, `DLA-*.md`, `wyslij-na-github.command`, `uzupelnij-wersje.command`.
-   Jeśli zmiana tego wymaga – powiedz Jasiowi, że musi to zrobić Piotrek.
+2. **Co możesz zmieniać:** całą aplikację w `app/…` (wygląd, mózg bota, aktualizacje), `WYDANIE.txt`, plan `PLAN-3.0.md`,
+   `README.md`, `DO-ZROBIENIA.md` oraz biblioteki w `package.json` / `package-lock.json` (po zmianie zależności uruchom
+   `npm install`, żeby lock się zgadzał). **Czego nie ruszasz i dlaczego:** `.github/`, `build/`, `wyslij-na-github.command`,
+   `uzupelnij-wersje.command`, `LICENSE`, `DLA-*.md` – to automaty budowania i wydań wspólne dla obu kanałów oraz zasady
+   projektu; automat i tak nie wpuści takiej zmiany. Jeśli coś tam jest potrzebne – napisz, co i po co, a Jaś przekaże to Piotrkowi.
 3. **WYDANIE.txt** – pierwsze linijki (bez komentarzy `#` przed nimi):
    ```
    kanal: jasdeverp
@@ -46,7 +48,7 @@ import os, zipfile, filecmp, datetime
 ORYG = "claude-bot-jasdeverp"          # folder z rozpakowanego zipa (oryginał – nie zmieniaj go)
 NOWY = "praca"                          # kopia, w której zrobiłeś zmiany
 OPIS = "opis"                           # krótko, bez spacji, np. "taniec"
-DOZWOLONE = lambda p: p.startswith("app/") or p in ("WYDANIE.txt", "PLAN-3.0.md")
+DOZWOLONE = lambda p: p.startswith("app/") or p in ("WYDANIE.txt", "PLAN-3.0.md", "README.md", "DO-ZROBIENIA.md", "package.json", "package-lock.json")
 
 zmienione = []
 for root, _, files in os.walk(NOWY):

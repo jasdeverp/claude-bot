@@ -10,8 +10,9 @@ Bot ma własny „mózg” (instynkty → polecenia → zadania → praca w tle)
 `jasdeverp`**: swoją gałąź i swoje wydania `jasdeverp-v1.0.0`, `1.0.1`… na tej samej stronie Releases.
 
 ## Zasady (automat ich pilnuje)
-1. Zmieniasz **tylko** pliki w `app/…`, `WYDANIE.txt` oraz plan `PLAN-3.0.md` (zrobione punkty oznaczaj ✅). Pliki `.github/`, `build/`, `package.json`,
-   `package-lock.json`, `README.md`, ten plik – zmienia tylko Piotrek. Prośba z takimi zmianami zostanie odrzucona.
+1. Możesz zmieniać całą aplikację (`app/…` – wygląd, mózg bota, aktualizacje), a także `WYDANIE.txt`, plan `PLAN-3.0.md`,
+   `README.md`, `DO-ZROBIENIA.md` i biblioteki (`package.json`, `package-lock.json`). Nie zmieniasz tylko automatów budowania
+   i wydań (`.github/`, `build/`, skrypty wysyłki) oraz `LICENSE` i `DLA-*.md` – są wspólne dla Ciebie i Piotrka, więc pilnuje ich automat.
 2. `WYDANIE.txt` musi mieć linijkę `kanal: jasdeverp`. Nie zmieniaj jej.
 3. Nie masz dostępu do repozytorium Piotrka – i nie potrzebujesz. Skrypt sam robi Twoją kopię (fork)
    i wysyła prośbę o zmiany do gałęzi `jasdeverp`. Automat ją sprawdza, wlewa i robi wydanie.

@@ -78,7 +78,7 @@ if [ "$JA" != "$WLASCICIEL" ]; then
   git reset -q --soft "origin/$GALAZ"
   git add -A
   if git diff --cached --quiet; then echo "→ Brak zmian względem kanału $GALAZ na GitHubie – nie ma czego wysłać."; exit 0; fi
-  ZMIANY_POZA="$(git diff --cached --name-only | grep -vE '^(app/.+|WYDANIE\.txt|PLAN-3\.0\.md)$' || true)"
+  ZMIANY_POZA="$(git diff --cached --name-only | grep -vE '^(app/.+|WYDANIE\.txt|PLAN-3\.0\.md|README\.md|DO-ZROBIENIA\.md|package\.json|package-lock\.json)$' || true)"
   if [ -n "$ZMIANY_POZA" ]; then
     echo "✗ Te pliki może zmieniać tylko $WLASCICIEL – cofnij w nich zmiany:"; echo "$ZMIANY_POZA"
     echo "  (najprościej: pobierz najnowszy kod kanału i przenieś do niego tylko swoje zmiany z app/)"; exit 1
