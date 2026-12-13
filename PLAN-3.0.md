@@ -1,0 +1,66 @@
+# Plan: Claude Bot 3.0.0 – nowe jądro
+
+## Numeracja wersji (zasada Piotrka)
+- **X.0.0** – duża aktualizacja: zmiana jądra albo sposobu działania (następna: **3.0.0**)
+- **X.Y.0** – wersja z nowymi funkcjami albo mocno ulepszonymi starymi (2.6.0, 2.7.0, …)
+- **X.Y.Z** – wersja poprawkowa, same błędy (2.5.1, 2.5.2, …)
+- Numer nadaje GitHub sam przy wysyłce: w `WYDANIE.txt` jest tylko rodzaj (`poprawka` / `aktualizacja` / `duza`), a GitHub podbija ostatnie wydanie. Nazwy zipów są robocze; to, co naprawdę jest na GitHubie, widać po tagach.
+
+## Droga do 3.0.0
+Około 5 wersji funkcyjnych: **2.6 → 2.7 → 2.8 → 2.9 → 3.0.0**. Jeśli będzie trzeba, dochodzą kolejne 2.x (2.10, …), zanim nowe jądro będzie gotowe.
+Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikiem w zakładce „Alfa”. W 3.0 nie ma skoku w ciemno, tylko złożenie sprawdzonych części.
+
+| Wersja | Kawałek nowego jądra (przygotowanie) | Status |
+|---|---|---|
+| 2.5 | algorytmy wersjonowane (Alfa), niebezpieczne bloki z kosztem, zdjęcia oczami bota, porządek po pathfinderze | ✅ |
+| 2.6 | **Przetrwanie i porządek**: schronienie na noc, mądry powrót po rzeczy, instynkt upadku, „najpierw zniszcz, potem idź”, pamięć świata po odcisku (nie po adresie), strefy miast/wsi, kreatywny bez odruchów, domy symetryczne i bez dziur, budowa „najbliższy blok” | ✅ |
+| 2.7 | **Percepcja**: dźwięki z serwera (syk creepera, kroki, wybuchy), źródło obrażeń przy każdym trafieniu; **test na prawdziwym serwerze w GitHub Actions** | plan |
+| 2.8 | **Bloki ze stanem** (schody, półbloki, szyby, drzwi, zapadnie z kierunkiem) + format schematu → początek „mistrza budowy” (palety, dachy, symetria) | plan |
+| 2.9 | **Planer celów** (GOAP, każda porażka = brakujący warunek) + **kanały akcji** (nogi, ręce, głowa, czat osobno) | plan |
+| 3.0.0 | złożenie: nowy harmonogram (kanały + planer), własna warstwa ruchu, model świata ze zdarzeniami | cel |
+
+## Błędy łatwe (naprawialne w 2.x)
+- Drzwi poza zasięgiem ręki (bot odbiegł sprintem): wrócić i zamknąć.
+- Indeks metadanych „zapalony creeper” zgadywany (15–17); sprawdzić dla 26.1 na prawdziwym serwerze.
+- Małe modele (Ollama) czasem nie dają poprawnego JSON-a: lepsza naprawa odpowiedzi.
+- Szept: nie każdy serwer ma `/msg` (bywa `/tell`, `/w`), więc dobierać komendę.
+- Świat LAN wpuszcza tylko konta Minecraft; jasny komunikat już jest, ewentualnie instrukcja moda.
+- Podnoszenie: zbierać dane z dziennika „zostało N” i poprawiać konkretne przypadki.
+- Strategia „po rzeczy po śmierci” i nowe style domów: niesprawdzone w prawdziwej grze, wymagają testów. *(13.12: style działają – postawił 2 domy; odbiór rzeczy po śmierci NIE działa, patrz niżej.)*
+- ✅ (2.6.0) **[13.12] Najpierw niszcz, potem idź.** Bot wchodzi w krzak (jagody itp.), a dopiero potem go niszczy. Przed KAŻDYM krokiem: sprawdzić bloki na drodze (nogi + głowa następnego pola); niebezpieczny i łatwy do zniszczenia → zniszczyć w ułamku sekundy, potwierdzić, że zniknął, dopiero wtedy wejść. Po cichu, bez komunikatu.
+- ✅ (2.6.0) **[13.12] Blok na wysokości głowy po skosie blokuje przejście.** Przejście po przekątnej, gdy na skosie na wysokości głowy jest blok: bot staje. Uwzględnić w ruchu (obejść albo zniszczyć ten blok).
+- ✅ (2.6.0) **[13.12] Sprzątanie bez bałaganu.** Bot postawił nowy „fundament” (rusztowanie), żeby zniszczyć stare bloki, i zostawił więcej bałaganu niż było. Niszczenie wysoko: najpierw sięgnąć z ziemi/skosu, rusztowanie tylko gdy trzeba i zawsze usunąć po sobie (bloki tymczasowe).
+- ✅ (2.6.0) **[13.12] Instynkt: upadek przed niszczeniem.** Zanim zniszczy blok pod sobą / zejdzie z wysokości: policzyć wysokość spadku, obrażenia (wysokość − 3 = tyle pół-serduszek, minus ochrona butów), porównać z HP; za dużo → zejść inaczej (schodki, woda, filar w dół).
+- ✅ (2.6.0) **[13.12] Zawieszenie → szybkie zdjęcie i analiza.** Gdy bot stoi w miejscu dłużej niż kilka sekund przy zadaniu ruchu: zrobić zdjęcie oczami (eye) + sprawdzić bloki wokół, ustalić, który blok blokuje drogę, i go zniszczyć (z zasadami ochrony budowli).
+
+- ✅ (2.6.0) Po zmianie adresu serwera bot „zapominał” domy i bloki robocze (pamięć była przypisana do adresu) → teraz do odcisku świata.
+- ✅ (2.6.0) Pętla śmierci w nocy (ginął co 20–30 s bez niczego) → noc + brak broni i zbroi = schronienie; po rzeczy tylko, gdy są warte ryzyka.
+- ✅ (2.6.0) Krzywe okna (parzyste wymiary = brak środka) → prostokąty o nieparzystych bokach, okna lustrzanie.
+- ✅ (2.6.0) Narzędzie do skali pracy (rozbiórka/sprzątanie/wycinka ≥ 6 bloków → siekiera/kilof od razu, przy dużej pracy kamienna).
+- (2.5.6, do sprawdzenia w grze) **Wolne kopanie (~5× dłużej):** mineflayer uznawał blok za wykopany, zanim serwer go zniszczył. Teraz czeka na potwierdzenie serwera i zapisuje w dzienniku „kopanie wolne: … w ręce …, na ziemi …”. Jeśli dalej wolno – z tych wpisów będzie widać przyczynę (np. serwer nie widzi narzędzia w ręce).
+- Podnoszenie: przedmioty nie do dojścia pomijane przez 3 min (wcześniej co 20 s ta sama próba).
+
+- ✅ (2.6.1) **[13.12] Pomijane bloki przy szybkim budowaniu.** To nie wina rusztowań: bot czasem stawia za szybko i jakiś blok „przepada” (serwer go nie postawił, a bot uznał, że stoi – tak jak było z kopaniem). Nie zwalniać budowy, tylko: każdy postawiony blok potwierdzony przez serwer (czekać na aktualizację bloku, nie wierzyć sobie), po każdej warstwie/ścianie szybkie sprawdzenie i dołożenie brakujących, zanim pójdzie wyżej.
+
+- ✅ (2.6.1) Dom na kupie ziemi w innym domu → miejsce tylko na naturalnym gruncie pod gołym niebem, z odstępem od domów.
+- ✅ (2.6.1) Kreatywny: lot zamiast chodzenia; z komendami /setblock i /fill (także w planach AI).
+
+## Błędy ciężkie (do usunięcia dopiero nowym jądrem)
+1. **Jedno ciało = jedna rzecz naraz.** Odruch przerywa zadanie, zadanie to jedna długa funkcja. Nie da się jeść w biegu ani trzymać tarczy przy budowaniu. *3.0: kanały akcji + harmonogram (utility AI / drzewo zachowań).*
+2. **Problem → rozwiązanie tylko w wybranych miejscach** (materiały, narzędzia, jedzenie). Inne porażki (brak drogi, ciemno, pełny ekwipunek, za dużo wrogów) obsługują osobne łatki. *3.0: ogólny planer celów: każda porażka to brakujący warunek z własnym rozwiązaniem.*
+3. **Ruch oparty na cudzym pathfinderze z łatkami** (drzwi, koszty niebezpieczeństwa, rusztowania, zakazy wejścia). *3.0: własna warstwa ruchu z jednym modelem kosztów i ponownym planowaniem w biegu.*
+4. **Kto postawił blok – zgadywane po odległości gracza.** Stąd pomyłki: cudze bloki brane za własne i odwrotnie. *3.0: model świata ze zdarzeniami (pakiety: machnięcie ręką, trzymany blok, dźwięk stawiania).*
+5. **Budowanie z ręcznie pisanych planów bez stanów bloków.** Brak schodów i półbloków, więc ograniczone piękno. *3.0: silnik schematów + biblioteka stylów + kolejność stawiania wg podparcia + sprawdzanie zdjęciami.*
+6. **Walka na heurystykach co tick – bot nadal często ginie.** [13.12] Nie umie odzyskać rzeczy po śmierci, a prawdziwy gracz wróciłby z pół serduszka, ale żywy. *3.0: bot jak prawdziwy, bardzo dobry gracz – przestudiować, jak gracze się poruszają (strafe, w-tap, skoki z krytykiem, dystans, tarcza), jak atakują (timing cooldownu, kombinacje), od czego i kiedy uciekają (próg życia, grupy, creepery, łucznicy), jak się leczą w walce (jedzenie w biegu, odwrót, filar), jak odzyskują rzeczy (przygotowanie, światło, zbroja, wejście i szybki odwrót). Przewidywanie ruchu potworów, pozycjonowanie, taktyka grupowa, mikstury.*
+7. **Flagi algorytmów rozsiane po kodzie (`U.flag`).** *3.0: algorytmy jako wymienne moduły z wersjami (Alfa przełącza moduł, a nie pojedyncze `if`).*
+8. **Testy tylko w udawanym świecie.** *3.0: stały test na prawdziwym serwerze przy każdym wydaniu.*
+
+## Pomysły do 3.0 (zbierane na bieżąco)
+- Pamięć długoterminowa „lekcji”: co się nie udało gdzie i dlaczego, żeby nie powtarzać.
+- Kilka botów współpracujących (podział pracy).
+- Tryb „mistrz budowy”: projekt → makieta (zdjęcia) → akceptacja właściciela → budowa.
+- [13.12] **Farmy:** nauczyć kilku podstawowych farm (pszenica/marchew z wodą, trzcina, drzewa, kurczaki, prosta farma potworów/żelaza) – jako schematy + kolejność budowy + dbanie o okolicę.
+- [13.12] **Mistrz budowy (3.0):** domy jak od prawdziwych budowniczych – symetria, prostokątna bryła, a charakter daje DACH (schody i półbloki na skosach, okap, kalenica). Biblioteka przykładowych budowli w różnych stylach (zdjęcia z internetu → opis proporcji i palety), palety bloków używane przez budowniczych (np. świerk + ciemny dąb + bruk + kamienne cegły; dąb + brzoza + andezyt…), detale: belki z kłód na narożnikach i nad oknami, ramy okien, fundament z innego materiału, kominy, ganek. Projekt sprawdzany kostką zdjęć przed i po budowie.
+- [13.12] **Instynkt „etap gry”:** bot zna liczbę dni w świecie i swój dobytek (zbroja, narzędzia, jedzenie, baza) → ocenia, czy jest „do przodu” czy „w tyle” względem typowego postępu, i sam podpowiada sobie, czym się zająć (np. dzień 5 bez żelaza → kopalnia; brak łóżka → łóżko przed nocą).
+  Tempo z graczem: w tyle → coraz wyraźniej popędza i proponuje, co robić („jesteśmy w tyle – chodźmy po żelazo?”) i sam pracuje, żeby wyrównać/wyprzedzić; normalnie → wykonuje polecenia, a bez poleceń dba o okolicę; do przodu → „możemy odpocząć, ale jak chcesz, to lecimy dalej”.
+- [13.12] Testy walki: Piotrek wyłączył spawn potworów na świecie testowym, bo bot ciągle ginął – walkę testować osobno, gdy będzie gotowa nowa wersja.

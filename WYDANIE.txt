@@ -1,0 +1,11 @@
+# RODZAJ WYDANIA – numer wersji nadaje GitHub sam (od ostatniego wydania w Releases):
+#   poprawka      → np. 2.5.2 → 2.5.3   (same naprawy błędów)
+#   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
+#   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
+rodzaj: poprawka
+
+# Co nowego (trafia do opisu wydania na GitHubie):
+- Miejsce na dom tylko na naturalnym gruncie pod gołym niebem (nie na kupie ziemi, nie na podłodze/dachu innego domu, z odstępem od domów); zdjęcie wybranego miejsca (widok/miejsce-budowy.png)
+- Nie pomija bloków: każdy blok potwierdzony przez serwer (i poprawiany, gdy serwer go cofnie), po każdej warstwie sprawdzenie i dołożenie brakujących
+- Kreatywny: lata do bloków zamiast chodzić (koniec z „nie dosięgam”); z eksperymentem „komendy” każde stawianie/kopanie to /setblock, a obszar to jedno /fill – także w planach od AI
+- Kreatywny bez włączonych komend: bot raz podpowiada, gdzie je włączyć

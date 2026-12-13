@@ -1,0 +1,136 @@
+'use strict'
+// Test na sucho eksperymentu „komendy”: budowa /fill i /setblock z OP, brak uprawnień = budowa normalna, komendy tylko od właściciela, tryb kreatywny.
+const assert = require('assert')
+const fs = require('fs'); const os = require('os'); const path = require('path')
+const { makeBot, flat, Vec3 } = require('./fake')
+const U = require('../lib/util'); U.setOwner('Piotrek')
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cb11-')); U.init(tmp)
+const { createStore } = require('../lib/store')
+const { pathfinder } = require('mineflayer-pathfinder')
+const { createCore } = require('../lib/core')
+let ok = 0
+const T = async (name, fn) => { try { await fn(); ok++; console.log('✓ ' + name) } catch (e) { console.log('✗ ' + name + ': ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); process.exitCode = 1 } }
+const sleep = (ms) => new Promise(r => setTimeout(r, ms))
+
+const bot = makeBot(); flat(bot, 24); pathfinder(bot)
+const reg = bot.registry
+const Recipe = require('prismarine-recipe')(reg).Recipe
+// ekwipunek i crafting jak w grze (przepisy z danych 26.1)
+const inv = new Map()
+const give = (name, n) => inv.set(name, (inv.get(name) || 0) + n)
+bot.inventory.items = () => [...inv].filter(([, n]) => n > 0).map(([name, count]) => ({ name, count, type: reg.itemsByName[name].id }))
+bot.inventory.count = (id) => inv.get(reg.items[id].name) || 0
+bot.inventory.emptySlotCount = () => 30
+const can = (r) => (r.delta || []).every(d => d.count >= 0 || bot.inventory.count(d.id) >= -d.count)
+bot.recipesAll = (id, meta, table) => Recipe.find(id, null).filter(r => table || !r.requiresTable)
+bot.recipesFor = (id, meta, n, table) => bot.recipesAll(id, meta, table).filter(can)
+bot.craft = async (r) => { for (const d of r.delta) give(reg.items[d.id].name, d.count) }
+const dug = []
+bot.dig = async (b) => { dug.push(b.name); const drop = (reg.blocks[b.type].drops || [])[0]; bot.setBlock(b.position, 'air'); if (drop != null) give(reg.items[typeof drop === 'object' ? drop.drop : drop].name, 1) }
+bot.placeBlock = async (ref, face) => { bot.setBlock(ref.position.plus(face), bot.heldItem.name); give(bot.heldItem.name, -1) }
+bot.equip = async (it) => { bot.heldItem = it }
+
+const store = createStore(U.MEM)
+const settings = { lab: { algo: '2.2' } }
+const c = createCore(bot, store, { CFG: { leashFar: 100, leashNear: 60 }, flags: { idleWork: false }, settings: () => settings })
+c.chat.gap = 5; c.act.settleMs = 0
+const standable = (p) => c.move.fits(p)
+c.move.pf = async (sig, goal) => {
+  for (let r = 0; r <= 8; r++) for (let dx = -r; dx <= r; dx++) for (let dy = -3; dy <= 3; dy++) for (let dz = -r; dz <= r; dz++) {
+    const p = new Vec3(Math.floor(goal.x || 0) + dx, Math.floor(goal.y != null ? goal.y : 64) + dy, Math.floor(goal.z || 0) + dz)
+    if (standable(p) && goal.isEnd(p)) { bot.entity.position = p.offset(0.5, 0, 0.5); await sleep(2); return { ok: true } }
+  }
+  return { ok: false, why: 'brak miejsca (test)' }
+}
+const tree = (x, z, h) => { for (let y = 64; y < 64 + h; y++) bot.setBlock(new Vec3(x, y, z), 'oak_log', null, true) }
+const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: {}, cp: {}, args: {} })
+
+
+
+// udawany serwer: wykonuje /fill i /setblock (gdy bot ma OP)
+let op = true; const sent = []
+bot.chat = (s) => {
+  bot._said = (bot._said || []).concat([s])
+  if (!s.startsWith('/')) return
+  sent.push(s); if (!op) return
+  const a = s.slice(1).split(' '); const n = (i) => Number(a[i])
+  const block = (t) => { const m = t.match(/^([a-z_]+)(\[(.*)\])?$/); const props = {}; if (m[3]) for (const kv of m[3].split(',')) { const [k, v] = kv.split('='); props[k] = v === 'true' ? true : v === 'false' ? false : v } return [m[1], m[3] ? props : null] }
+  if (a[0] === 'setblock') { const [nm, pr] = block(a[4]); try { bot.setBlock(new Vec3(n(1), n(2), n(3)), nm, pr) } catch (e) { bot.setBlock(new Vec3(n(1), n(2), n(3)), nm) } }
+  if (a[0] === 'fill') {
+    const [nm] = block(a[7]); const onlyAir = a[8] === 'replace' && a[9] === 'air'
+    for (let x = Math.min(n(1), n(4)); x <= Math.max(n(1), n(4)); x++) for (let y = Math.min(n(2), n(5)); y <= Math.max(n(2), n(5)); y++) for (let z = Math.min(n(3), n(6)); z <= Math.max(n(3), n(6)); z++) {
+      const p = new Vec3(x, y, z); const cur = bot.blockAt(p); if (onlyAir && cur && cur.name !== 'air') continue; bot.setBlock(p, nm)
+    }
+  }
+}
+c.chat.cmdGap = 1
+
+;(async () => {
+  await sleep(150)
+  await T('z OP: dom komendami w chwilę, każdy blok sprawdzony, zadanie gotowe', async () => {
+    settings.lab.commands = true
+    bot.players.Piotrek = { username: 'Piotrek', entity: { position: new Vec3(0.5, 64, -8.5), height: 1.8, type: 'player', username: 'Piotrek', isValid: true } }
+    const t0 = Date.now()
+    const done = new Promise(res => { const h = (ev) => { if (ev.type === 'job_done' && ev.kind === 'build') { U.bus.off('event', h); res(ev) } }; U.bus.on('event', h) })
+    c.brain.add('build', { plan: 'dom', wood: 'oak' }, { by: 'bot-local', for: 'Piotrek', label: 'buduję dom' })
+    const ev = await Promise.race([done, sleep(40000).then(() => null)])
+    assert(ev && ev.ok, 'zadanie: ' + JSON.stringify(ev))
+    assert(sent.some(s => s.startsWith('/fill')) && sent.length < 80, 'komend: ' + sent.length)
+    assert(Date.now() - t0 < 30000)
+    const b = c.world.buildings().find(x => x.made === 'Claude'); assert(b && b.status === 'gotowy', JSON.stringify(b && b.status))
+  })
+  await T('bez OP: zauważa brak uprawnień i mówi, że buduje normalnie', async () => {
+    op = false; sent.length = 0
+    const cpj = { id: 77, kind: 'build', for: 'Piotrek', by: 'bot-local', grants: {}, cp: { origin: [12, 64, 12], wood: 'oak' }, args: { plan: 'dom', wood: 'oak' } }
+    c.world.addBuilding({ name: 'test', owner: 'Piotrek', made: 'Claude', plan: 'dom', wood: 'oak', origin: [12, 64, 12], min: [11, 64, 11], max: [17, 72, 17], doors: [] })
+    const said0 = (bot._said || []).length
+    const sig = U.signal(); setTimeout(() => sig.abort('test'), 4500)
+    await c.JOBS.build.run(c, cpj, sig).catch(() => {})
+    assert((bot._said || []).slice(said0).some(s => /uprawnie/.test(s)), (bot._said || []).slice(-3).join(' | '))
+    op = true
+  })
+  await T('strefa miasta: rogi od właściciela, w strefie nie kopie ziemi; kreatywny bez odruchów', async () => {
+    bot.players.Piotrek.entity.position = new Vec3(-20.5, 64, -20.5)
+    assert(/Róg A miasta „Kokosowo”/.test(c.commands.handle('róg A miasta Kokosowo').reply || ''))
+    bot.players.Piotrek.entity.position = new Vec3(-5.5, 64, -5.5)
+    c.commands.handle('róg C miasta Kokosowo')
+    assert.strictEqual(c.world.townAt(new Vec3(-10, 64, -12)), 'kokosowo')
+    assert(c.world.keepPretty(new Vec3(-10, 63, -12), 'grass_block') && !c.world.keepPretty(new Vec3(-10, 50, -12), 'stone'))
+    assert(/kokosowo/i.test(c.commands.handle('jakie miasta').reply || ''))
+    bot.game.gameMode = 'creative'; assert(c.creative() && c.instinct.check(null) === null && c.needs(null) === null)
+    bot.game.gameMode = 'survival'
+  })
+  await T('kreatywny + komendy: stawianie /setblock, obszar jednym /fill (zadanie właściciela)', async () => {
+    settings.lab.commands = true; bot.game.gameMode = 'creative'; const had = bot.creative; bot.creative = bot.creative || {}; c._cmdPerm = true
+    sent.length = 0
+    const job = { id: 900, kind: 'plan', by: 'sonnet', for: 'Piotrek', grants: {}, cp: {} }
+    const r = await c.act.place(U.signal(), { pos: [30, 64, 30], item: 'stone' }, job)
+    assert(r.ok && r.cmd && sent.some(x => x.startsWith('/setblock 30 64 30 stone')), JSON.stringify(r) + ' ' + sent.join(' | '))
+    const r2 = await c.act.placeArea(U.signal(), { from: [30, 65, 30], to: [32, 66, 31], item: 'oak_planks' }, job)
+    assert(r2.ok && r2.cmd && sent.some(x => x.startsWith('/fill 30 65 30 32 66 31 oak_planks')), JSON.stringify(r2) + ' ' + sent.join(' | '))
+    const own = { id: 901, kind: 'plan', by: 'bot', for: 'baza', grants: {}, cp: {} }; assert(!c.act.useCmds(own), 'własny pomysł bota – bez komend')
+    bot.game.gameMode = 'survival'; bot.creative = had
+  })
+  await T('komendy przez bota tylko od właściciela', async () => {
+    sent.length = 0
+    bot.players.Kolega = { username: 'Kolega', entity: { position: new Vec3(2, 64, 2), height: 1.8, type: 'player', username: 'Kolega', isValid: true } }
+    bot.emit('chat', 'Kolega', 'Claude komenda: time set day'); await sleep(80)
+    assert(!sent.length, 'kolega nie może: ' + sent.join(','))
+    bot.emit('chat', 'Piotrek', 'komenda: time set day'); await sleep(80)
+    assert(sent.includes('/time set day'), sent.join(','))
+    settings.lab.commands = false; sent.length = 0
+    bot.emit('chat', 'Piotrek', 'komenda: time set night'); await sleep(80)
+    assert(!sent.length, 'wyłączone = nic')
+  })
+  await T('tryb kreatywny: brakujący blok bierze z ekwipunku kreatywnego (nie zbiera)', async () => {
+    settings.lab.commands = true; bot.game.gameMode = 'creative'
+    const given = []
+    bot.creative = { setInventorySlot: async (slot, item) => { given.push(item.name); give(item.name, item.count) } }
+    inv.clear()
+    const r = await c.act.obtain(null, { item: 'stone_bricks', count: 10 }, job('prim'))
+    assert(r.ok && given.includes('stone_bricks') && inv.get('stone_bricks') >= 10, JSON.stringify([r, given]))
+    bot.game.gameMode = 'survival'; settings.lab.commands = false
+  })
+  console.log(`\n${ok} testów OK`)
+  c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)
+})()
