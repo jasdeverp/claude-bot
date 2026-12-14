@@ -34,6 +34,7 @@ const store = createStore(U.MEM)
 const settings = { lab: { algo: '2.2' } }
 const c = createCore(bot, store, { CFG: { leashFar: 100, leashNear: 60 }, flags: { idleWork: false }, settings: () => settings })
 c.chat.gap = 5; c.act.settleMs = 0
+const walk = c.move.pf
 const standable = (p) => c.move.fits(p)
 c.move.pf = async (sig, goal) => {
   for (let r = 0; r <= 8; r++) for (let dx = -r; dx <= r; dx++) for (let dy = -3; dy <= 3; dy++) for (let dz = -r; dz <= r; dz++) {
@@ -264,6 +265,46 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     assert.strictEqual(cost(), 0)
     c.world.updateBuilding(b.id, { noEnter: true })
     assert(cost() >= 1e6, 'zakaz: ' + cost())
+  })
+  await T('2.9: nogi idą podczas jedzenia, a ręce są zwolnione przed dalszą pracą', async () => {
+    const { GoalBlock } = c.move.goals
+    const original = { moving: bot.pathfinder.isMoving, goto: bot.pathfinder.goto, consume: bot.consume, look: bot.look }
+    const oldHands = c.move.walkHands
+    const pos = new Vec3(4, 64, 5)
+    let moved = false
+    try {
+      bot.entity.position = new Vec3(0, 64, 0)
+      bot.food = 10
+      bot.pathfinder.isMoving = () => true
+      bot.pathfinder.goto = async () => {
+        assert.equal(c.move.handsBusy, 'eat')
+        await sleep(220)
+        assert.equal(bot.heldItem.name, 'bread')
+        bot.entity.position = pos
+        moved = true
+      }
+      bot.look = () => assert.fail('jedzenie przejęło głowę')
+      bot.consume = async () => {
+        assert.equal(moved, false)
+        await sleep(170)
+        bot.food += 5
+      }
+      c.move.walkHands = () => ({ kind: 'eat', run: sig => c.act.eatWhileWalking(sig, { name: 'bread' }) })
+      const r = await walk(U.signal(), new GoalBlock(pos.x, pos.y, pos.z), c.move.moves.safe)
+      assert(r.ok)
+      assert.equal(bot.food, 15)
+      assert.equal(c.move.handsBusy, null)
+      assert.equal(c.move.moves.walk.canOpenDoors, false)
+      assert.equal(c.move.moves.walk.canDig, false)
+      assert.deepStrictEqual(c.move.moves.walk.scafoldingBlocks, [])
+    } finally {
+      bot.pathfinder.goto = original.goto
+      bot.pathfinder.isMoving = original.moving
+      bot.consume = original.consume
+      bot.look = original.look
+      c.move.walkHands = oldHands
+      bot.food = 20
+    }
   })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)

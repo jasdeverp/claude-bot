@@ -32,6 +32,11 @@ const bakedChannel = () => String(BAKED.channel || '').trim()
 /** Wybrany kanał: app.updateChannel 'auto'/puste = kanał instalacji, 'main' = główny (''), inny = ten kanał. */
 const chosenChannel = (settings) => { const c = ((settings || {}).app || {}).updateChannel; return c == null || c === '' || c === 'auto' ? bakedChannel() : c === 'main' ? '' : String(c).trim() }
 
+const patchDirectory = (userData) => {
+  const channel = bakedChannel()
+  return path.join(userData, /^[a-z0-9_-]+$/i.test(channel) ? 'poprawka-' + channel : 'poprawka')
+}
+
 function patchInfo (patchDir) {
   const meta = readJson(path.join(patchDir, 'poprawka.json'))
   if (!meta || !fs.existsSync(path.join(patchDir, 'core', 'app.js'))) return null
@@ -45,7 +50,7 @@ function choose (o) {
   const bad = o.bad || new Set()
   if (o.devMode && !bad.has('dev') && fs.existsSync(path.join(o.devDir, 'core', 'app.js'))) {
     const meta = readJson(path.join(o.devDir, 'poprawka.json')) || {}
-    return { root: o.devDir, kind: 'dev', version: (meta.version || PKG.version) + '-dev' }
+    return { root: o.devDir, kind: 'dev', version: (meta.version || PKG.version) + '-dev', channel: meta.channel ?? bakedChannel() }
   }
   const want = o.channel != null ? o.channel : bakedChannel()
   const meta = patchInfo(o.patchDir)
@@ -74,4 +79,4 @@ function forget (root) {
   for (const k of Object.keys(require.cache)) if (pre.some(p => k.startsWith(p))) delete require.cache[k]
 }
 
-module.exports = { APP, ROOT, PKG, FP, fingerprint, choose, bakedChannel, chosenChannel, copyCode, forget, cmpVer, patchInfo, readJson }
+module.exports = { APP, ROOT, PKG, FP, fingerprint, choose, bakedChannel, chosenChannel, patchDirectory, copyCode, forget, cmpVer, patchInfo, readJson }

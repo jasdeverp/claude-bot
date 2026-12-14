@@ -29,10 +29,11 @@ function createMove (bot, world) {
         const pr = b.getProperties ? b.getProperties() : {}
         if (pr.open === true || pr.open === 'true') { b.safe = true; b.physical = false; b.openable = false } else if (pr.half === 'upper') { b.safe = true; b.physical = false } else { b.openable = true }
       }
+      if (this.walkOnly && b?.openable) b.openable = false
       if (preclear(b)) b.safe = false // nie przechodzi przez to – usuwa
       return b
     }
-    safeToBreak (block) { return preclear(block) ? true : super.safeToBreak(block) }
+    safeToBreak (block) { return !this.walkOnly && (preclear(block) || super.safeToBreak(block)) }
     // PRZEJŚCIE PO SKOSIE: biblioteka puszcza ruch po przekątnej, gdy wolna jest tylko JEDNA strona – ciało (0,6 bloku)
     // zahacza wtedy o róg bloku na wysokości głowy/stóp i bot staje. Po skosie tylko, gdy obie strony są wolne.
     getMoveDiagonal (node, dir, neighbors) {
@@ -85,6 +86,7 @@ function createMove (bot, world) {
   }
   M.moves = {
     safe: mk({ canDig: false, allow1by1towers: false }), // domyślny: bez kopania i stawiania
+    walk: mk({ walkOnly: true, canDig: false, canOpenDoors: false, scafoldingBlocks: [], allow1by1towers: false }),
     work: mk({ canDig: true, allow1by1towers: true }) // tylko gdy zadanie ma zgodę
   }
   bot.pathfinder.thinkTimeout = 10000
@@ -116,7 +118,7 @@ function createMove (bot, world) {
     wa.__doors = true; bot.activateBlock = wa
   }
   const doorTimer = setInterval(() => {
-    if (!bot.entity) return
+    if (!bot.entity || M.handsBusy) return
     const me = bot.entity.position
     for (const p of bot.findBlocks({ matching: [...doorIds], maxDistance: 3, count: 6 })) {
       const bl = bot.blockAt(p); if (!bl) continue
@@ -283,12 +285,36 @@ function createMove (bot, world) {
     } finally { clearInterval(watch); bot.clearControlStates() }
     if (sig && sig.aborted) throw new U.Abort(sig.why)
     const at = goal.isEnd(bot.entity.position.floored())
-    if (!at && why === 'utknąłem' && !o.retried) { // zaciął się: zobacz, co blokuje, usuń to albo odklinuj się i spróbuj jeszcze raz
+    if (!at && why === 'utknąłem' && !o.retried && moves !== M.moves.walk) { // zaciął się: zobacz, co blokuje, usuń to albo odklinuj się i spróbuj jeszcze raz
       if ((U.flag('stuckfix') && await M.clearBlocker(sig, goal)) || await M.unstuck(sig)) return pf(sig, goal, moves, Object.assign({}, o, { retried: true }))
     }
     return at ? { ok: true } : { ok: false, why: why || 'nie doszedłem' }
   }
-  M.pf = pf
+  M.pf = async (sig, goal, moves, o) => {
+    const hands = moves === M.moves.safe && !M.handsBusy && M.walkHands?.()
+    if (hands) {
+      // Pathfinder używa nóg i głowy, ale na tej trasie nie otwiera drzwi, nie kopie i nie stawia.
+      // Przed każdą następną akcją ręce muszą wrócić do głównego zadania.
+      const stop = U.signal()
+      let work
+      M.handsBusy = hands.kind
+      const watch = setInterval(() => {
+        if (sig?.aborted || work || !bot.pathfinder.isMoving()) return
+        work = Promise.resolve().then(() => hands.run(stop)).catch(e => { if (!e.abort) U.log('ręce w marszu: ' + e.message) })
+      }, 100)
+      let r
+      try {
+        r = await pf(sig, goal, M.moves.walk, o)
+      } finally {
+        clearInterval(watch)
+        stop.abort('koniec marszu')
+        try { await work } finally { M.handsBusy = null }
+      }
+      if (r.ok) return r
+      U.check(sig)
+    }
+    return pf(sig, goal, moves, o)
+  }
   const PF = (...a) => M.pf(...a) // przez właściwość (testy/wtyczki mogą podmienić)
 
   const near = (T, range) => (p) => p.distanceTo(T) <= range + 0.5

@@ -1,9 +1,6 @@
-# RODZAJ WYDANIA – numer wersji nadaje GitHub sam (od ostatniego wydania w Releases):
-#   poprawka      → np. 2.5.2 → 2.5.3   (same naprawy błędów)
-#   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
-#   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
-#   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
-rodzaj: poprawka
+rodzaj: aktualizacja
 
 # Co nowego
-- Plan 3.0 uzupełniony wynikami testów: kopanie „pulsami”, przepisy (blackstone), mobilny radar, łóżko, sadzenie drzew, uczciwe sprzątanie, broń i krytyki, ucieczka z zamknięcia, walka z grupą, obrona przed graczami, myślenie w bezpiecznym miejscu, mapa wiedzy, miejsca głosem – z zasadą: ulepszać istniejące skrypty zamiast dokładać nowe moduły
+- W Alfie planer celów uzupełnia rozpoznane braki i wznawia ten sam krok z limitem prób.
+- W Alfie akcje równoległe pozwalają jeść w marszu i unosić tarczę przy podejściu na budowie.
+- Przełączanie kanałów obsługuje pokrywające się numery wersji i powrót do kodu wbudowanego w aplikację.
