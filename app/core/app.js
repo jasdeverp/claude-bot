@@ -21,8 +21,9 @@ function setup (env) {
     if (!lab.pinned && lab.algo !== LAB.algos[0].id) env.saveSettings({ ...S(), lab: { ...lab, algo: LAB.algos[0].id } }) }
   const runner = new BotRunner(S, { dataDir: env.dataDir, devMode: env.devMode, codeInfo: env.codeInfo })
   // numer instalacji aplikacji (claudeShell) – rośnie tylko, gdy aktualizacja wymaga zainstalowania aplikacji od nowa
-  const appNo = (() => { try { return require.main.require('./shell/code').PKG.claudeShell || 1 } catch (e) { return 1 } })()
-  const info = () => Object.assign({}, env.codeInfo, { appNo })
+  const shellPkg = (() => { try { return require.main.require('./shell/code').PKG } catch (e) { return {} } })()
+  // wersja aplikacji = wersja pełnej instalacji (biblioteki + powłoka), kod może być nowszy z poprawki
+  const info = () => Object.assign({}, env.codeInfo, { appNo: shellPkg.claudeShell || 1, appVersion: shellPkg.version || '', fullUpdate: !!(env.updates && env.updates.full) })
   runner.on('status', (s) => send('status', Object.assign(s, { code: info() })))
   runner.on('server', (s) => send('server', s))
   runner.on('chat', (c) => send('chat', c))
@@ -90,6 +91,8 @@ function setup (env) {
   handle('app:info', () => info())
   handle('lab:info', () => ({ catalog: require('./defaults').LAB, lab: S().lab }))
   handle('update:check', () => env.updates.check(true))
+  // pełna aktualizacja przez restart (powłoka 2.8.3+); starsza aplikacja → UI odsyła do aktualizatora z GitHuba
+  handle('update:full', () => env.updates.full ? env.updates.full() : { ok: false, old: true, error: 'ta instalacja nie umie się sama podmienić – pobierz Zaktualizuj-Claude-Bot.command z GitHuba' })
   // kanał aktualizacji (stara powłoka aplikacji nie zna kanałów → UI prosi o pełną wersję)
   handle('update:channels', () => env.updates.channels ? env.updates.channels() : null)
   handle('update:apply', () => env.updates.apply())

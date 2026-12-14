@@ -71,11 +71,14 @@ const updates = createUpdates({
   getSettings: () => settings,
   current: () => current,
   reload: (why) => reloadCode(why),
-  notify: (m) => send('update', m)
+  notify: (m) => send('update', m),
+  // pełna aktualizacja: gdzie leży aplikacja (…/Claude Bot.app) – tylko w zainstalowanej wersji
+  appBundle: () => app.isPackaged && process.platform === 'darwin' ? path.resolve(process.execPath, '..', '..', '..') : null,
+  quit: () => app.quit()
 })
 
 function loadCode (resume) {
-  current = code.choose({ devMode: settings.app.devMode, devDir: devDir(), patchDir: PATCH_DIR, bad })
+  current = code.choose({ devMode: settings.app.devMode, devDir: devDir(), patchDir: PATCH_DIR, bad, channel: code.chosenChannel(settings) })
   try {
     const mod = require(path.join(current.root, 'core', 'app.js'))
     logic = mod.setup({
@@ -153,12 +156,15 @@ function createWindow () {
 
 app.whenReady().then(async () => {
   settings = loadSettings()
-  current = code.choose({ devMode: settings.app.devMode, devDir: devDir(), patchDir: PATCH_DIR, bad }) // sprawdzanie musi znać obecną wersję
-  const up = await updates.startup() // poprawka instaluje się przed startem bota
+  current = code.choose({ devMode: settings.app.devMode, devDir: devDir(), patchDir: PATCH_DIR, bad, channel: code.chosenChannel(settings) }) // sprawdzanie musi znać obecną wersję
+  const up = await updates.startup() // poprawka instaluje się przed startem bota; pełna wersja → restart
   loadCode(false)
   createWindow()
-  if (up && up.applied) setTimeout(() => send('update', { applied: up.applied }), 1500)
-  else if (up && up.full) setTimeout(() => send('update', up), 1500)
+  if (up && up.applied) setTimeout(() => send('update', { applied: up.applied, from: up.from }), 1500)
+  else if (up && up.full) {
+    // auto-aktualizacja włączona, a potrzebna pełna wersja → pobierz i uruchom ponownie (okno pokazuje postęp)
+    setTimeout(async () => { send('update', Object.assign({}, up, { auto: true })); const f = await updates.full(); if (!f.ok) send('update', Object.assign({}, up, { error: 'Pełna aktualizacja: ' + f.error })) }, 1500)
+  }
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
 })
 

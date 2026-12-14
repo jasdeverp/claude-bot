@@ -25,13 +25,16 @@ Module._initPaths()
 
 const cmpVer = (a, b) => { const x = String(a).split('.').map(Number); const y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0) } return 0 }
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')) } catch (e) { return null } }
-const updateChannel = () => {
-  const name = String(readJson(path.join(APP, 'update-repo.json'))?.channel || '').trim()
-  return /^[a-z0-9_-]+$/i.test(name) ? name : ''
-}
+
+// KANAŁY: z którego kanału jest ta instalacja (wbudowane przy budowaniu) i który wybrał użytkownik (Alfa)
+const BAKED = readJson(path.join(APP, 'update-repo.json')) || {}
+const bakedChannel = () => String(BAKED.channel || '').trim()
+/** Wybrany kanał: app.updateChannel 'auto'/puste = kanał instalacji, 'main' = główny (''), inny = ten kanał. */
+const chosenChannel = (settings) => { const c = ((settings || {}).app || {}).updateChannel; return c == null || c === '' || c === 'auto' ? bakedChannel() : c === 'main' ? '' : String(c).trim() }
+
 const patchDirectory = (userData) => {
-  const channel = updateChannel()
-  return path.join(userData, channel ? 'poprawka-' + channel : 'poprawka')
+  const channel = bakedChannel()
+  return path.join(userData, /^[a-z0-9_-]+$/i.test(channel) ? 'poprawka-' + channel : 'poprawka')
 }
 
 function patchInfo (patchDir) {
@@ -40,19 +43,23 @@ function patchInfo (patchDir) {
   return meta
 }
 
-/** Wybierz kod: {root, kind, version}. bad = zbiór źródeł, które przy tym uruchomieniu się wysypały. */
+/** Wybierz kod: {root, kind, version, channel}. bad = zbiór źródeł, które przy tym uruchomieniu się wysypały.
+ * Numery wersji porównujemy tylko w obrębie jednego kanału (Jaś 1.0.2 to nie „starsze” od 2.8.3 – to inny kanał):
+ * poprawka z wybranego kanału wygrywa z paczką z innego kanału; poprawka z niewybranego kanału jest pomijana. */
 function choose (o) {
   const bad = o.bad || new Set()
   if (o.devMode && !bad.has('dev') && fs.existsSync(path.join(o.devDir, 'core', 'app.js'))) {
     const meta = readJson(path.join(o.devDir, 'poprawka.json')) || {}
-    return { root: o.devDir, kind: 'dev', version: (meta.version || PKG.version) + '-dev' }
+    return { root: o.devDir, kind: 'dev', version: (meta.version || PKG.version) + '-dev', channel: meta.channel ?? bakedChannel() }
   }
+  const want = o.channel != null ? o.channel : bakedChannel()
   const meta = patchInfo(o.patchDir)
   if (meta && !bad.has('patch') && meta.fp === FP) {
-    const differentChannel = meta.channel != null && meta.channel !== updateChannel()
-    if (differentChannel || cmpVer(meta.version, PKG.version) > 0) return { root: o.patchDir, kind: 'patch', version: meta.version }
+    const pch = String(meta.channel != null ? meta.channel : bakedChannel())
+    const usePatch = pch === want && (bakedChannel() !== want || cmpVer(meta.version, PKG.version) > 0)
+    if (usePatch) return { root: o.patchDir, kind: 'patch', version: meta.version, channel: pch }
   }
-  return { root: APP, kind: 'bundle', version: PKG.version }
+  return { root: APP, kind: 'bundle', version: PKG.version, channel: bakedChannel() }
 }
 
 /** Skopiuj kod (core + ui, bez testów) – do trybu dewelopera. */
@@ -72,4 +79,4 @@ function forget (root) {
   for (const k of Object.keys(require.cache)) if (pre.some(p => k.startsWith(p))) delete require.cache[k]
 }
 
-module.exports = { APP, ROOT, PKG, FP, fingerprint, choose, copyCode, forget, cmpVer, patchInfo, readJson, updateChannel, patchDirectory }
+module.exports = { APP, ROOT, PKG, FP, fingerprint, choose, bakedChannel, chosenChannel, patchDirectory, copyCode, forget, cmpVer, patchInfo, readJson }
