@@ -68,6 +68,7 @@ function fill () {
   $('statusMessages').checked = behavior.statusMessages !== false
   $('idleWork').checked = behavior.idleWork !== false
   $('leashFar').value = behavior.leashFar || 100
+  $('plantTrees').checked = behavior.plantTrees !== false
   $('checkpointEvery').value = behavior.checkpointEvery || 1
   $('auto-join').checked = !!app.autoJoin
   $('updateRepo').value = app.updateRepo || ''
@@ -75,6 +76,7 @@ function fill () {
   showChannels()
   $('autoUpdate').checked = app.autoUpdate !== false
   $('devMode').checked = !!app.devMode
+  $('viewRefreshMs').value = String(app.viewRefreshMs || 3000)
   $('webView').checked = app.webView !== false; $('viewPort').value = app.viewPort || 3007; $('viewPort-show').textContent = app.viewPort || 3007
   showProvider(); showLan()
   refreshModels(models.ollama || ai.model)
@@ -95,7 +97,7 @@ function collect () {
     bot: { ...S.bot, username: val('username') || 'Claude', owner: val('owner'), obeyOthers: chk('obeyOthers'), auth: $('auth').value, aliases: list('aliases') },
     ai: {
       ...S.ai, provider: p, models, keys,
-      model: p === 'claude-app' ? 'claude (aplikacja)' : models[p],
+      model: p === 'chatgpt-app' ? 'ChatGPT (Codex)' : p === 'claude-app' ? 'claude (aplikacja)' : models[p],
       ollamaUrl: val('ollamaUrl'), baseUrl: val('baseUrl'),
       thinking: { enabled: chk('think-on'), level: $('think-level').value },
       customPrompt: $('customPrompt').value.slice(0, 2000),
@@ -105,9 +107,9 @@ function collect () {
     },
     behavior: {
       ...S.behavior, noPrefixOwner: chk('noPrefixOwner'), ignorePlayers: list('ignorePlayers'),
-      whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
+      whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), plantTrees: chk('plantTrees'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
     },
-    app: { ...S.app, updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007 }
+    app: { ...S.app, updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007, viewRefreshMs: num('viewRefreshMs') || 3000 }
   }
 }
 
@@ -158,6 +160,7 @@ async function testModel (out) {
 $('btn-test').onclick = () => testModel('test-result')
 $('btn-test-panel').onclick = () => testModel('ai-detail')
 $('btn-open-bridge').onclick = () => claude.openBridge()
+$('btn-open-chatgpt-bridge').onclick = () => claude.openBridge()
 $('btn-save-skill').onclick = async () => { const p = await claude.saveSkill(); addLog(`Zapisano umiejętność: ${p}`) }
 $('btn-test-bridge').onclick = () => testModel('bridge-test')
 document.querySelectorAll('[data-url]').forEach(b => { b.onclick = () => claude.openUrl(b.dataset.url) })
@@ -167,7 +170,7 @@ document.querySelectorAll('[data-copy-from]').forEach(b => {
 $('note-form').onsubmit = async (e) => { e.preventDefault(); await save(); $('note-saved').textContent = 'zapisano – działa od następnej rozmowy'; setTimeout(() => { $('note-saved').textContent = '' }, 4000) }
 
 function updateAiCard () {
-  const names = { ollama: 'Lokalny (Ollama)', 'claude-app': 'Aplikacja Claude', anthropic: 'Claude API', openai: 'API OpenAI' }
+  const names = { ollama: 'Lokalny (Ollama)', 'claude-app': 'Aplikacja Claude', 'chatgpt-app': 'Aplikacja ChatGPT (Codex)', anthropic: 'Claude API', openai: 'API OpenAI' }
   $('ai-state').textContent = S.ai.enabled !== false ? names[S.ai.provider] || S.ai.provider : 'AI wyłączone'
   $('ai-detail').textContent = S.ai.provider === 'claude-app' ? 'przez folder-most' : (S.ai.model || '—')
 }
@@ -219,11 +222,11 @@ claude.onStatus(s => {
   const m = s.mind || {}
   $('bridge-state').innerHTML = m.claudeListening ? '<span class="dot ok"></span>Claude w aplikacji słucha' : '<span class="dot bad"></span>Claude w aplikacji nie słucha'
   if (S) {
-    const names = { ollama: 'Lokalny (Ollama)', 'claude-app': 'Aplikacja Claude', anthropic: 'Claude API', openai: 'API OpenAI' }
+    const names = { ollama: 'Lokalny (Ollama)', 'claude-app': 'Aplikacja Claude', 'chatgpt-app': 'Aplikacja ChatGPT (Codex)', anthropic: 'Claude API', openai: 'API OpenAI' }
     // kropka: zielona = model odpowie (Claude słucha albo model gotowy), czerwona = wybrany model nie działa (np. Ollama wyłączona), żółta = tylko proste polecenia
-    const dot = m.claudeListening || (m.thinker && m.ready !== false) ? 'ok' : m.thinker ? 'bad' : 'warn'
-    $('ai-state').innerHTML = S.ai.enabled === false ? 'AI wyłączone' : `<span class="dot ${dot}"></span>` + (m.claudeListening ? 'Claude słucha' : m.thinker ? names[S.ai.provider === 'claude-app' ? (S.ai.fallback || {}).provider : S.ai.provider] || 'model' : 'tylko proste polecenia')
-    $('ai-detail').textContent = m.thinking ? 'myśli…' : (m.claudeListening ? 'przez folder-most' : m.thinker && m.ready === false ? m.readyWhy : m.thinker ? (S.ai.provider === 'claude-app' ? 'zapasowy: ' + ((S.ai.fallback || {}).model || '') : S.ai.model || '') : S.ai.provider === 'claude-app' ? 'otwórz czat w aplikacji Claude' : '—')
+    const dot = m.claudeListening || m.chatgptListening || (m.thinker && m.ready !== false) ? 'ok' : m.thinker ? 'bad' : 'warn'
+    $('ai-state').innerHTML = S.ai.enabled === false ? 'AI wyłączone' : `<span class="dot ${dot}"></span>` + (m.chatgptListening ? 'Codex słucha' : m.claudeListening ? 'Claude słucha' : m.thinker ? names[['claude-app', 'chatgpt-app'].includes(S.ai.provider) ? (S.ai.fallback || {}).provider : S.ai.provider] || 'model' : 'tylko proste polecenia')
+    $('ai-detail').textContent = m.thinking ? 'myśli…' : (m.claudeListening || m.chatgptListening ? 'przez folder-most' : m.thinker && m.ready === false ? m.readyWhy : m.thinker ? (['claude-app', 'chatgpt-app'].includes(S.ai.provider) ? 'zapasowy: ' + ((S.ai.fallback || {}).model || '') : S.ai.model || '') : S.ai.provider === 'chatgpt-app' ? 'uruchom most w lokalnym Codex' : S.ai.provider === 'claude-app' ? 'otwórz czat w aplikacji Claude' : '—')
   }
   if (s.code) showCode(s.code)
   const key = JSON.stringify([s.doing, s.step, s.job, s.queue, s.lastFail, s.places, s.buildings, s.world])
@@ -460,7 +463,7 @@ $('w-next').onclick = async () => {
     ...S,
     server: { ...S.server, host: val('w-host'), port: num('w-port') || 25565, version: 'auto', lan: chk('w-lan') },
     bot: { ...S.bot, owner: val('w-owner'), username: val('w-username'), auth: $('w-auth').value },
-    ai: prov === 'later' ? S.ai : { ...S.ai, provider: prov, model: prov === 'ollama' ? ($('w-ollama-model').value || S.ai.model) : 'claude (aplikacja)', models: { ...(S.ai.models || {}), ollama: $('w-ollama-model').value || (S.ai.models || {}).ollama } },
+    ai: prov === 'later' ? S.ai : { ...S.ai, provider: prov, model: prov === 'ollama' ? ($('w-ollama-model').value || S.ai.model) : prov === 'chatgpt-app' ? 'ChatGPT (Codex)' : 'claude (aplikacja)', models: { ...(S.ai.models || {}), ollama: $('w-ollama-model').value || (S.ai.models || {}).ollama } },
     app: { ...S.app, autoJoin: $('w-auto').checked, configured: true }
   }
   await claude.saveSettings(S)

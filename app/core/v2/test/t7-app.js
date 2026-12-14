@@ -113,6 +113,22 @@ const wh = () => bot._whispers || []
     stop()
   })
 
+  await T('most ChatGPT: stan bota działa, wykonanie JS jest odrzucone', async () => {
+    settings.ai.provider = 'chatgpt-app'
+    const stop = bridge.serve(c, U)
+    try {
+      const run = (args) => new Promise((resolve, reject) => cp.execFile('python3', [path.join(tmp, 'cb.py'), ...args], {
+        env: { ...process.env, CLAUDE_BRIDGE: tmp, CHATGPT_BOT_BRIDGE: '1' }
+      }, (err, output) => err ? reject(err) : resolve(JSON.parse(output))))
+      assert((await run(['bot', 'state'])).ok)
+      assert((await run(['bot', 'js', 'return 1'])).ok === false)
+      assert(bridge.status(settings.ai).listening)
+    } finally {
+      settings.ai.provider = 'ollama'
+      stop()
+    }
+  })
+
   await T('poprawki bibliotek nałożone w pamięci (5 plików)', () => {
     require('mineflayer'); assert.strictEqual(require('../lib/patches').applied.size, 5)
   })

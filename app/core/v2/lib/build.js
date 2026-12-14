@@ -494,7 +494,7 @@ function createBuildJob () {
         if (r.ok && f.m === 'CHEST') cp.chest = true
       }
       // --- nowe budowanie: za każde ścięte drzewo sadzonka kawałek od domu (wygląd), nie na drodze do drzwi ---
-      if (v2 && (cp.removedTrees || []).length && !cp.replanted) {
+      if (v2 && ctx.settings?.().behavior?.plantTrees !== false && (cp.removedTrees || []).length && !cp.replanted) {
         for (const t of cp.removedTrees) {
           U.check(sig)
           const sap = act.findItem(new RegExp('^' + t.species + '_sapling$')) || act.findItem(/_sapling$/); if (!sap) break

@@ -1,7 +1,8 @@
 kanal: jasdeverp
-rodzaj: aktualizacja
-wersja: 2.9.0
+rodzaj: duza
+wersja: 3.0.0
 
 # Co nowego
-- Połączono bazę Claude Bot 2.8.9 z planerem celów i akcjami równoległymi w Alfie.
-- Zachowano pełny aktualizator z 2.8.9 i przełączanie kanałów między oddzielnymi numeracjami.
+- Jądro 3.0 w Alfie łączy planer celów i pracę w marszu. Bot przelicza krótką trasę na tym samym poziomie po zmianie bloków.
+- Lokalna sesja ChatGPT (Codex) może czytać stan i zdarzenia bota oraz odpowiadać na czacie.
+- Ustawienia podglądu i sadzenia drzew, szersze wyszukiwanie surowców w Alfie i dodatkowy tick przed zakończeniem kopania.

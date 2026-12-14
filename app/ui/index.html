@@ -101,6 +101,7 @@
     <h1>Model AI</h1>
     <div class="providers">
       <label class="prov"><input type="radio" name="provider" value="ollama"><div><b>Lokalny (Ollama)</b><small>Gemma, Qwen, Llama… za darmo, offline</small></div></label>
+      <label class="prov"><input type="radio" name="provider" value="chatgpt-app"><div><b>Aplikacja ChatGPT (polecana na kanale Jasia)</b><small>Lokalny Codex · podgląd bota i rozmowa</small></div></label>
       <label class="prov"><input type="radio" name="provider" value="claude-app"><div><b>Aplikacja Claude</b><small>Twoja subskrypcja, bez klucza API</small></div></label>
       <label class="prov"><input type="radio" name="provider" value="anthropic"><div><b>Claude API</b><small>klucz z console.anthropic.com</small></div></label>
       <label class="prov"><input type="radio" name="provider" value="openai"><div><b>API zgodne z OpenAI</b><small>OpenAI, OpenRouter, Groq, LM Studio</small></div></label>
@@ -109,6 +110,12 @@
     <div class="form" data-for="ollama">
       <label>Adres Ollamy <input id="ollamaUrl"></label>
       <label>Model <div class="row"><select id="ollamaModel"></select><button type="button" id="btn-refresh-models">Odśwież listę</button></div></label>
+    </div>
+    <div class="form" data-for="chatgpt-app">
+      <p>Zapisz ustawienia. W lokalnej sesji Codex w aplikacji ChatGPT otwórz folder mostu i poproś o wykonanie poniższego polecenia w tym folderze.</p>
+      <div class="row"><button type="button" id="btn-open-chatgpt-bridge">Pokaż folder mostu</button></div>
+      <div class="copyline"><code id="chatgpt-command">CHATGPT_BOT_BRIDGE=1 CLAUDE_BRIDGE="$PWD" python3 cb.py bot state</code><button type="button" class="copy" data-copy-from="chatgpt-command">Kopiuj</button></div>
+      <p class="muted">Aby sprawdzić nowe zdarzenia, użyj w tym poleceniu <code>wait 60</code> zamiast <code>bot state</code>. Sesję Codex uruchamiasz ręcznie.</p>
     </div>
     <div class="form" data-for="claude-app">
       <div class="guide">
@@ -192,6 +199,7 @@
       <h3>Praca</h3>
       <label class="switch"><input type="checkbox" id="idleWork"><span></span> Bez zadań robi coś pożytecznego (lista, chleb, farma, skrzynia, dom, drewno)</label>
       <label>Wraca bliżej ciebie, gdy odejdzie dalej niż (bloków) <input id="leashFar" type="number" min="20" max="500"></label>
+      <label class="switch"><input type="checkbox" id="plantTrees"><span></span> Sadź drzewa po ścięciu</label>
       <label>Przy budowie zapisuj postęp co tyle bloków (1 = każdy blok: najdokładniej, trochę wolniej) <input id="checkpointEvery" type="number" min="1" max="20"></label>
       <h3>Myślenie</h3>
       <label class="switch"><input type="checkbox" id="aiEnabled"><span></span> Używaj modelu AI (bez niego działają tylko gotowe polecenia)</label>
@@ -235,6 +243,7 @@
       <div class="row"><button id="btn-update-check">Sprawdź teraz</button><button class="primary hidden" id="btn-update-apply">Dodaj poprawkę</button><span class="muted" id="update-result"></span></div>
       <h3>Podgląd „co widzi AI”</h3>
       <label class="switch"><input type="checkbox" id="webView"><span></span> Strona w przeglądarce (tylko na tym komputerze): stan, sytuacja, pamięć, mapa na żywo, zdarzenia i dokładna rozmowa z modelem</label>
+      <label>Odświeżanie mapy <select id="viewRefreshMs"><option value="500">0,5 s</option><option value="1000">1 s</option><option value="3000">3 s</option><option value="5000">5 s</option></select></label>
       <label>Port <input id="viewPort" type="number" min="1024" max="65535"></label>
       <div class="row"><button type="button" id="btn-aiview">Otwórz podgląd</button><span class="muted">http://localhost:<span id="viewPort-show">3007</span></span></div>
       <h3>Tryb dewelopera (szybkie poprawki)</h3>
@@ -281,6 +290,7 @@
       <h2>Mózg bota</h2>
       <label class="prov"><input type="radio" name="w-provider" value="ollama" checked><div><b>Lokalny (Ollama)</b><small>za darmo, offline – potrzebna aplikacja Ollama</small></div></label>
       <div class="row" id="w-ollama"><select id="w-ollama-model"></select><button type="button" id="w-refresh">Odśwież</button></div>
+      <label class="prov"><input type="radio" name="w-provider" value="chatgpt-app"><div><b>Aplikacja ChatGPT (polecana na kanale Jasia)</b><small>Lokalny Codex · instrukcja w zakładce Model AI</small></div></label>
       <label class="prov"><input type="radio" name="w-provider" value="claude-app"><div><b>Aplikacja Claude</b><small>Twoja subskrypcja, bez klucza</small></div></label>
       <label class="prov"><input type="radio" name="w-provider" value="later"><div><b>Ustawię później</b><small>API (Claude/OpenAI) skonfigurujesz w zakładce Model AI</small></div></label>
     </div>

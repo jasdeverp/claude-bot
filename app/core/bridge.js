@@ -18,11 +18,21 @@ function ensure (ai) {
   return d
 }
 
+const isAppProvider = (ai) => ['claude-app', 'chatgpt-app'].includes(ai?.provider)
+
+function codexRequest (q) {
+  if (!q || !['ping', 'state', 'jobs', 'query', 'inv', 'say'].includes(q.op)) return null
+  if (q.op === 'query') return { op: 'query', q: ['summary', 'buildings', 'places'].includes(q.q) ? q.q : 'summary' }
+  if (q.op !== 'say') return { op: q.op }
+  const text = typeof q.text === 'string' ? q.text.replace(/[\r\n]+/g, ' ').trim().slice(0, 200) : ''
+  return text && !text.startsWith('/') ? { op: 'say', text } : null
+}
+
 /** Czy Claude w aplikacji słucha (cb.py używane w ciągu 3 min)? */
 function status (ai) {
   const d = dir(ai)
   try {
-    const age = Date.now() - fs.statSync(path.join(d, 'listening')).mtimeMs
+    const age = Date.now() - fs.statSync(path.join(d, ai?.provider === 'chatgpt-app' ? 'chatgpt-listening' : 'listening')).mtimeMs
     return { dir: d, listening: age < 180000, ageSec: Math.round(age / 1000) }
   } catch (e) { return { dir: d, listening: false } }
 }
@@ -44,7 +54,10 @@ function serve (c, U) {
         let resp
         try {
           const q = JSON.parse(raw)
-          if (Array.isArray(q)) { const results = []; for (const one of q) results.push(await c.ops.handle(one)); resp = { id, ok: true, results } } else resp = Object.assign({ id }, await c.ops.handle(q))
+          if (c.settings?.().ai?.provider === 'chatgpt-app') {
+            const request = codexRequest(q)
+            resp = request ? { id, ...await c.ops.handle(request) } : { id, ok: false, error: 'W trybie ChatGPT dostępny jest podgląd bota i rozmowa.' }
+          } else if (Array.isArray(q)) { const results = []; for (const one of q) results.push(await c.ops.handle(one)); resp = { id, ok: true, results } } else resp = Object.assign({ id }, await c.ops.handle(q))
         } catch (e) { resp = { id, ok: false, error: e.message } }
         try { U.writeJson(path.join(U.OUTBOX, id + '.json'), resp) } catch (e) { U.log('outbox: ' + e.message) }
         // podgląd „co widzi AI”: operacje Claude'a z aplikacji i ich wyniki
@@ -85,7 +98,7 @@ function web (runner, U, o) {
       if (url.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(fs.readFileSync(page)) }
       if (url.pathname === '/api/stan') {
         const c = runner.c
-        return json(res, Object.assign(runner.status(), c ? { situation: c.situation(), memory: c.world.summary(), recent_chat: c.chat.recent(12), session_note: (runner.getCfg().ai || {}).sessionNote || '' } : {}))
+        return json(res, Object.assign(runner.status(), { viewRefreshMs: runner.getCfg?.().app?.viewRefreshMs || 3000 }, c ? { situation: c.situation(), memory: c.world.summary(), recent_chat: c.chat.recent(12), session_note: (runner.getCfg().ai || {}).sessionNote || '' } : {}))
       }
       if (url.pathname === '/api/mapa') {
         const tryb = url.searchParams.get('tryb'); const r = runner.view(['side', 'eye', 'cube'].includes(tryb) ? tryb : 'top', url.searchParams.get('gdzie') || 'bot')
@@ -105,4 +118,4 @@ function web (runner, U, o) {
   return () => { U.bus.off('event', onEvent); U.bus.off('ai', onAi); U.bus.off('log', onLog); for (const r of clients) try { r.end() } catch (e) {} server.close() }
 }
 
-module.exports = { dir, ensure, status, serve, web }
+module.exports = { dir, ensure, isAppProvider, status, serve, web }

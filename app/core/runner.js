@@ -126,7 +126,7 @@ class BotRunner extends EventEmitter {
     const todo = this.store ? this.store.get('todo', () => ({ list: [], next: 1 })).list : []
     const info = {
       state: this.state, auto: this.auto, world: this._worldKey, todo,
-      mind: Object.assign({ provider: cfg.ai.provider, claudeListening: st.listening, thinker: Thinker.activeFor(cfg.ai), thinking: !!(this.thinker && this.thinker.busy) }, this._modelState(cfg.ai)),
+      mind: Object.assign({ provider: cfg.ai.provider, claudeListening: cfg.ai.provider !== 'chatgpt-app' && st.listening, chatgptListening: cfg.ai.provider === 'chatgpt-app' && st.listening, thinker: Thinker.activeFor(cfg.ai), thinking: !!(this.thinker && this.thinker.busy) }, this._modelState(cfg.ai)),
       dev: this.devMode, code: this.codeInfo, lab: cfg.lab || {}
     }
     if (c && b && b.entity && this.state === 'online') {

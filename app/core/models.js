@@ -89,6 +89,10 @@ async function askOne (aiCfg, messages) {
 // Szybki test połączenia z modelem (przycisk „Testuj” w aplikacji).
 async function testModel (ai) {
   const t0 = Date.now()
+  if (ai.provider === 'chatgpt-app') {
+    if (bridge.status(ai).listening) return { ok: true, ms: 0, msg: 'Codex odczytuje folder mostu' }
+    throw new Error('Uruchom polecenie mostu w lokalnej sesji Codex w aplikacji ChatGPT')
+  }
   if (ai.provider === 'claude-app') {
     const st = bridge.status(ai)
     if (st.listening) return { ok: true, ms: 0, msg: 'Claude w aplikacji słucha' }

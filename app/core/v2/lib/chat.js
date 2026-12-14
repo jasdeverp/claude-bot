@@ -92,7 +92,7 @@ function createChat (bot, store, opts) {
     setTimeout(() => { cbusy = false; m.resolve(true); cpump() }, C.cmdGap)
   }
   C.thinker = null // wbudowany „myśliciel” (Ollama/API) – ustawia aplikacja
-  C.aiListening = () => { if (C.thinker && C.thinker.active()) return true; try { return Date.now() - fs.statSync(path.join(U.BRIDGE, 'listening')).mtimeMs < 180000 } catch (e) { return false } }
+  C.aiListening = () => { if (C.thinker && C.thinker.active()) return true; try { return Date.now() - fs.statSync(path.join(U.BRIDGE, live().ai?.provider === 'chatgpt-app' ? 'chatgpt-listening' : 'listening')).mtimeMs < 180000 } catch (e) { return false } }
   return C
 }
 
