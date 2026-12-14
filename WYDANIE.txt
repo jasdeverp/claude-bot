@@ -1,7 +1,7 @@
 kanal: jasdeverp
 rodzaj: aktualizacja
+wersja: 2.9.0
 
 # Co nowego
-- Etap 2.9: planer rozwiązuje rozpoznane braki i wznawia przerwany krok z limitem prób.
-- W marszu bot może jeść, a przy podejściu na budowie zasłonić się tarczą. Obie funkcje są w zakładce Alfa.
-- Przełączanie kanałów działa też przy różnych numeracjach wersji. Instalacje kanałów mają osobne katalogi poprawek.
+- Połączono bazę Claude Bot 2.8.9 z planerem celów i akcjami równoległymi w Alfie.
+- Zachowano pełny aktualizator z 2.8.9 i przełączanie kanałów między oddzielnymi numeracjami.

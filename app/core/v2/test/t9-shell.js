@@ -42,7 +42,7 @@ const up = createUpdates({ patchDir, getSettings: () => S, current: () => curren
     assert(c.full && /releases/.test(c.url) && !c.patch)
   })
   await T('podejrzana ścieżka w poprawce jest odrzucana', async () => {
-    github(mkPatch({ files: { 'core/app.js': 'eA==', '../../evil.js': 'eA==' } }))
+    github(mkPatch({ version: bump(NEXT), files: { 'core/app.js': 'eA==', '../../evil.js': 'eA==' } }))
     await up.check(true)
     const r = await up.apply()
     assert(!r.ok && /podejrzana/.test(r.error))
@@ -70,32 +70,6 @@ const up = createUpdates({ patchDir, getSettings: () => S, current: () => curren
     fs.writeFileSync(path.join(devDir, 'probe.js'), "module.exports = require.resolve('mineflayer')")
     assert(require(path.join(devDir, 'probe.js')).includes(path.join(code.ROOT, 'node_modules')))
   })
-  await T('kanał jasdeverp ładuje poprawkę z niższym numerem i wraca do wbudowanego kodu', async () => {
-    try {
-      current = { version: code.PKG.version, kind: 'bundle' }
-      S.app.updateChannel = 'jasdeverp'
-      const lower = '1.0.2'
-      const channelPatch = mkPatch({ version: lower, channel: 'jasdeverp' })
-      assert(code.cmpVer(lower, current.version) < 0)
-      global.fetch = async (url) => {
-        assert.match(url, /\/kanal-jasdeverp\/poprawka\.json$/)
-        return { ok: true, json: async () => channelPatch }
-      }
-      const c = await up.check()
-      assert(c.patch && c.switching)
-      await up.apply()
-      current = code.choose({ devMode: false, devDir, patchDir })
-      assert.equal(current.version, lower)
-      assert.equal(up.channels().running, 'jasdeverp')
-      S.app.updateChannel = 'main'
-      github(mkPatch({ version: code.PKG.version }))
-      assert((await up.check()).patch)
-      await up.apply()
-      current = code.choose({ devMode: false, devDir, patchDir })
-      assert.equal(current.kind, 'bundle')
-      assert.equal(up.channels().running, '')
-    } finally { delete S.app.updateChannel }
-  })
   await T('numer wersji nadaje GitHub: rodzaj z WYDANIE.txt + najwyższy tag', () => {
     const W = require(path.join(code.ROOT, 'build', 'wersja.js'))
     const tags = ['v2.3.1', 'v2.5.2', 'v2.5.1', 'v1.2.0']
@@ -120,6 +94,22 @@ const up = createUpdates({ patchDir, getSettings: () => S, current: () => curren
     assert.strictEqual(releaseKind('2.5.2', '2.6.0').button, 'Zaktualizuj')
     assert.strictEqual(releaseKind('2.5.2-dev', '3.0.0').button, 'Zaktualizuj (duża aktualizacja)')
     assert(!fs.readFileSync(path.join(code.APP, 'ui', 'index.html'), 'utf8').includes('btn-update-revert'))
+  })
+  await T('kanał Jasia (niższy numer 1.0.2) się instaluje, działa i NIE wraca w pętli; powrót na główny też', async () => {
+    const choose = () => { current = code.choose({ devMode: false, devDir, patchDir, channel: code.chosenChannel(S) }) }
+    choose(); const before = reloads
+    global.fetch = async (url) => /kanal-jasdeverp\/poprawka\.json$/.test(url) ? { ok: true, status: 200, json: async () => mkPatch({ version: '1.0.2', channel: 'jasdeverp' }) } : /latest\/download\/poprawka\.json$/.test(url) ? { ok: true, status: 200, json: async () => mkPatch({ version: code.PKG.version, channel: '' }) } : { ok: false, status: 404 }
+    S.app.updateChannel = 'jasdeverp'
+    const c = await up.check(true); assert(c.patch && c.switching, JSON.stringify(c))
+    await up.apply(); choose() // przeładowanie kodu = ponowny wybór kodu
+    assert.strictEqual(current.kind, 'patch'); assert.strictEqual(current.channel, 'jasdeverp'); assert.strictEqual(current.version, '1.0.2')
+    const again = await up.check(true); assert(again.upToDate, 'po zmianie kanału nic więcej do instalowania: ' + JSON.stringify(again))
+    assert.strictEqual(reloads, before + 1, 'jedno przeładowanie, bez pętli')
+    S.app.updateChannel = 'main'
+    const back = await up.check(true); assert(back.patch, JSON.stringify(back)); await up.apply(); choose()
+    assert.strictEqual(current.kind, 'bundle'); assert.strictEqual(current.channel, '')
+    assert((await up.check(true)).upToDate)
+    S.app.updateChannel = 'auto'
   })
   console.log(`\n${ok} testów OK`)
 })()

@@ -16,7 +16,7 @@ Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikie
 | 2.6 | **Przetrwanie i porządek**: schronienie na noc, mądry powrót po rzeczy, instynkt upadku, „najpierw zniszcz, potem idź”, pamięć świata po odcisku (nie po adresie), strefy miast/wsi, kreatywny bez odruchów, domy symetryczne i bez dziur, budowa „najbliższy blok” | ✅ |
 | 2.7 | **Percepcja**: dźwięki z serwera (syk creepera, wybuchy, strzały, potwory za ścianą), źródło obrażeń przy każdym trafieniu; **test na prawdziwym serwerze w GitHub Actions**; meldunki „słyszę / zaczynam / jak idzie / gotowe” | ✅ |
 | 2.8 | **Bloki ze stanem** (schody, półbloki, szyby, drzwi, zapadnie z kierunkiem) + format schematu → początek „mistrza budowy” (palety, dachy, symetria) + **dom wykopany w skale** | ✅ 2.8.0 |
-| 2.9 | **Planer celów** (GOAP, każda porażka = brakujący warunek) + **kanały akcji** (nogi, ręce, głowa, czat osobno) | plan |
+| 2.9 | **Planer celów i kanały akcji**: planer ponawia krok po uzupełnieniu rozpoznanego braku z limitem prób. Akcje równoległe pozwalają jeść w marszu i unosić tarczę przy podejściu na budowie. | ✅ w Alfie |
 | 3.0.0 | złożenie: nowy harmonogram (kanały + planer), własna warstwa ruchu, model świata ze zdarzeniami | cel |
 
 ## Błędy łatwe (naprawialne w 2.x)
