@@ -44,7 +44,7 @@ if [ -z "$OSTATNIA" ] && [ -n "$KANAL" ]; then WERSJA="${PRE}1.0.0"; else
   WERSJA="$PRE$A.$B.$C"
 fi
 WYM="$(grep -m1 -iE '^wersja:' WYDANIE.txt 2>/dev/null | sed 's/.*: *v\{0,1\}//' | tr -d '\r ')"
-if [ -z "$KANAL" ] && [ -n "$WYM" ] && ! git ls-remote --tags "https://github.com/$REPO.git" "refs/tags/v$WYM" | grep -q .; then WERSJA="v$WYM"; fi
+if [ -n "$WYM" ] && ! git ls-remote --tags "https://github.com/$REPO.git" "refs/tags/$PRE$WYM" | grep -q .; then WERSJA="$PRE$WYM"; fi
 echo "→ Kanał: ${KANAL:-główny} (gałąź $GALAZ) · ostatnia: ${OSTATNIA:-brak} · ${RODZAJ:-poprawka} → $WERSJA"
 
 # wysyłka: brak uprawnienia „workflow” (zmiany w .github/workflows) → jednorazowo dopisz je do logowania i ponów
@@ -78,7 +78,7 @@ if [ "$JA" != "$WLASCICIEL" ]; then
   git reset -q --soft "origin/$GALAZ"
   git add -A
   if git diff --cached --quiet; then echo "→ Brak zmian względem kanału $GALAZ na GitHubie – nie ma czego wysłać."; exit 0; fi
-  ZMIANY_POZA="$(git diff --cached --name-only | grep -vE '^(app/.+|WYDANIE\.txt)$' || true)"
+  ZMIANY_POZA="$(git diff --cached --name-only | grep -vE '^(app/.+|WYDANIE\.txt|PLAN-3\.0\.md|README\.md|DO-ZROBIENIA\.md|package\.json|package-lock\.json)$' || true)"
   if [ -n "$ZMIANY_POZA" ]; then
     echo "✗ Te pliki może zmieniać tylko $WLASCICIEL – cofnij w nich zmiany:"; echo "$ZMIANY_POZA"
     echo "  (najprościej: pobierz najnowszy kod kanału i przenieś do niego tylko swoje zmiany z app/)"; exit 1
