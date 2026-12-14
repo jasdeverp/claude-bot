@@ -13,7 +13,7 @@ const { createUpdates } = require('./shell/updates')
 const DATA = path.join(app.getPath('userData'), 'data')
 process.env.CLAUDE_BOT_DATA = DATA
 const SETTINGS = path.join(app.getPath('userData'), 'settings.json')
-const PATCH_DIR = code.patchDirectory(app.getPath('userData'))
+const PATCH_DIR = path.join(app.getPath('userData'), 'poprawka')
 
 let settings = null
 let win = null
@@ -119,9 +119,7 @@ function reloadCode (why) {
 function setDevMode (on) {
   if (on && !fs.existsSync(path.join(devDir(), 'core', 'app.js'))) {
     fs.mkdirSync(devDir(), { recursive: true })
-    code.copyCode(current.root, devDir(), {
-      version: current.version.replace(/-dev$/, ''), from: current.kind, channel: updates.channels().running
-    })
+    code.copyCode(current.root, devDir(), { version: current.version.replace(/-dev$/, ''), from: current.kind })
   }
   bad.delete('dev')
   reloadCode(on ? 'tryb dewelopera' : 'koniec trybu dewelopera')
