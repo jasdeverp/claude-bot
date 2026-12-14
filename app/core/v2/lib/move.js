@@ -335,6 +335,74 @@ function createMove (bot, world) {
     return true
   }
 
+  // Krótkie trasy na jednym poziomie. Ruch trudniejszy (drzwi, schody, woda) obsługuje dotychczasowy pathfinder.
+  const walkable = (p) => M.fits(p) && !world.buildingAt(p, 0)?.noEnter
+  M.localRoute = (start, end) => {
+    if (!walkable(start) || !walkable(end) || start.y !== end.y || start.distanceTo(end) > 10) return null
+    const queue = [{ p: start, parent: null }]
+    const seen = new Set([U.key(start)])
+    for (let i = 0; i < queue.length && i < 256; i++) {
+      const current = queue[i]
+      if (current.p.equals(end)) {
+        const path = []
+        for (let node = current; node.parent; node = node.parent) path.push(node.p)
+        return path.reverse()
+      }
+      for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+        const p = current.p.offset(x, 0, z)
+        const key = U.key(p)
+        if (seen.has(key) || p.distanceTo(start) > 12) continue
+        seen.add(key)
+        if (walkable(p)) queue.push({ p, parent: current })
+      }
+    }
+    return null
+  }
+
+  async function walkLocal (sig, target) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const path = M.localRoute(bot.entity.position.floored(), target)
+      if (!path) return false
+      const remaining = new Set(path.flatMap(p => [-1, 0, 1].map(y => U.key(p.offset(0, y, 0)))))
+      let changed = false
+      const unsubscribe = world.onBlockChanged(p => { if (remaining.has(U.key(p))) changed = true })
+      const hands = M.walkHands?.()
+      const handSignal = U.signal()
+      let work
+      try {
+        for (const p of path) {
+          U.check(sig)
+          if (changed || !walkable(p)) break
+          const center = p.offset(0.5, 0, 0.5)
+          const deadline = Date.now() + 1200
+          while (bot.entity.position.distanceTo(center) > 0.24 && Date.now() < deadline && !changed) {
+            U.check(sig)
+            if (!walkable(p)) { changed = true; break }
+            await bot.lookAt(center.offset(0, 1.62, 0), true)
+            U.check(sig)
+            bot.setControlState('forward', true)
+            if (hands && !work && !M.handsBusy) {
+              M.handsBusy = hands.kind
+              work = Promise.resolve().then(() => hands.run(handSignal)).catch(err => { if (!err.abort) U.log('ręce w marszu: ' + err.message) })
+            }
+            await U.wait(sig, 50)
+          }
+          if (changed || bot.entity.position.distanceTo(center) > 0.24) break
+          for (const y of [-1, 0, 1]) remaining.delete(U.key(p.offset(0, y, 0)))
+        }
+      } finally {
+        bot.setControlState('forward', false)
+        unsubscribe()
+        handSignal.abort('koniec marszu')
+        if (work) { try { await work } finally { M.handsBusy = null } }
+      }
+      U.check(sig)
+      if (bot.entity.position.floored().equals(target)) return true
+      if (!changed) return false
+    }
+    return false
+  }
+
   /** Przejście przez drzwi budowli: podejdź, otwórz, przejdź, zamknij. */
   async function viaDoor (sig, b, wantInside) {
     for (const d of world.doorsOf(b).filter(x => x.entrance)) {
@@ -395,6 +463,8 @@ function createMove (bot, world) {
         const r = await PF(sig, new goals.GoalNearXZ(wx, wz, 4), M.moves.safe, { maxMs: 60000 })
         if (!r.ok) { tried.push('etap: ' + r.why); break }
       }
+      if (U.flag('kernel30') && !o.dig && !bot.isSleeping && !bot.entity.isInWater && !bot.pathfinder.isMoving() &&
+        await walkLocal(sig, T)) return { ok: true, tried: tried.concat('trasa lokalna') }
       let r = await PF(sig, goalFor(T, range), M.moves.safe, { maxMs: o.maxMs || 90000 })
       if (r.ok) { tried.push('droga'); return { ok: true, tried } }
       tried.push('droga: ' + r.why)

@@ -45,7 +45,9 @@ def bridge_dir():
 
 B = bridge_dir()
 BOT = os.path.join(B, "bot")
-STATE = os.path.join(BOT, ".cb_stan.json")
+CODEX = os.environ.get("CHATGPT_BOT_BRIDGE") == "1"
+LISTENING = "chatgpt-listening" if CODEX else "listening"
+STATE = os.path.join(BOT, ".codex_stan.json" if CODEX else ".cb_stan.json")
 FILES = {"bot": os.path.join(BOT, "events.jsonl")}
 
 
@@ -63,7 +65,7 @@ def save_state(s):
 
 
 def touch_listening():
-    with open(os.path.join(B, "listening"), "w") as f:
+    with open(os.path.join(B, LISTENING), "w") as f:
         f.write(str(int(time.time() * 1000)))
 
 
@@ -303,10 +305,10 @@ def main():
             f.write("\n".join(out) + "\n")
         print("Zapisano:", fn)
     elif cmd == "stop-listening":
-        with open(os.path.join(B, "listening"), "w") as f:
+        with open(os.path.join(B, LISTENING), "w") as f:
             f.write("0")
         try:
-            os.utime(os.path.join(B, "listening"), (0, 0))
+            os.utime(os.path.join(B, LISTENING), (0, 0))
         except Exception:
             pass
         print("OK")

@@ -22,14 +22,15 @@ module.exports = () => ({
     noPrefixOwner: true,     // właściciel może pisać bez imienia bota
     whisper: false,          // odpowiadaj szeptem (/msg) temu, kto pisał
     alertsPublic: true,      // ostrzeżenia i tak na czat publiczny
+    plantTrees: true,        // sadzonka po ścince, jeśli bot ją ma
     idleWork: true,          // bez zadań: rób coś pożytecznego (lista, jedzenie, farma, drewno)
     checkpointEvery: 1,      // budowa: zapis postępu na dysk co tyle bloków (1 = najdokładniej, wolniej)
     leashFar: 100, leashNear: 60,
     ignorePlayers: [], chatPrefix: ['!']  // + nazwa bota i przezwiska
   },
   // ALFA: wersja algorytmów AI (bieżąca albo poprzednia) i eksperymenty do przetestowania przed pełnym wydaniem
-  lab: { algo: '2.2', pvp2: false, build2: false, instinct2: false, commands: false, goals29: false, channels29: false },
-  app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/claude-bot', updateChannel: 'auto' }
+  lab: { algo: '2.2', pvp2: false, build2: false, instinct2: false, commands: false, goals29: false, channels29: false, kernel30: false },
+  app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, viewRefreshMs: 3000, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/claude-bot', updateChannel: 'auto' }
 })
 
 // Katalog dla zakładki „Alfa” (wersje algorytmów AI – nie aplikacji – i eksperymenty). Flagi czyta rdzeń: U.flag(nazwa).
@@ -52,6 +53,8 @@ module.exports.LAB = {
       flags: { tools: false, chains: false, body: false, pickup: false, loops: false, danger: false, reach: false, food: false, tidy: false, recover: false, creeper: false, doors: false, preclear: false, stuckfix: false, fall: false, safety: false } }
   ],
   experiments: [
+    { id: 'kernel30', name: 'Jądro 3.0 (Alfa)', desc: 'Łączy planer z akcjami w marszu. Krótkie trasy na równym terenie układa lokalnie i liczy je od nowa po zmianie bloków.',
+      howto: 'Wskaż cel do 10 bloków na tym samym poziomie. Zablokuj przejście w trakcie marszu i sprawdź, czy bot je ominie.' },
     { id: 'goals29', name: 'Planer celów (2.9)', desc: 'Po rozpoznaniu braku materiału, narzędzia, jedzenia lub zasięgu próbuje rozwiązać brak i wznawia ten sam krok. Zatrzymuje powtarzające się próby.',
       howto: 'Zleć plan ze sprawdzeniem materiału, którego bot nie ma, i kolejnym krokiem. Sprawdź, czy zdobędzie materiał przed wznowieniem.' },
     { id: 'channels29', name: 'Akcje równoległe (2.9)', desc: 'Na trasie bez kopania, stawiania i otwierania drzwi bot może jeść. Przy podejściu na budowie może podnieść tarczę. W nagłym niebezpieczeństwie działa odruch.',

@@ -306,6 +306,27 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
       bot.food = 20
     }
   })
+  await T('3.0: trasa omija świeżo zmieniony blok, jądro włącza planner i akcje', () => {
+    const start = new Vec3(8, 64, 10)
+    const target = new Vec3(12, 64, 10)
+    const blocker = new Vec3(10, 64, 10)
+    assert(c.move.localRoute(start, target).some(p => p.equals(blocker)))
+    let observed = false
+    const unsub = c.world.onBlockChanged(p => { if (p.equals(blocker)) observed = true })
+    try {
+      bot.setBlock(blocker, 'stone')
+      assert(observed)
+      const route = c.move.localRoute(start, target)
+      assert(route && route.length > 4)
+      assert(!route.some(p => p.equals(blocker)))
+      settings.lab.kernel30 = true
+      assert(U.flag('goals29') && U.flag('channels29'))
+    } finally {
+      settings.lab.kernel30 = false
+      unsub()
+      bot.setBlock(blocker, 'air')
+    }
+  })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)
 })()

@@ -129,10 +129,19 @@ function createWorld (bot, store, opts) {
   }
 
   const onColLoad = (p) => { const cx = Math.floor(p.x / 16), cz = Math.floor(p.z / 16); setTimeout(() => snapQueue.push([cx, cz]), 1500) }
+  const blockListeners = new Set()
+  W.onBlockChanged = (fn) => {
+    blockListeners.add(fn)
+    return () => blockListeners.delete(fn)
+  }
+
   const onBlockUpdate = (oldB, newB) => {
     if (!newB) return
     dirtyCols.add(`${Math.floor(newB.position.x / 16)},${Math.floor(newB.position.z / 16)}`)
     if (oldB) logChange(oldB, newB)
+    if (!oldB || oldB.stateId !== newB.stateId) {
+      for (const fn of blockListeners) fn(newB.position)
+    }
   }
   bot.on('chunkColumnLoad', onColLoad)
   bot.on('blockUpdate', onBlockUpdate)
@@ -635,6 +644,7 @@ function createWorld (bot, store, opts) {
 
   W.stop = () => {
     clearInterval(snapTimer); clearInterval(trailTimer)
+    blockListeners.clear()
     bot.removeListener('chunkColumnLoad', onColLoad); bot.removeListener('blockUpdate', onBlockUpdate)
     CH.ownerPlaced = [...ownerPlaced].slice(-20000); store.mark('zmiany')
   }

@@ -152,11 +152,12 @@ function createActions (ctx) {
       if (expectMs >= 300 && took > expectMs * 2.5) U.log(`kopanie wolne: ${name} ${(took / 1000).toFixed(1)} s zamiast ${(expectMs / 1000).toFixed(1)} s (w ręce: ${bot.heldItem ? bot.heldItem.name : 'nic'}, na ziemi: ${!!bot.entity.onGround})`)
     } catch (e) {
       U.check(sig)
+      bot.stopDigging()
       const now = bot.blockAt(p)
-      if (now && now.name === name) return fail('nie wykopałem ' + name + ': ' + e.message)
+      if (!now || now.name === name) return fail('nie wykopałem ' + name + ': ' + e.message)
     } finally { clearInterval(watch) }
     const after = bot.blockAt(p)
-    if (after && after.name === name) return fail(name + ' nadal stoi')
+    if (!after || after.name === name) return fail('serwer nie potwierdził wykopania ' + name)
     const drops = (reg.blocks[bl.type] || {}).drops || []
     if (a.collect !== false) await A.pickup(sig, { near: U.arr(p), radius: 6, maxMs: 6000, settle: drops.length && U.flag('pickup') ? A.settleMs : 0, before: itemsBefore }, job).catch(() => {})
     return { ok: true, block: name }
@@ -491,8 +492,14 @@ function createActions (ctx) {
       U.check(sig)
       // ładna okolica: w strefie miasta i przy domach nie kopie ziemi/piasku/żwiru ani pojedynczych kłód (chyba że „szybko”)
       const fast = !!(job && job.args && job.args.fast)
-      const b = bot.findBlocks({ matching: sources, maxDistance: 48, count: 64 }).map(p => bot.blockAt(p))
-        .find(x => x && policy.canBreak(x.position, job, x.name).ok && !world.isProtected(x.position, x.name) && (fast || !world.keepPretty || !world.keepPretty(x.position, x.name)))
+      let b
+      for (const distance of U.flag('kernel30') ? [48, 96, 160] : [48]) {
+        U.check(sig)
+        if (distance > 48) step(`szukam ${a.item} do ${distance} bloków`)
+        b = bot.findBlocks({ matching: sources, maxDistance: distance, count: 64 }).map(p => bot.blockAt(p))
+          .find(x => x && policy.canBreak(x.position, job, x.name).ok && !world.isProtected(x.position, x.name) && (fast || !world.keepPretty || !world.keepPretty(x.position, x.name)))
+        if (b) break
+      }
       if (!b) return fail(`brakuje ${want - A.count(a.item)}× ${a.item} i nie widzę w pobliżu, skąd go wziąć`)
       step(`zdobywam ${a.item} (${A.count(a.item)}/${want})`)
       const r = await A.dig(sig, { pos: U.arr(b.position), _chain: sub }, job)

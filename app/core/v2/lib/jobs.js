@@ -284,7 +284,7 @@ async function chopTree (ctx, job, sig, tree) {
   // sadzonka w miejscu pnia
   const sap = act.findItem(tree.species + '_sapling')
   const under = bot.blockAt(tree.base.offset(0, -1, 0)); const at = bot.blockAt(tree.base)
-  if (sap && under && /dirt|grass_block|podzol/.test(under.name) && at && at.name === 'air') await act.place(sig, { pos: U.arr(tree.base), item: sap.name, tag: 'sadzonka' }, job).catch(() => {})
+  if (ctx.settings?.().behavior?.plantTrees !== false && sap && under && /dirt|grass_block|podzol/.test(under.name) && at && at.name === 'air') await act.place(sig, { pos: U.arr(tree.base), item: sap.name, tag: 'sadzonka' }, job).catch(() => {})
   return left.length && left.length === logs.length ? { ok: false, why: 'nie dosięgam kłód' } : { ok: true }
 }
 /** Skok + blok pod siebie (rusztowanie, zapisane jako robocze). */

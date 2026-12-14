@@ -74,13 +74,13 @@ class Thinker {
   static activeFor (ai) {
     ai = ai || {}
     if (ai.enabled === false) return false
-    if (ai.provider !== 'claude-app') return true
+    if (!bridge.isAppProvider(ai)) return true
     if (bridge.status(ai).listening) return false
     return !!(ai.fallback && ai.fallback.enabled && ai.fallback.provider)
   }
 
   static effective (ai) {
-    if (!ai || ai.provider !== 'claude-app') return ai
+    if (!bridge.isAppProvider(ai)) return ai
     return { ...ai, ...ai.fallback, apiKey: (ai.fallback || {}).apiKey || '', fallback: null } // Claude nie słucha → zapasowy
   }
 
