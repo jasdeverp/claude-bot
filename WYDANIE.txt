@@ -6,4 +6,4 @@
 rodzaj: poprawka
 
 # Co nowego
-- Plan 3.0: „mapa” i osobne instrukcje tylko dla Ollamy (stała lista umiejętności z przykładami, krótki stan gry, gotowe przykłady odpowiedzi, opis słowny zamiast zdjęć dla modeli bez widzenia, wbudowane narzędzia Ollamy, proste polecenia bez modelu)
+- Plan 3.0 uzupełniony wynikami testów: kopanie „pulsami”, przepisy (blackstone), mobilny radar, łóżko, sadzenie drzew, uczciwe sprzątanie, broń i krytyki, ucieczka z zamknięcia, walka z grupą, obrona przed graczami, myślenie w bezpiecznym miejscu, mapa wiedzy, miejsca głosem – z zasadą: ulepszać istniejące skrypty zamiast dokładać nowe moduły

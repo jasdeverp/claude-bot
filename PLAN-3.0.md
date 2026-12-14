@@ -87,6 +87,19 @@ Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikie
 - Na jego kanale ta opcja ma być **polecana**.
 - Numeracja: Jaś może przeskoczyć od razu na **3.0** (w WYDANIE.txt jednorazowo linijka `wersja: 3.0.0`), żeby numery kanałów szły równo z planem.
 
-## Między 3.0 a 4.0 – inne systemy
-- **Windows** – start prac nad wersją na Windowsa (Electron to umożliwia: instalator .exe zamiast .app, budowanie w GitHub Actions na `windows-latest`, aktualizator bez `ditto`/`codesign`, ścieżki i skróty Windowsa).
-- **Linux** – później, po Windowsie.
+## Zebrane 13–14.12 (testy Piotrka) – do 3.0
+**Zasada wykonania:** nie dokładać nowych modułów/plików – w miarę możliwości ulepszać istniejące skrypty (actions.js, combat.js, jobs.js, build.js, world.js…).
+- **Kopanie „pulsami”:** bot czasem przestaje trzymać kopanie chwilę za wcześnie (jego wyliczony czas minął, a serwer jeszcze nie potwierdził zniszczenia), widzi, że blok dalej stoi, i zaczyna od nowa – kopie krótkimi pulsami, które się nawzajem zerują, więc blok niszczy się bardzo wolno. Naprawa u przyczyny: trzymać kopanie aż do potwierdzenia przez serwer (z bezpiecznym limitem), czas liczyć w tickach jak serwer (zaokrąglenie w górę + 1 tick zapasu), nigdy nie zaczynać kopania od nowa, gdy poprzednie jeszcze trwa.
+- **Przepisy:** przy kilku wariantach (np. kamienna siekiera z bruku / blackstone'u / cobbled deepslate) wybierać ten, do którego brakuje najmniej, przy remisie najzwyklejszy materiał – a nie pierwszy z listy („potrzebuję blackstone'u”).
+- **Mobilny radar:** gdy nie ma materiału w pobliżu, szukać coraz dalej (48 → 96 → 160 … do granicy wczytanego świata) i mówić, jak daleko szuka.
+- **Łóżko jako priorytet** na początku gry (wełna z owiec – zawsze zostawia min. 2 – deski, łóżko w domu).
+- **Przełącznik „Sadź drzewa po ścięciu”** w ustawieniach (domyślnie włączony).
+- **Sprzątanie uczciwe:** usuwać tylko bloki, o których na pewno wie, że sam postawił; status zawsze zgodny z tym, co naprawdę robi (nie „rozwalam fundamenty”, gdy kopie ziemię w kopalni). Fundamenty: nadal zostają pojedyncze bloki – do domknięcia.
+- **Broń:** zawsze nosi miecz i siekierę; na jednego wroga siekiera, chyba że wróg ma miecz → miecz; z samym kamieniem robi siekierę. Domyślnie ciosy krytyczne (skok + cios przy opadaniu).
+
+- **Ucieczka i wykopywanie się z zamknięcia** (test kolegi: 2 h w pudełku z ziemi z wodą przy nogach): rozpoznać, że jest zamknięty, wykopać się (najlepiej w górę), uciec od napastnika; przy podtapianiu postawić blok / wypłynąć po powietrze. Test w grze: „zamknij bota w pudełku – czy wyjdzie”.
+- **Walka z grupą:** widzieć wszystkich przeciwników, nie dać się okrążyć, wycofać się, gdy jest ich za dużo (teraz jeden na jeden OK, z grupą bardzo słabo). Uwaga: potwory są wyłączone na serwerze Piotrka – przetrwanie trzeba testować z włączonymi.
+- **Obrona przed graczami** (właściciel nietykalny jak dotąd): pierwszy cios → na czacie do wszystkich „mógł to być przypadek, traktuję to jako przypadek”; kolejne → broni się; zabity jednym ciosem → prosi o zwrot rzeczy, a gdy gracz odmówi albo się śmieje → traktuje to jako atak. Na serwerach bez PvP / z zakazem – tylko odchodzi i ostrzega.
+- **Myślenie w bezpiecznym miejscu:** gdy czeka na model, idzie w bezpieczne miejsce (jak nie zdąży – trudno); walka i obrona działają też w trakcie myślenia (kanały akcji).
+- **Pełna mapa wiedzy bota:** więcej bloków, tabela mobów (ataki, zdrowie), tabela broni i narzędzi z danych gry (obrażenia, szybkość ataku, wytrzymałość, efekty) – np. kamienna siekiera bije tak mocno jak diamentowa (9), ale wolniej i krócej wytrzymuje.
+- **Miejsca głosem:** „tu jest dom / kuźnia / dom kowala / dom Janka” – zapisane z wioską, w której stoi; szukanie: jedno takie miejsce na świecie → od razu, bez skanowania; inaczej wioska, w której jesteśmy → ~500 bloków wokół → gdy kilka gdzie indziej, pyta które (z nazwami wiosek). Polecenia na cudzych domach („spal dom Janka”) – z „na pewno?” i tylko tam, gdzie zasady serwera na to pozwalają.
