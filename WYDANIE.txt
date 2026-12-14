@@ -1,8 +1,6 @@
 kanal: jasdeverp
-rodzaj: duza
-wersja: 3.0.0
+rodzaj: poprawka
 
 # Co nowego
-- Jądro 3.0 w Alfie łączy planer celów i pracę w marszu. Bot przelicza krótką trasę na tym samym poziomie po zmianie bloków.
-- Lokalna sesja ChatGPT (Codex) może czytać stan i zdarzenia bota oraz odpowiadać na czacie.
-- Ustawienia podglądu i sadzenia drzew, szersze wyszukiwanie surowców w Alfie i dodatkowy tick przed zakończeniem kopania.
+- Przywrócono mechanizm aktualizacji z wersji Piotrka: pobranie pełnej aplikacji, restart i wybór kanału w Alfie.
+- Poprawka powłoki wymaga pobrania pełnej aplikacji.
