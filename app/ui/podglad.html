@@ -34,7 +34,7 @@
 <header><span class="dot" id="dot"></span><b>Co widzi AI</b><span class="mute" id="ver"></span><span class="mute" id="head">łączę…</span></header>
 <div class="grid">
   <div>
-    <div class="card"><h2>Co robię</h2><div class="big" id="doing">—</div><div class="mute" id="step">—</div><ul id="queue"></ul></div>
+    <div class="card"><h2>Co robię</h2><div class="big" id="doing">—</div><div class="mute" id="action-channels" hidden></div><div class="mute" id="step">—</div><ul id="queue"></ul></div>
     <div class="card"><h2>Sytuacja</h2><div class="kv" id="sit"></div></div>
     <div class="card"><h2>Narzędzia i broń</h2><div id="tools" class="mute">—</div></div>
     <div class="card"><h2>Ekwipunek</h2><div id="inv" class="mute">—</div></div>
@@ -65,7 +65,12 @@ async function stan () {
     const m = s.mind || {}
     $('head').textContent = `${s.state} · świat: ${s.world || '—'} · myślenie: ${m.chatgptListening ? 'ChatGPT (Codex)' : m.claudeListening ? 'Claude z aplikacji' : m.thinker ? s.mind.provider : 'tylko proste polecenia'}${m.thinking ? ' (myśli…)' : ''}`
     if (s.code) $('ver').textContent = 'Claude Bot ' + s.code.version + (s.code.kind === 'patch' ? ' (poprawka)' : s.code.kind === 'dev' ? ' (tryb dewelopera)' : '')
-    if (s.lab) { const on = ['pvp2', 'build2', 'instinct2', 'commands'].filter(k => s.lab[k]).map(k => ({ pvp2: 'nowe PvP', build2: 'nowe budowanie', instinct2: 'nowe instynkty', commands: 'komendy' })[k]); $('ver').textContent += ' · algorytmy ' + (s.lab.algo || '2.1') + (on.length ? ' · 🧪 ' + on.join(', ') : '') }
+    if (s.lab) { const on = ['pvp2', 'build2', 'instinct2', 'commands'].filter(k => s.lab[k]).map(k => ({ pvp2: 'nowe PvP', build2: 'nowe budowanie', instinct2: 'nowe instynkty', commands: 'komendy' })[k]); $('ver').textContent += on.length ? ' · 🧪 ' + on.join(', ') : '' }
+    const channels = $('action-channels')
+    channels.hidden = !s.channels
+    const names = { legs: 'Nogi', hands: 'Ręce', head: 'Patrzenie', chat: 'Czat' }
+    channels.textContent = s.channels ? Object.entries(names).map(([id, name]) =>
+      name + ' · ' + (s.channels[id] || 'wolne')).join(' | ') : ''
     $('doing').textContent = s.doing || '—'
     $('step').textContent = [s.step, s.job ? 'dla: ' + s.job.for + ' (' + s.job.by + ')' : '', s.lastFail ? 'ostatnio nie wyszło: ' + s.lastFail.label + ' – ' + s.lastFail.why : ''].filter(Boolean).join(' · ') || '—'
     const q = $('queue'); q.innerHTML = ''; for (const j of s.queue || []) q.append(el('li', `${j.label} [${j.status}]`))

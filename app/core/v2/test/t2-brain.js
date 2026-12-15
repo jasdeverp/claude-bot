@@ -32,6 +32,12 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 (async () => {
   let store = createStore(U.MEM)
   let ctx = mk(store); const B = ctx.brain
+  await T('wiadomość zaczynająca się od ukośnika pozostaje czatem', async () => {
+    const sent = (bot._said || []).length
+    ctx.chat.say('/time set day', { raw: true })
+    await sleep(20)
+    assert.strictEqual(bot._said[sent], '„/time set day”')
+  })
   await T('zadanie startuje, nowe polecenie je wyprzedza, potem samo wraca', async () => {
     const w = B.add('work', { n: 20 }, { by: 'bot-local' })
     await sleep(300); assert.strictEqual(B.cur.job.id, w.id)

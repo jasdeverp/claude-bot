@@ -96,12 +96,13 @@ function createCombat (bot, ctx) {
   const near = (r) => Object.values(bot.entities).filter(e => C.isEnemy(e) && e.position.distanceTo(bot.entity.position) < r)
 
   // ---- ekwipunek "bossa": totem gdy mało HP, inaczej tarcza w drugiej ręce ----
+  const equipGear = ctx.equipGear || (item => { bot.equip(item, 'off-hand').catch(() => {}) })
   C.gear = () => {
     if (C.t % 20 !== 0) return
     const off = offhand(); const offN = off ? off.name : null
     const totem = inv('totem_of_undying'), shield = inv('shield')
-    if (totem && bot.health <= 10 && offN !== 'totem_of_undying') bot.equip(totem, 'off-hand').catch(() => {})
-    else if (shield && !offN) bot.equip(shield, 'off-hand').catch(() => {})
+    if (totem && bot.health <= 10 && offN !== 'totem_of_undying') equipGear(totem)
+    else if (shield && !offN) equipGear(shield)
   }
 
   // jedzenie w walce: złote jabłko od razu, zwykłe jedzenie gdy nikt nie stoi tuż obok

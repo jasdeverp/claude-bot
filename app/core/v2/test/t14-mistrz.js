@@ -85,6 +85,18 @@ const { styledBlueprint, paletteFor, withState, findCaveSite, caveFrame, CAVE_SI
     assert.strictEqual(paletteFor('nie-ma', 'oak', reg).id, 'jednolity')
     assert.strictEqual(withState('oak_stairs', { facing: 'north', half: 'bottom' }), 'oak_stairs[facing=north,half=bottom]')
   })
+  await T('styl wskazany w poleceniu zapisuje się bez przełącznika Alfy', async () => {
+    const saved = new Error('Zapisano plan budowy')
+    const addBuilding = c.world.addBuilding
+    let planned
+    c.world.addBuilding = spec => { planned = spec; throw saved }
+    try {
+      assert(!U.flag('build2'))
+      const j = { ...job('build'), args: { plan: 'duzy', style: 'dworek', wood: 'oak', near: [-16, 64, -16] } }
+      await assert.rejects(() => c.JOBS.build.run(c, j, U.signal()), error => error === saved)
+      assert.deepStrictEqual(planned.design, { style: 'dworek', size: [9, 7], palette: 'jednolity' })
+    } finally { c.world.addBuilding = addBuilding }
+  })
   await T('stawianie ręczne ze stanem: obrót i miejsce kliknięcia dają właściwe schody, półblok, drzwi', async () => {
     for (let x = 40; x <= 46; x++) bot.setBlock(new Vec3(x, 64, 40), 'stone')
     bot.entity.position = new Vec3(43.5, 65, 42.5)

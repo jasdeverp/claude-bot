@@ -137,6 +137,66 @@ J.prim = {
 
 // ---------- PLAN (Sonnet składa z prostych czynności; bot wykonuje krok po kroku i sprawdza efekt) ----------
 // args: { goal, steps: [{do:'dig', pos:[..]}, {do:'say', text}, {do:'wait', ms}, {do:'expect', pos, block}...] }
+async function runPlanStep (ctx, job, sig, s) {
+  U.check(sig)
+  let r
+  if (s.do === 'say') {
+    const say = () => ctx.chat.say(s.text, { to: s.to || job.for, public: s.public })
+    if (U.flag('channels29') && ctx.channels) await ctx.channels.run(['chat'], 'wiadomość', sig, say)
+    else say()
+    r = { ok: true }
+  } else if (s.do === 'wait') { await U.wait(sig, Math.min(s.ms || 1000, 600000)); r = { ok: true } } else if (s.do === 'expect') {
+    // sprawdzenie efektu: czy w miejscu stoi oczekiwany blok (na żywo)
+    const b = ctx.bot.blockAt(U.v(s.pos))
+    const want = new RegExp('^(' + String(s.block).replace(/\*/g, '.*') + ')$')
+    r = b ? (want.test(b.name) ? { ok: true } : { ok: false, why: `w ${U.fmt(U.v(s.pos))} jest ${b.name}, a miało być ${s.block}` }) : { ok: false, why: 'nie widzę ' + U.fmt(U.v(s.pos)) }
+  } else if (s.do === 'have') {
+    const n = ctx.act.count(s.item); r = n >= (s.count || 1) ? { ok: true } : { ok: false, why: `mam ${n}× ${s.item}, potrzeba ${s.count || 1}`, blocked: { kind: 'item', item: s.item, count: s.count || 1 } }
+  } else if (PRIM.includes(s.do)) r = await ctx.act[s.do](sig, s, job)
+  else r = { ok: false, why: 'nieznany krok: ' + s.do }
+  return r
+}
+
+const PLAN_ACTIONS = new Set([...PRIM, 'say', 'wait', 'have', 'expect'])
+
+function validParallel (step) {
+  return Array.isArray(step.steps) && step.steps.length >= 2 && step.steps.length <= 6 &&
+    step.steps.every(s => s && PLAN_ACTIONS.has(s.do) && s.do !== 'have' && s.do !== 'expect')
+}
+const validPlanStep = step => !!step && (PLAN_ACTIONS.has(step.do) || (step.do === 'parallel' && validParallel(step)))
+
+async function runParallel (ctx, job, sig, group, index) {
+  if (!validParallel(group)) return { ok: false, why: 'grupa wymaga od 2 do 6 prostych czynności' }
+  if (job.cp.parallel?.index !== index) job.cp.parallel = { index, results: [] }
+  const progress = job.cp.parallel.results
+  const run = async (step, n) => {
+    if (progress[n] && (progress[n].ok || step.optional)) return progress[n]
+    const result = await runPlanStep(ctx, job, sig, step)
+    const { ok, why, tried, blocked, loop, protected: protectedBlock } = result
+    progress[n] = { ok, why, tried, blocked, loop, protected: protectedBlock }
+    ctx.store.mark('zadania')
+    return result
+  }
+  let results = []
+  if (U.flag('channels29') && ctx.channels) {
+    // Zaczekaj też na sprzątanie pozostałych akcji, gdy jedna została przerwana.
+    const settled = await Promise.allSettled(group.steps.map(run))
+    const failed = settled.find(r => r.status === 'rejected')
+    if (failed) throw failed.reason
+    results = settled.map(r => r.value)
+  } else {
+    // Zapisany plan nadal da się wykonać po wyłączeniu Alfy.
+    for (let n = 0; n < group.steps.length; n++) {
+      const result = await run(group.steps[n], n)
+      results.push(result)
+      if (!result.ok && !group.steps[n].optional) break
+    }
+  }
+  const failed = results.findIndex((r, n) => !r.ok && !group.steps[n].optional)
+  if (failed >= 0) return { ...results[failed], why: group.steps[failed].do + ': ' + results[failed].why }
+  return { ok: true }
+}
+
 J.plan = {
   label: (a) => a.goal || 'plan',
   run: async (ctx, job, sig) => {
@@ -147,18 +207,12 @@ J.plan = {
       U.check(sig)
       const s = steps[i]
       job.progress = `krok ${i + 1}/${steps.length}`
-      let r
-      if (s.do === 'say') { ctx.chat.say(s.text, { to: s.to || job.for, public: s.public }); r = { ok: true } } else if (s.do === 'wait') { await U.wait(sig, Math.min(s.ms || 1000, 600000)); r = { ok: true } } else if (s.do === 'expect') {
-        // sprawdzenie efektu: czy w miejscu stoi oczekiwany blok (na żywo)
-        const b = ctx.bot.blockAt(U.v(s.pos))
-        const want = new RegExp('^(' + String(s.block).replace(/\*/g, '.*') + ')$')
-        r = b ? (want.test(b.name) ? { ok: true } : { ok: false, why: `w ${U.fmt(U.v(s.pos))} jest ${b.name}, a miało być ${s.block}` }) : { ok: false, why: 'nie widzę ' + U.fmt(U.v(s.pos)) }
-      } else if (s.do === 'have') {
-        const n = ctx.act.count(s.item); r = n >= (s.count || 1) ? { ok: true } : { ok: false, why: `mam ${n}× ${s.item}, potrzeba ${s.count || 1}`, blocked: { kind: 'item', item: s.item, count: s.count || 1 } }
-      } else if (PRIM.includes(s.do)) r = await ctx.act[s.do](sig, s, job)
-      else r = { ok: false, why: 'nieznany krok: ' + s.do }
+      const r = s.do === 'parallel'
+        ? await runParallel(ctx, job, sig, s, i)
+        : await runPlanStep(ctx, job, sig, s)
       job.cp.results[i] = { do: s.do, ok: r.ok, why: r.why }
       if (!r.ok && !s.optional) { job.cp.i = i; return { ok: false, why: `krok ${i + 1} (${s.do}): ${r.why}`, step: i, results: job.cp.results, tried: r.tried, blocked: r.blocked, loop: r.loop, protected: r.protected } }
+      if (s.do === 'parallel') delete job.cp.parallel
       job.cp.i = i + 1; ctx.store.mark('zadania')
     }
     return { ok: true, say: job.args.done || null, results: job.cp.results }
@@ -284,7 +338,7 @@ async function chopTree (ctx, job, sig, tree) {
   // sadzonka w miejscu pnia
   const sap = act.findItem(tree.species + '_sapling')
   const under = bot.blockAt(tree.base.offset(0, -1, 0)); const at = bot.blockAt(tree.base)
-  if (ctx.settings?.().behavior?.plantTrees !== false && sap && under && /dirt|grass_block|podzol/.test(under.name) && at && at.name === 'air') await act.place(sig, { pos: U.arr(tree.base), item: sap.name, tag: 'sadzonka' }, job).catch(() => {})
+  if (sap && under && /dirt|grass_block|podzol/.test(under.name) && at && at.name === 'air') await act.place(sig, { pos: U.arr(tree.base), item: sap.name, tag: 'sadzonka' }, job).catch(() => {})
   return left.length && left.length === logs.length ? { ok: false, why: 'nie dosięgam kłód' } : { ok: true }
 }
 /** Skok + blok pod siebie (rusztowanie, zapisane jako robocze). */
@@ -486,7 +540,7 @@ J.recover = {
   }
 }
 
-module.exports = { JOBS: J, PRIM, PL_WOOD, chopTree }
+module.exports = { JOBS: J, PRIM, validPlanStep, PL_WOOD, chopTree }
 
 // ---------- FARMA PSZENICY: pole przy wodzie, zbiór dojrzałej i ponowne sadzenie, nasiona z trawy ----------
 J.farm = {

@@ -136,8 +136,9 @@ function createMove (bot, world) {
       if (!bl || !bl.getProperties().open) { doorWatch.delete(k); continue }
       // zamknij, gdy już przeszedł (nie stoi w drzwiach), a jeszcze sięga ręką; nie zamykaj komuś przed nosem (ktoś w progu)
       if (d > (U.flag('doors') ? 1.4 : 1.8) && d < 4.4 && !ownerNear(w.pos, U.flag('doors') ? 0.9 : 1.5)) {
-        doorWatch.delete(k)
-        bot.activateBlock(bl).catch(() => {})
+        const close = () => bot.activateBlock(bl)
+        const work = M.closeDoor ? M.closeDoor(close) : close()
+        if (work) { doorWatch.delete(k); work.catch(() => {}) }
       }
     }
   }, U.flag('doors') ? 150 : 300)
@@ -300,7 +301,7 @@ function createMove (bot, world) {
       M.handsBusy = hands.kind
       const watch = setInterval(() => {
         if (sig?.aborted || work || !bot.pathfinder.isMoving()) return
-        work = Promise.resolve().then(() => hands.run(stop)).catch(e => { if (!e.abort) U.log('ręce w marszu: ' + e.message) })
+        work = Promise.resolve().then(() => (M.runWalkHands?.(hands, stop) || hands.run(stop))).catch(e => { if (!e.abort) U.log('ręce w marszu: ' + e.message) })
       }, 100)
       let r
       try {
@@ -383,7 +384,7 @@ function createMove (bot, world) {
             bot.setControlState('forward', true)
             if (hands && !work && !M.handsBusy) {
               M.handsBusy = hands.kind
-              work = Promise.resolve().then(() => hands.run(handSignal)).catch(err => { if (!err.abort) U.log('ręce w marszu: ' + err.message) })
+              work = Promise.resolve().then(() => (M.runWalkHands?.(hands, handSignal) || hands.run(handSignal))).catch(err => { if (!err.abort) U.log('ręce w marszu: ' + err.message) })
             }
             await U.wait(sig, 50)
           }
@@ -428,6 +429,13 @@ function createMove (bot, world) {
     const tried = []
     const done = () => near(T, range)(bot.entity.position.floored())
     if (done()) return { ok: true, tried }
+    if (o.walkOnly) {
+      if (bot.isSleeping) return { ok: false, why: 'najpierw muszę wstać' }
+      M.state = { moving: true, target: U.arr(T), why: o.why || null }
+      try { return await pf(sig, goalFor(T, range), M.moves.walk, { maxMs: 90000 }) } finally {
+        M.state = { moving: false, target: null, why: null }
+      }
+    }
     // kreatywny + komendy (zadanie właściciela): daleko = teleport zamiast marszu (i bez niszczenia po drodze)
     if (M.fastTravel && T.distanceTo(bot.entity.position) > 24 && await M.fastTravel(T).catch(() => false)) { tried.push('teleport'); if (done()) return { ok: true, tried } }
     M.state = { moving: true, target: U.arr(T), why: o.why || null }

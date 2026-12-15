@@ -111,7 +111,7 @@ function createActions (ctx) {
   // ---------- IDŹ ----------
   A.goto = async (sig, a, job) => {
     step('idę na ' + U.fmt(U.v(a.pos)))
-    const r = await move.goto(sig, a.pos, a.range == null ? 1 : a.range, { dig: !!(job && job.grants && job.grants.dig), why: why(job) })
+    const r = await move.goto(sig, a.pos, a.range == null ? 1 : a.range, { dig: !!(job && job.grants && job.grants.dig), why: why(job), walkOnly: a.walkOnly === true })
     return r.ok ? { ok: true, pos: U.arr(bot.entity.position) } : fail(r.why || 'nie doszedłem', { tried: r.tried })
   }
 
@@ -359,14 +359,38 @@ function createActions (ctx) {
     return { ok: true, block: t }
   }
 
-  const missing = (recipe) => {
-    const out = []
-    for (const d of recipe.delta || []) if (d.count < 0) {
-      const it = reg.items[d.id]; const have = bot.inventory.count(d.id, null)
-      if (have < -d.count) out.push(`${-d.count - have}× ${it ? it.name : d.id}`)
-    }
-    return out
+  const stonePreference = { cobbled_deepslate: 1, blackstone: 2 }
+
+  function recipeIngredients (recipe, want) {
+    const crafts = Math.ceil(want / (recipe.result?.count || 1))
+    return (recipe.delta || []).filter(d => d.count < 0).map(d => ({
+      id: d.id, name: reg.items[d.id]?.name, count: -d.count * crafts
+    }))
   }
+
+  function missingIngredients (ingredients) {
+    return ingredients.map(item => ({
+      ...item, need: item.count - bot.inventory.count(item.id, null)
+    })).filter(item => item.need > 0)
+  }
+
+  function rankedRecipes (recipes, want, availability = () => 0) {
+    return recipes.map(recipe => {
+      const ingredients = recipeIngredients(recipe, want)
+      const missing = missingIngredients(ingredients)
+      return {
+        recipe, ingredients, missing,
+        units: missing.reduce((sum, item) => sum + item.need, 0),
+        material: ingredients.reduce((sum, item) => sum + (stonePreference[item.name] || 0), 0)
+      }
+    }).sort((a, b) => a.units - b.units || a.material - b.material || availability(a.missing) - availability(b.missing))
+  }
+
+  function missingMessage (recipes, want) {
+    return 'brakuje: ' + rankedRecipes(recipes, want)[0].missing
+      .map(item => item.need + '× ' + (item.name || item.id)).join(' + ')
+  }
+
   A.craft = async (sig, a, job) => {
     const it = reg.itemsByName[a.item]; if (!it) return fail('nie znam przedmiotu ' + a.item)
     const want = a.count || 1; const before = A.count(a.item)
@@ -380,20 +404,22 @@ function createActions (ctx) {
       const needsTable = !bot.recipesAll(it.id, null, false).length
       if (needsTable) { const tr = await A.getTable(sig, job); if (!tr.ok) return tr; table = tr.block }
       if (!bot.recipesFor(it.id, null, 1, true).length) {
-        if (a.noObtain || !U.flag('chains')) return fail('brakuje: ' + all.map(r => missing(r).join(' + ')).sort((x, y) => x.length - y.length)[0])
+        if (a.noObtain || !U.flag('chains')) return fail(missingMessage(all, want))
         const r = await makeIngredients(sig, all, want, chain.concat([a.item]), job)
         if (!r.ok) return r
       }
       if (needsTable) { const tr = await A.getTable(sig, job); if (!tr.ok) return tr; table = tr.block } // mogłem odejść po składniki
       rs = bot.recipesFor(it.id, null, 1, table)
       if (!rs.length && !table) { const tr = await A.getTable(sig, job); if (!tr.ok) return tr; table = tr.block; rs = bot.recipesFor(it.id, null, 1, table) }
-      if (!rs.length) return fail('brakuje: ' + all.map(r => missing(r).join(' + ')).sort((x, y) => x.length - y.length)[0])
+      if (!rs.length) return fail(missingMessage(all, want))
     }
     step('robię ' + want + '× ' + a.item)
     let guard = 0
     while (A.count(a.item) - before < want && guard++ < 64) {
       U.check(sig)
-      const r = bot.recipesFor(it.id, null, 1, table)[0]; if (!r) break
+      const ready = bot.recipesFor(it.id, null, 1, table)
+      if (!ready.length) break
+      const { recipe: r } = rankedRecipes(ready, want - (A.count(a.item) - before))[0]
       try { await bot.craft(r, 1, table) } catch (e) { U.log('craft: ' + e.message) }
       A.closeWindows()
       await U.sleep(250)
@@ -417,8 +443,7 @@ function createActions (ctx) {
   const loopFail = (chain, item) => fail('kręcę się w kółko: ' + chain.concat([item]).join(' → '), { loop: true, chain: chain.concat([item]) })
 
   async function makeIngredients (sig, recipes, want, chain, job) {
-    // wariant przepisu (np. deski: dębowe/świerkowe/…), do którego mam najbliżej: brakujące składniki,
-    // które da się zrobić od razu z tego, co mam, liczą się mniej niż te, które trzeba dopiero zdobyć
+    // Przy remisie sprawdź, które składniki można zrobić lub znaleźć w pobliżu.
     const nearMemo = {}
     const nearby = (id) => { // czy w pobliżu jest blok, z którego wypada ten przedmiot (albo surowiec na niego)
       if (nearMemo[id] != null) return nearMemo[id]
@@ -427,17 +452,15 @@ function createActions (ctx) {
       if (!ok) ok = bot.recipesAll(id, null, true).slice(0, 12).some(r => (r.delta || []).some(d => d.count < 0 && (DROPS[d.id] || []).some(b => !BUILT_RE.test(b.name)) && !!bot.findBlock({ matching: DROPS[d.id].map(b => b.id), maxDistance: 32 })))
       return (nearMemo[id] = ok)
     }
-    const score = (r) => (r.delta || []).filter(d => d.count < 0 && bot.inventory.count(d.id, null) < -d.count)
-      .reduce((a, d) => a + (bot.recipesFor(d.id, null, 1, true).length ? 1 : nearby(d.id) ? 2 : 4), 0)
-    const cand = recipes.slice().sort((x, y) => score(x) - score(y)).slice(0, 4)
+    const score = (missing) => missing.reduce((sum, item) =>
+      sum + (bot.recipesFor(item.id, null, 1, true).length ? 1 : nearby(item.id) ? 2 : 4), 0)
+    const candidates = rankedRecipes(recipes, want, score).slice(0, 4)
     let last = null
-    for (const r of cand) {
-      const crafts = Math.ceil(want / ((r.result && r.result.count) || 1))
-      const lack = () => (r.delta || []).filter(d => d.count < 0).map(d => ({ d, name: reg.items[d.id] && reg.items[d.id].name, need: -d.count * crafts - bot.inventory.count(d.id, null) })).filter(x => x.need > 0)
+    for (const { ingredients } of candidates) {
       // zdobywanie jednego składnika może zużyć inny (patyki z desek) → dorabiaj w kolejnych przejściach, aż wszystko jest
       let ok = false; let prev = null
       for (let pass = 0; pass < 4; pass++) {
-        const l = lack()
+        const l = missingIngredients(ingredients)
         if (!l.length) { ok = true; break }
         const sig2 = JSON.stringify(l.map(x => [x.name, x.need]))
         if (sig2 === prev) { last = fail('nie przybywa składników: ' + l.map(x => x.need + '× ' + x.name).join(', ')); break }
@@ -445,8 +468,8 @@ function createActions (ctx) {
         let bad = false
         for (const x of l) {
           if (!x.name) { bad = true; break }
-          const now = -x.d.count * crafts - bot.inventory.count(x.d.id, null); if (now <= 0) continue
-          const g = await A.obtain(sig, { item: x.name, count: -x.d.count * crafts, _chain: chain }, job)
+          if (bot.inventory.count(x.id, null) >= x.count) continue
+          const g = await A.obtain(sig, { item: x.name, count: x.count, _chain: chain }, job)
           if (!g.ok) { last = g; bad = true; break }
         }
         if (bad) break
@@ -493,7 +516,7 @@ function createActions (ctx) {
       // ładna okolica: w strefie miasta i przy domach nie kopie ziemi/piasku/żwiru ani pojedynczych kłód (chyba że „szybko”)
       const fast = !!(job && job.args && job.args.fast)
       let b
-      for (const distance of U.flag('kernel30') ? [48, 96, 160] : [48]) {
+      for (const distance of [48, 96, 160]) {
         U.check(sig)
         if (distance > 48) step(`szukam ${a.item} do ${distance} bloków`)
         b = bot.findBlocks({ matching: sources, maxDistance: distance, count: 64 }).map(p => bot.blockAt(p))
@@ -695,7 +718,8 @@ function createActions (ctx) {
       if (!e) return fail('nie widzę ' + a.entity)
       await bot.activateEntity(e); return { ok: true }
     }
-    bot.activateItem(); await U.wait(sig, a.ms || 1600); bot.deactivateItem()
+    bot.activateItem()
+    try { await U.wait(sig, a.ms || 1600) } finally { bot.deactivateItem() }
     return { ok: true }
   }
   A.drop = async (sig, a) => {
@@ -761,7 +785,7 @@ function createActions (ctx) {
     if (!walking) await bot.look(bot.entity.yaw, Math.PI / 2, true).catch(() => {}) // w niebo: jedzenie, które da się posadzić, nie trafi w ziemię
     U.check(sig)
     const before = bot.food
-    const watch = walking && setInterval(() => { if (sig.aborted && bot.usingHeldItem) bot.deactivateItem() }, 100)
+    const watch = sig && setInterval(() => { if (sig.aborted && bot.usingHeldItem) bot.deactivateItem() }, 50)
     try { await bot.consume() } catch (e) { U.check(sig); throw new Error('nie zjadłem: ' + e.message) } finally {
       if (watch) clearInterval(watch)
     }
