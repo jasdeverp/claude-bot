@@ -15,6 +15,24 @@ const THINK_HINT = {
   high: 'Think very carefully: consider several plans, materials, dangers and choose the most reliable one.'
 }
 
+const OLLAMA_REPLY = {
+  type: 'object',
+  properties: {
+    thought: { type: 'string' },
+    say: { type: 'string' },
+    ops: { type: 'array', maxItems: 6, items: { type: 'object', properties: { op: { enum: [...ALLOWED] } }, required: ['op'], additionalProperties: true } },
+    done: { type: 'boolean' }
+  },
+  required: ['say', 'ops', 'done']
+}
+
+const OLLAMA_EXAMPLES = `
+Examples for local models:
+- "Potrzebuję 4 pochodni": {"say":"Robię pochodnie.","ops":[{"op":"do","do":"craft","item":"torch","count":4}],"done":true}
+- "Gdzie jest żelazo?": {"say":"","ops":[{"op":"query","q":"find","name":"iron_ore"}],"done":false}
+- "Zanieś rzeczy do bazy" with no known base: {"say":"","ops":[{"op":"query","q":"places"}],"done":false}
+`
+
 function systemPrompt (c, cfg) {
   const name = c.bot.username
   const owner = c.ownerName() || 'the owner'
@@ -36,6 +54,7 @@ OPS
   open pos | take/put pos,item,count | equip item,dest? | use item?/pos?/entity? | drop item,count,toOwner? | pickup radius,item?
   look pos/player | eat | sleep | attack name/entity/player | stairsDown depth | say text | wait ms | expect pos,block | have item,count
   "optional":true lets a step fail. A plan stops at the first failed step; end big plans with "expect" checks.
+${cfg.lab?.channels29 ? '\n  Use {"do":"parallel","steps":[{"do":"say","text":"Idę"},{"do":"goto","pos":[x,y,z]}]} for 2–6 independent actions. Make a goto step walkOnly:true if it should leave hands free and can avoid opening doors or digging. Keep dependent steps separate.' : ''}
 {"op":"do","do":"dig","pos":[x,y,z]}  one simple step
 {"op":"query","q":"find","name":"iron_ore"}  world memory; q: block{pos} area{from,to} find{name,n} buildings building{id|pos} changes places chests{item?} forests structures knowledge summary
 {"op":"state"} {"op":"inv"} {"op":"jobs"} {"op":"cancel","id":123|"all"}
@@ -52,6 +71,7 @@ RULES
 6. If a "think" event says a job failed: find the CAUSE and fix it as a chain problem → solution (e.g. no pickaxe → craft one → no planks → chop a tree). If a solution has its own problem, solve that too. Never repeat an action that just failed the same way; if you notice you are going in circles, stop and say exactly what is needed.
 8. Always tell the player what is happening: in your FIRST reply to a request put a short "say" (what you will do, e.g. "Jasne, stawiam ogrodzenie wokół pola."). The bot itself announces the start, progress and end of your jobs, so after that only speak when you add something new (a result, a problem, a question).
 ${t.enabled ? THINK_HINT[t.level] || THINK_HINT.medium : ''}
+${cfg.ai.provider === 'ollama' ? OLLAMA_EXAMPLES : ''}
 ${cfg.ai.customPrompt ? 'Extra instructions from the owner:\n' + cfg.ai.customPrompt : ''}`
 }
 
@@ -138,6 +158,21 @@ class Thinker {
     }
   }
 
+  ollamaContext (note) {
+    const s = this.c.situation() || {}
+    const goal = this.c.brain.brief().doing
+    const inventory = Object.entries(s.inv || {}).slice(0, 30).map(([name, count]) => count + ' ' + name)
+    const coords = (pos) => Array.isArray(pos) ? pos.join(' ') : '?'
+    return [
+      `Cel bota: ${goal || 'brak'}`,
+      `Pozycja: ${coords(s.pos)}. Życie: ${s.hp ?? '?'}. Głód: ${s.food ?? '?'}. Pora: ${s.night ? 'noc' : 'dzień'}.`,
+      `Bloki przy mnie (pod stopami, stopy, głowa): ${s.below}, ${s.feet}, ${s.head}. Budowla: ${s.in_building || 'brak'}.`,
+      `Baza: ${coords(s.base)}. Właściciel: ${coords(s.owner?.pos)}. Wrogowie: ${(s.enemies || []).slice(0, 8).join(', ') || 'brak'}.`,
+      `Ekwipunek: ${inventory.join(', ') || 'pusty'}. Użyj inv, by zobaczyć pełny ekwipunek.`,
+      note ? 'Notatka właściciela: ' + note : ''
+    ].filter(Boolean).join('\n')
+  }
+
   async handle (item) {
     const c = this.c
     const cfg = this.getCfg()
@@ -150,16 +185,17 @@ class Thinker {
       todo: `Next item from the owner's to-do list (the bot can't do it alone): ${JSON.stringify(ev.item)}. Do it; after checking the result mark it done with {"op":"todo","done":${ev.item && ev.item.id}}.`,
       job_done: `Result of your job "${ev.label}": ${ev.ok ? 'OK' : 'FAILED – ' + ev.why}${ev.result ? ' ' + JSON.stringify(ev.result).slice(0, 400) : ''}. Check it and tell ${thread.player || 'the player'} briefly, or continue.`
     }[item.kind]
+    const local = ai.provider === 'ollama'
     const messages = [
       { role: 'system', content: systemPrompt(c, { ...cfg, ai }) },
-      ...thread.history.slice(-6),
-      { role: 'user', content: intro + '\n\nGame state:\n' + JSON.stringify(this.context()) }
+      ...thread.history.slice(local ? -4 : -6),
+      { role: 'user', content: intro + '\n\nGame state:\n' + (local ? this.ollamaContext(ai.sessionNote) : JSON.stringify(this.context())) }
     ]
     const max = Math.max(1, Math.min(cfg.ai.maxRounds || 6, 10))
     for (let round = 0; round < max; round++) {
       if (c.dead) return
       const t0 = Date.now()
-      const r = await models.ask({ ai }, messages)
+      const r = await models.ask({ ai, ollamaSchema: OLLAMA_REPLY, ollamaTools: round === 0 && this.U.flag('ollamaTools') }, messages)
       // podgląd „co widzi AI”: dokładnie to, co poszło do modelu, i co odpowiedział (tylko w pamięci, nie na dysk)
       this.U.bus.emit('ai', { t: Date.now(), source: 'model', model: ai.provider + ' / ' + (ai.model || ''), round: round + 1, ms: Date.now() - t0, system: messages[0].content, messages: messages.slice(1).map(m => ({ role: m.role, content: String(m.content).slice(0, 8000) })), reply: r })
       messages.push({ role: 'assistant', content: JSON.stringify(r) })
@@ -183,10 +219,10 @@ class Thinker {
       const failed = results.some(x => !x.ok)
       if (r.done !== false && !instant && !failed) return
       // model powtarza to samo, co już się nie udało → pętla: przestań i powiedz, czego brakuje
-      const sigR = JSON.stringify((r.ops || []).map(o => [o.op, o.do, o.kind, o.q])) + JSON.stringify(results.filter(x => !x.ok).map(x => x.error))
+      const sigR = JSON.stringify((Array.isArray(r.ops) ? r.ops : []).filter(Boolean).map(o => [o.op, o.do, o.kind, o.q])) + JSON.stringify(results.filter(x => !x.ok).map(x => x.error))
       if (failed && sigR === this._lastRound && this.U.flag('loops')) { c.chat.say('Kręcę się w kółko: ' + (results.find(x => !x.ok).error || 'to samo nie wychodzi') + '. Powiedz, co zrobić inaczej.', { to: thread.player }); this._lastRound = null; return }
       this._lastRound = sigR
-      messages.push({ role: 'user', content: 'Results:\n' + JSON.stringify(results).slice(0, 6000) + '\nContinue (JSON only).' })
+      messages.push({ role: 'user', content: 'Results:\n' + JSON.stringify(results).slice(0, local ? 2500 : 6000) + '\nContinue (JSON only).' })
     }
   }
 

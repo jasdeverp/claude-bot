@@ -21,12 +21,38 @@ function createCommands (ctx) {
   const R = []
   const on = (re, fn) => R.push([re, fn])
 
+  // Ta zgoda jest lokalna, imienna i wygasa. Ogólne „tak”, model i lista zadań jej nie udzielają.
+  let deathRequest = null
+  const deathOwner = () => {
+    const owner = ctx.settings?.().bot?.owner
+    return !!ctx._asker && !!owner && ctx._asker.toLowerCase() === String(owner).trim().toLowerCase()
+  }
+  on(/^(?:[śs]mier[ćc] bota|zabij si[ęe]|pop[ełl]nij samob[óo]jstwo)[.!]*$/iu, () => {
+    if (!deathOwner()) return 'Śmierć bota może zlecić właściciel wpisany w ustawieniach.'
+    deathRequest = { owner: ctx._asker, until: Date.now() + 30000 }
+    return 'Po śmierci nie wrócę po te przedmioty. W ciągu 30 s napisz „potwierdzam śmierć bota”.'
+  })
+  on(/^potwierdzam (?:[śs]mier[ćc] bota|samob[óo]jstwo bota)[.!]*$/iu, () => {
+    if (!deathOwner() || deathRequest?.owner !== ctx._asker) return 'Tylko właściciel, który zlecił śmierć bota, może ją potwierdzić.'
+    const order = deathRequest
+    deathRequest = null
+    if (Date.now() > order.until) return 'Potwierdzenie wygasło. Wpisz ponownie „śmierć bota”.'
+    ctx.killSelf(order.owner).then(ok => {
+      if (!ok) chat.say('Serwer nie potwierdził śmierci bota. Sprawdź, czy bot ma uprawnienie do /kill.', { to: order.owner })
+    }).catch(err => U.log('śmierć bota: ' + err.message))
+    return null
+  })
+  on(/^(?:wykop|wygrzeb) si[ęe] (?:na powierzchni[ęe]|spod ziemi)[.!]*$/iu, () => {
+    brain.add('escapeUp', {}, L())
+    return 'Sprawdzam szyb do powierzchni.'
+  })
+
   // --- odpowiedzi na pytanie „na pewno?” ---
   on(/^(tak|na pewno|pewnie|dawaj|tak,? (rób|zrób|rozwal|niszcz)\w*|potwierdzam)[.!]*$/iu, () => { const j = brain.answer(true); return j ? 'OK, robię: ' + j.label + '.' : false })
   on(/^(nie|nie rób|anuluj|stop,? nie|jednak nie)[.!]*$/iu, () => { const j = brain.answer(false); return j ? 'OK, nie robię tego.' : false })
 
   // --- przerwij / tryby ---
-  on(/^(stop|przesta[nń]|anuluj( wszystko)?|zostaw to|nie r[óo]b tego|koniec)(?![\p{L}\d])/iu, () => { const c = brain.cancel('all', 'stop od ' + (ctx._asker || U.owner())); return c.length ? 'Przerywam: ' + c.join(', ') + '.' : 'OK, nic nie robię — pilnuję bazy.' })
+  on(/^(stop|przesta[nń]|anuluj( wszystko)?|zostaw to|nie r[óo]b tego|koniec)(?![\p{L}\d])/iu, () => { if (deathOwner()) deathRequest = null; const c = brain.cancel('all', 'stop od ' + (ctx._asker || U.owner())); return c.length ? 'Przerywam: ' + c.join(', ') + '.' : 'OK, nic nie robię — pilnuję bazy.' })
   on(/^(chod[źz]|cho[ćc]|do mnie|za mn[ąa]|follow|id[źz] za mn[ąa])(?![\p{L}\d])/iu, () => { brain.add('follow', {}, L()); return 'Idę za tobą.' })
   on(/^(czekaj|st[óo]j|zosta[nń]( tu)?|wait|poczekaj)(?![\p{L}\d])/iu, () => { brain.add('wait', {}, L()); return 'Czekam tu.' })
   on(/^(r[óo]b swoje|wzn[óo]w|kontynuuj|wracaj do pracy|r[óo]b dalej|luz|ju[żz] starczy|starczy|swobodnie|mo[żz]esz i[śs][ćc])(?![\p{L}\d])/iu, () => {
@@ -80,12 +106,20 @@ function createCommands (ctx) {
     ctx.chat.cmd(m[2].trim()); return 'Wysłane: /' + m[2].trim()
   })
   on(/^(wersja|jaka wersja|jak[aą] masz wersj[eę])\??$/iu, () => 'Mam wersję ' + (ctx.appVersion || 'nieznaną') + '.')
-  on(/^(pomoc|co umiesz|komendy|help)\??$/iu, () => 'Rozumiem od razu: chodź, czekaj, stop, rób swoje, przyjdź, co robisz, co masz, zbierz drewno [ile] [gatunek], jedz, śpij, tu jest baza, wracaj do bazy, zapamiętaj miejsce X, idź do X, tu jest twoje łóżko, to moje łóżko, to mój dom, jakie pokoje, co się zmieniło, kop schody w dół, usuń bloki robocze, zniszcz/rozwal (dom), zaatakuj. Resztę po prostu napisz — pomyślę.')
+  on(/^(pomoc|co umiesz|komendy|help)\??$/iu, () => 'Rozumiem od razu: chodź, czekaj, stop, rób swoje, przyjdź, co robisz, co masz, zbierz drewno [ile] [gatunek], zrób kilof, jedz, śpij, tu jest baza, wracaj do bazy, zapamiętaj miejsce X, idź do X, tu jest twoje łóżko, to moje łóżko, to mój dom, jakie pokoje, co się zmieniło, kop schody w dół, usuń bloki robocze, zniszcz/rozwal (dom), zaatakuj. Resztę po prostu napisz — pomyślę.')
 
   // --- baza, miejsca, łóżka, budowle ---
   on(/^(tu jest baza|to (jest )?nasza baza|ustaw baz[eę]|pilnuj tu)(?![\p{L}\d])/iu, () => { world.setBase(ownerSpot(), ctx._asker || U.owner()); return 'OK, to nasza baza — pilnuję jej.' })
   on(/^(wracaj do bazy|do bazy|wr[óo][ćc] do bazy|id[źz] do bazy)(?![\p{L}\d])/iu, () => { const b = world.base(); if (!b) return 'Nie mam jeszcze bazy — powiedz „tu jest baza”.'; brain.add('goto', { pos: U.arr(b), range: 2, name: 'baza' }, L()); return 'Wracam do bazy.' })
   on(/^(zapami[ęe]taj|zapisz) miejsce (.+)$/iu, (m) => { world.setPlace(m[2].trim(), ownerSpot().floored()); return `Zapamiętałem miejsce „${m[2].trim()}”.` })
+  on(/^id[źz] (?:do|na) (-?\d+) (-?\d+) (-?\d+) i powiedz[: ]+(.+)$/iu, (m) => {
+    const pos = m.slice(1, 4).map(Number)
+    if (!pos.every(n => Number.isSafeInteger(n) && Math.abs(n) <= 30000000)) return 'Podaj poprawne współrzędne.'
+    const steps = [{ do: 'goto', pos }, { do: 'say', text: m[4] }]
+    brain.add('plan', { goal: 'idę i mówię', steps: [{ do: 'parallel', steps }] }, L())
+    return null
+  })
+
   on(/^(id[źz]|chod[źz]|wr[óo][ćc]) (do|na) (.+)$/iu, (m) => { const p = world.place(m[3]); if (!p) return false; brain.add('goto', { pos: p.pos, range: 2, name: p.name }, L()); return 'Idę: ' + p.name + '.' })
   on(/(tu|tutaj|to)( jest)? (twoje|dla ciebie) (łóżko|lozko)|^twoje (łóżko|lozko)/iu, () => {
     const b = ctx.bot.findBlock({ matching: (x) => ctx.bot.isABed(x) && !world.isOwnerBed(x.position), maxDistance: 6, point: ownerSpot() })
@@ -121,6 +155,18 @@ function createCommands (ctx) {
   })
 
   // --- zadania ---
+
+  on(/^(?:zr[óo]b|skraf[ćc]|wytw[óo]rz)(?: sobie)? (?:(drewnian[yaą]|kamienn[yaą]|miedzian[yaą]|[żz]elazn[yaą]|z[łl]ot[yaą]|diamentow[yaą]) )?(kilof|siekier[ęe]|[łl]opat[ęe]|miecz)[.!]*$/iu, (m) => {
+    const tool = { kilof: 'pickaxe', siekier: 'axe', lopat: 'shovel', miecz: 'sword' }
+    const tier = { drewnian: 'wooden', kamienn: 'stone', miedzian: 'copper', zelazn: 'iron', zlot: 'golden', diamentow: 'diamond' }
+    const normalize = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l')
+    const noun = normalize(m[2]).replace(/e$/, '')
+    const material = m[1] ? tier[normalize(m[1]).slice(0, -1)] : 'wooden'
+    const item = material + '_' + tool[noun]
+    if (!ctx.bot.registry.itemsByName[item]) return 'W tej wersji gry nie ma takiego narzędzia.'
+    brain.add('prim', { do: 'craft', item, count: 1 }, L())
+    return 'Robię ' + [m[1], m[2]].filter(Boolean).join(' ').toLowerCase() + '.'
+  })
   on(/^(zbierz|zetnij|nazbieraj|[śs]cinaj|nar[ąa]b) ?(troch[ęe] |wi[ęe]cej )?(drewn[oa]|drzew[oa]|k[łl]ody|k[łl][óo]d)(.*)$/iu, (m) => { const sp = wood(m[4] || ''); const n = num(m[4] || '', 16); const fast = /szybk|pilne|na szybko/i.test(m[0]); brain.add('collect', { count: n, species: sp, fast }, L()); return `Zbieram ${n} kłód${sp ? ' ' + (PL_WOOD[sp] || sp) : ''}${fast ? ' (szybko – biorę, co najbliżej)' : ''}.` })
   on(/^(jedz|zjedz|najedz si[ęe])(?![\p{L}\d])/iu, () => { brain.add('eat', { urgent: true }, L()); return null })
   on(/^([śs]pij|id[źz] spa[ćc]|po[łl]ó[żz] si[ęe]|k[łl]ad[źz] si[ęe])(?![\p{L}\d])/iu, () => {
@@ -155,12 +201,12 @@ function createCommands (ctx) {
     const rest = m[7] || ''
     brain.add('cave', { size: /du[żz]y|wi[ęe]kszy/i.test((m[3] || '') + (m[5] || '') + rest) ? 'duzy' : 'dom', planks: /desk|drewn/i.test(rest), wood: wood(rest) || undefined, near: U.arr(ownerSpot()) }, L()); return null
   })
-  on(/^(zbuduj|postaw|wybuduj) ?(nam |mi )?(nowy |drugi |kolejny )?(mały |maly |duży |duzy |większy |wiekszy |wielki )?(dom|domek|chatk[ęe])(.*)$/iu, (m) => {
+  on(/^(zbuduj|postaw|wybuduj) ?(nam |mi )?(nowy |drugi |kolejny )?(mały |maly |duży |duzy |większy |wiekszy |wielki )?(?:(nowoczesny|klasyczny|kamienny|drewniany) )?(domek|dom|chat[ęe]|chatk[ęe]|dworek)(?![\p{L}\d])(.*)$/iu, (m) => {
     const plan = /du[żz]y|wi[ęe]kszy/i.test(m[4] || '') ? 'duzy' : /wielki/i.test(m[4] || '') ? 'wielki' : 'dom'
-    const sp = wood(m[6] || '')
-    const stTxt = (m[5] || '') + ' ' + (m[6] || '')
+    const sp = wood(m[7] || '')
+    const stTxt = [m[5], m[6], m[7]].filter(Boolean).join(' ')
     const style = /chat|bal|drewnian/i.test(stTxt) ? 'chata' : /kamien|dworek/i.test(stTxt) ? 'dworek' : /nowoczesn|modern/i.test(stTxt) ? 'nowoczesny' : /klasyczn/i.test(stTxt) ? 'klasyczny' : null
-    const pm = /(wiejsk|skandynawsk|dworsk|pustynn|jednolit)\S*/iu.exec(m[6] || '') // paleta (kreatywny): „w palecie skandynawskiej”
+    const pm = /(wiejsk|skandynawsk|dworsk|pustynn|jednolit)\S*/iu.exec(m[7] || '')
     const palette = pm ? { wiejsk: 'wiejski', skandynawsk: 'skandynawski', dworsk: 'dworski', pustynn: 'pustynny', jednolit: 'jednolity' }[pm[1].toLowerCase()] : null
     const unfinished = !m[3] && lastHouse() && lastHouse().status !== 'gotowy' ? lastHouse() : null
     if (brain.has(j => j.kind === 'build')) return 'Już buduję — jak chcesz nowy, najpierw „stop”.'

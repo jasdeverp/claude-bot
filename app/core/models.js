@@ -1,7 +1,37 @@
 'use strict'
 // MODELE AI: Ollama (lokalnie), API zgodne z OpenAI, Claude API. Odpowiedź zawsze jako JSON.
 // „Aplikacja Claude” to osobny tryb: Claude w czacie steruje botem przez folder-most (bridge.js + cb.py).
+const os = require('os')
 const bridge = require('./bridge')
+
+const OLLAMA_DEFAULT = 'http://localhost:11434'
+
+function localModelRecommendation (url, machine = os) {
+  let base
+  try { base = new URL(url || OLLAMA_DEFAULT) } catch { return null }
+  if (machine.platform() !== 'darwin' || !['localhost', '127.0.0.1', '[::1]'].includes(base.hostname) ||
+    !['http:', 'https:'].includes(base.protocol) || base.username || base.password) return null
+
+  const ramGiB = Math.round(machine.totalmem() / (1024 ** 3))
+  const model = ramGiB >= 48 ? 'qwen3:14b' : ramGiB >= 24 ? 'qwen3:8b' : ramGiB >= 12 ? 'qwen3:4b' : 'qwen3:1.7b'
+  return { model, ramGiB, chip: machine.cpus()[0]?.model || '' }
+}
+
+async function pullRecommendedModel (url) {
+  const recommendation = localModelRecommendation(url)
+  if (!recommendation) throw new Error('Zalecane modele można pobierać z lokalnej Ollamy na Macu.')
+  const base = (url || OLLAMA_DEFAULT).replace(/\/$/, '')
+  const response = await fetch(base + '/api/pull', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: recommendation.model, stream: false }),
+    signal: AbortSignal.timeout(20 * 60 * 1000),
+    redirect: 'error'
+  })
+  const result = await response.json()
+  if (!response.ok || result.status !== 'success') throw new Error(result.error || 'Ollama nie ukończyła pobierania.')
+  return recommendation.model
+}
 
 function extractJson (text) {
   try { return JSON.parse(text) } catch (e) { /* model mógł dodać tekst wokół JSON-a */ }
@@ -10,10 +40,38 @@ function extractJson (text) {
   return JSON.parse(m[0])
 }
 
-async function post (url, headers, body) {
+const POSITION = { type: 'array', items: { type: 'integer' }, minItems: 3, maxItems: 3 }
+const TOOL_DEFINITIONS = {
+  craft: {
+    description: 'Queue crafting a Minecraft item by registry name.',
+    properties: { item: { type: 'string' }, count: { type: 'integer', minimum: 1, maximum: 64 } }
+  },
+  goto: { description: 'Queue walking to [x, y, z].', properties: { pos: POSITION } },
+  dig: { description: 'Queue digging one unprotected block at [x, y, z].', properties: { pos: POSITION } }
+}
+const OLLAMA_TOOLS = Object.entries(TOOL_DEFINITIONS).map(([name, { description, properties }]) => ({
+  type: 'function',
+  function: { name, description, parameters: { type: 'object', properties, required: Object.keys(properties) } }
+}))
+
+function toolOperation (call) {
+  const name = call?.function?.name
+  const args = call?.function?.arguments
+  if (!args || !Object.hasOwn(TOOL_DEFINITIONS, name)) return null
+  if (name === 'craft') {
+    const { item, count } = args
+    if (typeof item !== 'string' || !/^[a-z0-9_]{1,80}$/.test(item) || !Number.isInteger(count) || count < 1 || count > 64) return null
+    return { op: 'do', do: 'craft', item, count }
+  }
+  const pos = args.pos
+  if (!Array.isArray(pos) || pos.length !== 3 || !pos.every(n => Number.isSafeInteger(n) && Math.abs(n) <= 30000000)) return null
+  return { op: 'do', do: name, pos }
+}
+
+async function post (url, headers, body, signal) {
   let res
   try {
-    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })
+    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal })
   } catch (e) {
     throw new Error(`nie mogę połączyć się z ${new URL(url).host} – sprawdź adres i czy usługa działa`)
   }
@@ -33,11 +91,31 @@ function anthropicBody (ai, system, messages) {
   return body
 }
 
+function ollamaChat (ai, messages, extra, signal) {
+  const body = { model: ai.model, messages, stream: false, options: { temperature: ai.temperature ?? 0.3 }, ...extra }
+  if (ai.thinking?.enabled) body.think = ai.thinking.level === 'medium' ? true : ai.thinking.level
+  const base = (ai.ollamaUrl || OLLAMA_DEFAULT).replace(/\/$/, '')
+  return post(base + '/api/chat', {}, body, signal)
+}
+
+async function tryToolCall (ai, messages) {
+  const base = (ai.ollamaUrl || OLLAMA_DEFAULT).replace(/\/$/, '')
+  try {
+    const { capabilities } = await post(base + '/api/show', {}, { model: ai.model }, AbortSignal.timeout(3000))
+    if (!capabilities?.includes('tools')) return null
+    const conversation = messages.concat({ role: 'user', content: 'Use the available functions for crafting, movement or digging when suitable. Keep all other replies in the requested JSON format.' })
+    const { message } = await ollamaChat(ai, conversation, { tools: OLLAMA_TOOLS }, AbortSignal.timeout(120000))
+    if (!Array.isArray(message?.tool_calls) || !message.tool_calls.length || message.tool_calls.length > 6) return null
+    const ops = message.tool_calls.map(toolOperation)
+    return ops.every(Boolean) ? { say: '', ops, done: true } : null
+  } catch {
+    return null
+  }
+}
+
 const PROVIDERS = {
-  async ollama (ai, messages) {
-    const body = { model: ai.model, messages, format: 'json', stream: false, options: { temperature: ai.temperature ?? 0.3 } }
-    if (ai.thinking && ai.thinking.enabled) body.think = ai.thinking.level === 'medium' ? true : ai.thinking.level // modele bez myślenia: wyłącz w ustawieniach
-    const data = await post(`${ai.ollamaUrl || 'http://localhost:11434'}/api/chat`, {}, body)
+  async ollama (ai, messages, schema) {
+    const data = await ollamaChat(ai, messages, { format: schema || 'json' })
     return data.message.content
   },
   async openai (ai, messages) {
@@ -60,27 +138,42 @@ const PROVIDERS = {
 
 // Główny model, a gdy zawiedzie (brak połączenia, limit, przekroczony czas) – model zapasowy.
 async function ask (cfg, messages) {
+  if (cfg.ai.provider === 'ollama' && cfg.ollamaTools) {
+    const reply = await tryToolCall(cfg.ai, messages)
+    if (reply) return reply
+  }
   try {
-    return await askOne(cfg.ai, messages)
+    return await askOne(cfg.ai, messages, cfg.ollamaSchema)
   } catch (e) {
     const fb = cfg.ai.fallback
     if (!fb || !fb.enabled || !fb.provider) throw e
     const ai = { ...cfg.ai, ...fb, apiKey: fb.apiKey || '', fallback: null }
-    try { return await askOne(ai, messages) } catch (e2) {
+    try { return await askOne(ai, messages, cfg.ollamaSchema) } catch (e2) {
       throw new Error(`${e.message} (zapasowy: ${e2.message})`)
     }
   }
 }
 
-async function askOne (aiCfg, messages) {
-  const cfg = { ai: aiCfg }
-  const provider = PROVIDERS[cfg.ai.provider || 'ollama']
-  if (!provider) throw new Error(`nieznany dostawca modelu: ${cfg.ai.provider}`)
+async function askOne (ai, messages, ollamaSchema) {
+  const name = ai.provider || 'ollama'
+  const provider = PROVIDERS[name]
+  if (!provider) throw new Error(`nieznany dostawca modelu: ${name}`)
+  const schema = name === 'ollama' ? ollamaSchema : null
+  let conversation = messages.slice()
   for (let attempt = 0; attempt < 2; attempt++) {
-    const text = await provider(cfg.ai, messages)
-    try { return extractJson(text) } catch (e) {
-      messages.push({ role: 'assistant', content: String(text).slice(0, 500) })
-      messages.push({ role: 'user', content: 'That was not valid JSON. Reply again with JSON only.' })
+    const text = await provider(ai, conversation, schema)
+    try {
+      const reply = extractJson(text)
+      if (schema && (typeof reply?.say !== 'string' || typeof reply.done !== 'boolean' || !Array.isArray(reply.ops) ||
+        reply.ops.length > 6 || reply.ops.some(op => !schema.properties.ops.items.properties.op.enum.includes(op?.op)))) {
+        throw new Error('użyj pól say (tekst), ops (do 6 dozwolonych operacji) i done (true lub false)')
+      }
+      return reply
+    } catch (e) {
+      conversation = conversation.concat(
+        { role: 'assistant', content: String(text).slice(0, 500) },
+        { role: 'user', content: schema ? 'Popraw odpowiedź JSON: ' + e.message : 'That was not valid JSON. Reply again with JSON only.' }
+      )
     }
   }
   throw new Error('model nie odpowiedział poprawnym JSON-em')
@@ -121,4 +214,4 @@ async function ready (ai) {
   return { ok: true }
 }
 
-module.exports = { ask, askOne, testModel, extractJson, PROVIDERS, ready }
+module.exports = { ask, askOne, testModel, extractJson, PROVIDERS, ready, localModelRecommendation, pullRecommendedModel }

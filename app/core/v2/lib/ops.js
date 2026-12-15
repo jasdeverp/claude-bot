@@ -3,7 +3,7 @@
 // zdarzeniem job_done (albo od razu, gdy "wait": true).
 'use strict'
 const U = require('./util')
-const { PRIM } = require('./jobs')
+const { PRIM, validPlanStep } = require('./jobs')
 
 function createOps (ctx) {
   const { brain, world, chat, act, bot } = ctx
@@ -35,8 +35,7 @@ function createOps (ctx) {
     /** Plan z prostych czynności: {"op":"plan","goal":"...","steps":[{do..},...],"done":"tekst po sukcesie"} */
     plan: async (q) => {
       if (!Array.isArray(q.steps) || !q.steps.length) return { error: 'plan bez kroków' }
-      const bad = q.steps.find(s => !PRIM.includes(s.do) && !['say', 'wait', 'expect', 'have'].includes(s.do))
-      if (bad) return { error: 'nieznany krok: ' + bad.do }
+      if (!q.steps.every(validPlanStep)) return { error: 'nieznana czynność lub niepoprawna grupa równoległa' }
       const job = brain.add('plan', { goal: q.goal, steps: q.steps, done: q.done }, meta(q, { label: q.goal }))
       return q.wait ? Object.assign({ id: job.id }, await waitJob(job, 55000)) : { id: job.id, label: job.label, steps: q.steps.length }
     },

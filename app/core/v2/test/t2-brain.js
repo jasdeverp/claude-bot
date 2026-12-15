@@ -32,6 +32,12 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 (async () => {
   let store = createStore(U.MEM)
   let ctx = mk(store); const B = ctx.brain
+  await T('wiadomość zaczynająca się od ukośnika pozostaje czatem', async () => {
+    const sent = (bot._said || []).length
+    ctx.chat.say('/time set day', { raw: true })
+    await sleep(20)
+    assert.strictEqual(bot._said[sent], '„/time set day”')
+  })
   await T('zadanie startuje, nowe polecenie je wyprzedza, potem samo wraca', async () => {
     const w = B.add('work', { n: 20 }, { by: 'bot-local' })
     await sleep(300); assert.strictEqual(B.cur.job.id, w.id)
@@ -126,6 +132,22 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     assert.equal(loop.status, 'nieudane')
     assert.match(loop.result, /wyczerpałem próby/)
     assert.equal(attempts.length, 2)
+  })
+  await T('planer uzupełnia paliwo i wznawia próbę przetopienia', async () => {
+    let count = 0
+    let attempts = 0
+    ctx.act.smelt = async () => ++attempts > 1 && count === 2 ? { ok: true } :
+      { ok: false, why: 'nie mam paliwa', blocked: { kind: 'fuel', count: 2 } }
+    ctx.act.obtain = async (sig, args, sub) => {
+      assert.deepStrictEqual(args, { item: 'coal', count: 2 })
+      assert.deepStrictEqual(sub.grants, {})
+      count = args.count
+      return { ok: true }
+    }
+    const j = ctx.brain.add('plan', { steps: [{ do: 'smelt', item: 'iron_ingot' }] }, { by: 'bot-local' })
+    await sleep(250)
+    assert.strictEqual(ctx.brain.get(j.id).status, 'gotowe')
+    assert.strictEqual(attempts, 2)
   })
   ctx.brain.stop(); store.stop()
   console.log(`\n${ok} testów OK`); process.exit()

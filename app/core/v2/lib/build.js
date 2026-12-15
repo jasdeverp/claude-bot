@@ -276,44 +276,55 @@ function createBuildJob () {
       const { bot, act, world, brain } = ctx
       const a = job.args; const cp = job.cp
       const v2 = U.flag('build2')
-      // nowe budowanie: najpierw styl i wymiary (z polecenia albo inny niż ostatnio) – zapamiętane w postępie zadania
-      if (v2 && !cp.style) {
-        const hist = ctx.store.get('style', () => ({ last: [] }))
-        const keys = Object.keys(STYLES)
-        cp.style = (a.style && STYLE_PL[a.style]) || keys.filter(k => !hist.last.includes(k))[Math.floor(Math.random() * Math.max(1, keys.filter(k => !hist.last.includes(k)).length))] || 'klasyczny'
-        const opts = SIZES[a.plan] || SIZES.dom; cp.size = opts[Math.floor(Math.random() * opts.length)]
-        hist.last = [cp.style].concat(hist.last).slice(0, 2); ctx.store.mark('style')
-      }
-      const plan = (PLANS[a.plan] || PLANS.dom)(v2, cp.style, cp.size)
-      // --- budowla do poprawy: ta sama działka i gatunek ---
+      const sizes = SIZES[a.plan] || SIZES.dom
+      // Naprawa używa wymiarów i stylu domu zapisanych podczas budowania.
       if (a.id && !cp.origin) {
         const b = world.building(a.id); if (!b || !b.origin) return { ok: false, why: 'nie pamiętam tej budowy' }
         cp.origin = b.origin; cp.wood = b.wood; cp.bid = b.id
+        if (b.design) {
+          cp.style = b.design.style
+          cp.size = b.design.size
+          cp.palette = b.design.palette
+        }
       }
+      if (!cp.origin && !cp.style) {
+        const requestedStyle = STYLE_PL[a.style] || (a.palette && PALETTE_PL[a.palette] ? 'klasyczny' : null)
+        if (requestedStyle) {
+          cp.style = requestedStyle
+          cp.size = sizes[0]
+        } else if (v2) {
+          const hist = ctx.store.get('style', () => ({ last: [] }))
+          const styles = Object.keys(STYLES).filter(k => !hist.last.includes(k))
+          cp.style = styles[Math.floor(Math.random() * styles.length)] || 'klasyczny'
+          cp.size = sizes[Math.floor(Math.random() * sizes.length)]
+          hist.last = [cp.style].concat(hist.last).slice(0, 2); ctx.store.mark('style')
+        }
+      }
+      const plan = (PLANS[a.plan] || PLANS.dom)(!!cp.style, cp.style, cp.size)
       // --- gatunek: z polecenia, albo ten, którego mam / widzę najwięcej (bez akacji, brzoza na końcu) ---
       if (!cp.wood) cp.wood = a.wood || chooseWood(ctx)
       const W = cp.wood
+      const free = !!(act.creative && act.creative())
+      if (!cp.palette) cp.palette = free ? (PALETTE_PL[a.palette] || (v2 && STYLE_PALETTE[cp.style]) || 'jednolity') : 'jednolity'
       // --- miejsce ---
       if (!cp.origin) {
         const near = a.near ? U.v(a.near) : (ctx.ownerPos() ? ctx.ownerPos().pos : bot.entity.position)
         const o = findSite(ctx, plan, near); if (!o) return { ok: false, why: 'nie znalazłem płaskiego, wolnego miejsca w pobliżu (spróbuj stanąć gdzie indziej)' }
         cp.origin = U.arr(o)
         const b = world.addBuilding({ name: (PLAN_PL[a.plan] || 'dom') + ' z ' + W, owner: U.owner(), made: 'Claude', plan: a.plan || 'dom', wood: W, origin: cp.origin,
+          design: { style: cp.style || null, size: cp.size || null, palette: cp.palette },
           min: [cp.origin[0] - 1, cp.origin[1], cp.origin[2] - 1], max: [cp.origin[0] + plan.W, cp.origin[1] + plan.top, cp.origin[2] + plan.D], doors: [], status: 'w budowie' })
         cp.bid = b.id
         if (job.by !== 'sonnet') ctx.chat.say(`Buduję ${PLAN_PL[a.plan] || 'dom'} z drewna ${W} na ${cp.origin.join(' ')}.`, { to: job.for })
       }
       const O = U.v(cp.origin)
       const B = world.building(cp.bid)
+      if (B && !B.design && cp.style) world.updateBuilding(B.id, { design: { style: cp.style, size: cp.size, palette: cp.palette } })
       // dig: przeszkody po drodze (liście, krzaki, ziemia, drzewa obok budowy) może usuwać – budowli nigdy
       job.grants = Object.assign({}, job.grants, { area: [[O.x - 1, O.y, O.z - 1], [O.x + plan.W, O.y + plan.top + 1, O.z + plan.D]], build: true, dig: true })
       // rusztowanie tylko z zewnątrz: obrys domu z okapem jest dla pathfindera strefą „nie stawiaj” (zdejmowaną po budowie)
       ctx.move.noPlaceZone = { min: [O.x - 1, O.y, O.z - 1], max: [O.x + plan.W, O.y + plan.top + 1, O.z + plan.D] }
       if (act.creative && act.creative() && !U.flag('commands') && !ctx._cmdHint) { ctx._cmdHint = true; ctx.chat.say('Jestem w kreatywnym – mogę budować komendami (/fill) w kilka sekund. Włącz w aplikacji: Alfa → „Tryb kreatywny i komendy”. Na razie latam i stawiam ręcznie.', { to: job.for }) }
-      // --- paleta (2.8): w przetrwaniu jedno drewno (dach = schody i półbloki z tego drewna); w kreatywnym, gdzie
-      // materiały są za darmo, paleta stylu (albo z polecenia: „zbuduj dom w palecie skandynawskiej”) ---
-      const free = !!(act.creative && act.creative())
-      if (!cp.palette) cp.palette = (a.palette && PALETTE_PL[a.palette]) && free ? PALETTE_PL[a.palette] : free && v2 ? (STYLE_PALETTE[cp.style] || 'jednolity') : 'jednolity'
       const pal = paletteFor(cp.palette, W, bot.registry)
       // --- eksperyment „komendy”: z uprawnieniami OP buduje /fill i /setblock w kilka sekund, potem sprawdza każdy blok ---
       if (U.flag('commands') && U.ownerOrder(job) && !cp.cmdTried) { // komendy tylko w zadaniach od właściciela
@@ -493,8 +504,8 @@ function createBuildJob () {
         if (r.ok && f.m === 'TABLE') cp.table = true
         if (r.ok && f.m === 'CHEST') cp.chest = true
       }
-      // --- nowe budowanie: za każde ścięte drzewo sadzonka kawałek od domu (wygląd), nie na drodze do drzwi ---
-      if (v2 && ctx.settings?.().behavior?.plantTrees !== false && (cp.removedTrees || []).length && !cp.replanted) {
+      // --- za każde ścięte drzewo sadzonka kawałek od domu (wygląd), nie na drodze do drzwi ---
+      if (cp.removedTrees?.length && !cp.replanted) {
         for (const t of cp.removedTrees) {
           U.check(sig)
           const sap = act.findItem(new RegExp('^' + t.species + '_sapling$')) || act.findItem(/_sapling$/); if (!sap) break

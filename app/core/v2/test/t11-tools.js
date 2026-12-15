@@ -68,6 +68,58 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     const r = await c.act.obtain(null, { item: 'stone_pickaxe', count: 1 }, job('prim'))
     assert(r.ok && inv.get('stone_pickaxe') === 1, JSON.stringify(r) + ' ' + JSON.stringify([...inv]))
   })
+  await T('przy dostępnych zamiennikach kamienna siekiera zużywa bruk', async () => {
+    inv.clear(); give('cobblestone', 3); give('blackstone', 3); give('stick', 2)
+    const recipesFor = bot.recipesFor
+    bot.recipesFor = (...args) => recipesFor(...args).sort((a, b) => {
+      const usesCobble = recipe => recipe.delta.some(d => d.id === reg.itemsByName.cobblestone.id)
+      return Number(usesCobble(a)) - Number(usesCobble(b))
+    })
+    try {
+      const r = await c.act.craft(null, { item: 'stone_axe' }, job('prim'))
+      assert(r.ok, JSON.stringify(r))
+      assert.strictEqual(inv.get('cobblestone'), 0)
+      assert.strictEqual(inv.get('blackstone'), 3)
+    } finally { bot.recipesFor = recipesFor }
+  })
+  await T('przy braku składników liczy brakujące sztuki na całą partię i zdobywa najlepszy zamiennik', async () => {
+    inv.clear(); give('blackstone', 2); give('stick', 4)
+    const request = { item: 'stone_axe', count: 2 }
+    const blocked = await c.act.craft(null, { ...request, noObtain: true }, job('prim'))
+    assert.strictEqual(blocked.why, 'brakuje: 4× blackstone')
+    const obtain = c.act.obtain
+    const gathered = []
+    c.act.obtain = async (sig, { item, count }) => {
+      gathered.push([item, count])
+      inv.set(item, count)
+      return { ok: true }
+    }
+    try {
+      const r = await c.act.craft(null, request, job('prim'))
+      assert(r.ok, JSON.stringify(r))
+      assert.deepStrictEqual(gathered, [['blackstone', 6]])
+      assert.strictEqual(inv.get('stone_axe'), 2)
+    } finally { c.act.obtain = obtain }
+  })
+  await T('radar szuka poza 48 blokami także bez Alfy', async () => {
+    inv.clear(); give('wooden_pickaxe', 1)
+    const source = new Vec3(4, 64, 4)
+    bot.setBlock(source, 'stone')
+    const findBlocks = bot.findBlocks
+    const distances = []
+    const stone = reg.blocksByName.stone.id
+    bot.findBlocks = options => {
+      if (!Array.isArray(options.matching) || !options.matching.includes(stone)) return findBlocks(options)
+      distances.push(options.maxDistance)
+      return options.maxDistance === 96 ? [source] : []
+    }
+    try {
+      assert(!U.flag('kernel30'))
+      const r = await c.act.obtain(null, { item: 'cobblestone' }, job('prim'))
+      assert(r.ok, JSON.stringify(r))
+      assert.deepStrictEqual(distances, [48, 96])
+    } finally { bot.findBlocks = findBlocks }
+  })
   await T('dłuższa praca (drewno): od 3. kłody robi sobie siekierę', async () => {
     inv.clear(); give('oak_planks', 8); tree(8, -6, 6)
     const j = job('collect')

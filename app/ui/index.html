@@ -110,6 +110,8 @@
     <div class="form" data-for="ollama">
       <label>Adres Ollamy <input id="ollamaUrl"></label>
       <label>Model <div class="row"><select id="ollamaModel"></select><button type="button" id="btn-refresh-models">Odśwież listę</button></div></label>
+      <div class="row hidden" id="ollama-rec"><span id="ollama-rec-text"></span><button type="button" id="ollama-rec-pull">Pobierz model</button></div>
+      <span class="muted" id="ollama-rec-status" role="status"></span>
     </div>
     <div class="form" data-for="chatgpt-app">
       <p>Zapisz ustawienia. W lokalnej sesji Codex w aplikacji ChatGPT otwórz folder mostu i poproś o wykonanie poniższego polecenia w tym folderze.</p>
@@ -199,7 +201,6 @@
       <h3>Praca</h3>
       <label class="switch"><input type="checkbox" id="idleWork"><span></span> Bez zadań robi coś pożytecznego (lista, chleb, farma, skrzynia, dom, drewno)</label>
       <label>Wraca bliżej ciebie, gdy odejdzie dalej niż (bloków) <input id="leashFar" type="number" min="20" max="500"></label>
-      <label class="switch"><input type="checkbox" id="plantTrees"><span></span> Sadź drzewa po ścięciu</label>
       <label>Przy budowie zapisuj postęp co tyle bloków (1 = każdy blok: najdokładniej, trochę wolniej) <input id="checkpointEvery" type="number" min="1" max="20"></label>
       <h3>Myślenie</h3>
       <label class="switch"><input type="checkbox" id="aiEnabled"><span></span> Używaj modelu AI (bez niego działają tylko gotowe polecenia)</label>
@@ -208,15 +209,9 @@
     </div>
     <div class="row"><button class="primary" id="btn-save-behavior">Zapisz</button><span class="muted" id="behavior-result"></span></div>
   </section>
-  <!-- ALFA: wersje algorytmów AI i eksperymenty – do czasu pełnego wydania -->
   <section id="tab-lab" class="tab">
     <h1>Alfa 🧪</h1>
-    <p class="muted">Ta zakładka jest tylko do czasu pełnego wydania. Tu testujesz nowe algorytmy bota, zanim staną się domyślne. Razem decydujemy, co jest gotowe: przetestuj, a wynik wklej mi w czacie (przycisk „Kopiuj raport”).</p>
-    <div class="guide" id="lab-roadmap"></div>
     <div class="form show section">
-      <h3>Wersja algorytmów AI</h3>
-      <p class="muted">Algorytmy to „mózg” bota (narzędzia, ruch, rozwiązywanie problemów) – nie sama aplikacja. Jeśli nowa wersja działa gorzej, wróć do poprzedniej i powiedz mi, co było nie tak.</p>
-      <div id="lab-algos"></div>
       <h3>Eksperymenty</h3>
       <div id="lab-exps"></div>
       <h3>Kanał aktualizacji</h3>
@@ -289,7 +284,10 @@
     <div class="wiz-step" data-step="3">
       <h2>Mózg bota</h2>
       <label class="prov"><input type="radio" name="w-provider" value="ollama" checked><div><b>Lokalny (Ollama)</b><small>za darmo, offline – potrzebna aplikacja Ollama</small></div></label>
-      <div class="row" id="w-ollama"><select id="w-ollama-model"></select><button type="button" id="w-refresh">Odśwież</button></div>
+      <div class="row" id="w-ollama"><select id="w-ollama-model"></select><button type="button" id="w-refresh">Odśwież</button>
+        <span class="hidden" id="w-ollama-rec"><span id="w-ollama-rec-text"></span> <button type="button" id="w-ollama-rec-pull">Pobierz model</button></span>
+        <span class="muted" id="w-ollama-rec-status" role="status"></span>
+      </div>
       <label class="prov"><input type="radio" name="w-provider" value="chatgpt-app"><div><b>Aplikacja ChatGPT (polecana na kanale Jasia)</b><small>Lokalny Codex · instrukcja w zakładce Model AI</small></div></label>
       <label class="prov"><input type="radio" name="w-provider" value="claude-app"><div><b>Aplikacja Claude</b><small>Twoja subskrypcja, bez klucza</small></div></label>
       <label class="prov"><input type="radio" name="w-provider" value="later"><div><b>Ustawię później</b><small>API (Claude/OpenAI) skonfigurujesz w zakładce Model AI</small></div></label>
