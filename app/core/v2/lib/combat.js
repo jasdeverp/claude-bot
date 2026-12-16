@@ -137,6 +137,16 @@ function createCombat (bot, ctx) {
     let e = C.target
     if (!e) return
     if (!e.isValid || !bot.entities[e.id]) { C.stop(); return }
+    if (C.reason === 'hold') {
+      const target = C.pickTarget(null, 5)
+      if (!target) { C.stop(); return }
+      C.target = target
+      stopMove()
+      bot.lookAt(target.position.offset(0, (target.height || 1.8) * 0.85, 0), true).catch(() => {})
+      if (eyeDist(target) <= 3 && ready() && !C.eating) hit(target)
+      else shield(true)
+      return
+    }
     // przełącz na najbliższego (np. zombie z boku), chyba że to cel ręczny
     if (C.t % 10 === 0 && C.reason !== 'manual') {
       const n = C.pickTarget(null, 6)
@@ -146,6 +156,11 @@ function createCombat (bot, ctx) {
     if (d > 24) { C.stop(); return }
     if (C.eating) return
     const crowd = near(5).length
+    // Odruch grupowy wybiera drogę z dala od wszystkich przeciwników.
+    if (C.reason === 'defend' && crowd >= 2 && (bot.health <= 12 || !C.canTake(crowd))) {
+      C.stop()
+      return
+    }
 
     // HP: złote jabłko w walce, odwrót przy realnym zagrożeniu
     if (bot.health <= 10) eat(true)

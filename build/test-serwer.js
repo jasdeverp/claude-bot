@@ -7,7 +7,8 @@
 //   3. stawianie: 8 bloków szybko po sobie – czy żaden nie przepadł (błąd „pomija bloki”),
 //   4. dźwięki: syk zapalonego creepera i wybuch (percepcja 2.7) + który indeks metadanych to „zapalony”,
 //   5. źródło obrażeń: pakiet damage_event po /damage.
-// Wynik: raport w konsoli i w pliku dist/test-serwer.json. Kod wyjścia ≠ 0, gdy coś z 1–3 nie działa.
+//   6. wyjście z mokrego zamknięcia i odwrót przed grupą zombie.
+// Wynik: raport w konsoli i w pliku dist/test-serwer.json. Kod wyjścia ≠ 0, gdy zawiodą podstawowe testy ruchu lub przetrwania.
 // Użycie: node build/test-serwer.js [wersja]   (domyślnie najnowsza 26.1.x z listy Mojanga)
 const fs = require('fs')
 const path = require('path')
@@ -44,7 +45,7 @@ async function main () {
   await get(meta.downloads.server.url, path.join(dir, 'server.jar'))
   fs.writeFileSync(path.join(dir, 'eula.txt'), 'eula=true\n')
   fs.writeFileSync(path.join(dir, 'server.properties'), [
-    'online-mode=false', 'server-port=' + PORT, 'level-type=minecraft\\:flat', 'spawn-protection=0', 'difficulty=easy',
+    'online-mode=false', 'server-ip=127.0.0.1', 'server-port=' + PORT, 'level-type=minecraft\\:flat', 'spawn-protection=0', 'difficulty=easy',
     'spawn-monsters=false', 'generate-structures=false', 'view-distance=4', 'simulation-distance=4', 'gamemode=survival', 'motd=claude-bot-test'
   ].join('\n') + '\n')
   const srv = spawn('java', ['-Xmx1500M', '-jar', 'server.jar', 'nogui'], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] })
@@ -124,8 +125,58 @@ async function main () {
   const pk = await dmg
   ok('źródło obrażeń (damage_event)', !!pk && pk.entityId === bot.entity.id, pk ? 'typ obrażeń id ' + pk.sourceTypeId : 'brak pakietu')
 
+  // --- 6. Przetrwanie: mokre zamknięcie i odwrót przed grupą ---
+  bot.loadPlugin(require('mineflayer-pathfinder').pathfinder)
+  const U = require('../app/core/v2/lib/util')
+  const { createStore } = require('../app/core/v2/lib/store')
+  const { createCore } = require('../app/core/v2/lib/core')
+  U.init(path.join(dir, 'bot'))
+  const core = createCore(bot, createStore(U.MEM), { CFG: {}, flags: { idleWork: false }, settings: () => ({}) })
+  core.brain.stop() // Wywołujemy odruch po przygotowaniu każdego scenariusza.
+  const at = p => [p.x, p.y, p.z].join(' ')
+  const teleport = p => cmd(`tp ${NAME} ${at(p.offset(0.5, 0, 0.5))}`)
+  const scenario = async (label, run) => {
+    const sig = U.signal()
+    const timeout = setTimeout(() => sig.abort('limit czasu scenariusza'), 12000)
+    try { await run(sig); ok(label, true) } catch (e) { ok(label, false, e.message) } finally { clearTimeout(timeout); core.move.stop() }
+  }
+  try {
+    await scenario('wyjście z zamknięcia z wodą', async (sig) => {
+      const room = me.offset(18, 0, 0)
+      const east = room.offset(1, 0, 0)
+      for (const p of [east, room.offset(-1, 0, 0), room.offset(0, 0, 1), room.offset(0, 0, -1)]) {
+        const name = p.equals(east) ? 'dirt' : 'oak_planks'
+        cmd(`fill ${at(p)} ${at(p.offset(0, 1, 0))} ${name}`)
+      }
+      cmd(`setblock ${at(room.offset(0, 2, 0))} dirt`)
+      cmd(`fill ${at(room)} ${at(room.offset(0, 1, 0))} water`)
+      cmd(`give ${NAME} iron_shovel`)
+      teleport(room)
+      await sleep(900)
+      const reflex = core.instinct.check(null)
+      if (reflex?.kind !== 'zamknięcie') throw new Error('bot nie wykrył zamknięcia')
+      const result = await reflex.run(sig)
+      if (!result.ok || bot.entity.position.x < east.x + 1 ||
+        bot.blockAt(room.offset(0, 2, 0))?.name !== 'dirt' ||
+        bot.blockAt(room.offset(-1, 0, 0))?.name !== 'oak_planks') throw new Error(result.why || 'bot nie dotarł do wyjścia albo uszkodził obudowę')
+    })
+    await scenario('odwrót przed trzema zombie', async (sig) => {
+      const start = me.offset(0, 0, -18)
+      teleport(start)
+      cmd('time set midnight')
+      for (const p of [start.offset(-2, 0, 0), start.offset(-3, 0, 3), start.offset(-2, 0, -3)]) {
+        cmd(`summon zombie ${at(p.offset(0.5, 0, 0.5))} {Tags:["test-group"]}`)
+      }
+      await sleep(900)
+      const reflex = core.instinct.check(null)
+      if (reflex?.kind !== 'odwrót grupowy') throw new Error('bot nie wykrył przewagi grupy')
+      await reflex.run(sig)
+      if (bot.entity.position.x < start.x + 3 || core.combat.target) throw new Error('bot nie oddalił się od grupy')
+    })
+  } finally { core.stop() }
+
   bot.quit(); cmd('stop'); await sleep(3000); try { srv.kill() } catch (e) {}
-  const must = ['połączenie i spawn', 'kopanie siekierą', 'kopanie ręką', 'stawianie 8 bloków szybko']
+  const must = ['połączenie i spawn', 'kopanie siekierą', 'kopanie ręką', 'stawianie 8 bloków szybko', 'wyjście z zamknięcia z wodą', 'odwrót przed trzema zombie']
   finish(must.every(k => out.checks[k] && out.checks[k].ok) ? 0 : 1)
 }
 

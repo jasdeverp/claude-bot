@@ -36,7 +36,7 @@ module.exports = () => ({
 module.exports.LAB = {
   experiments: [
     { id: 'ollamaTools', name: 'Narzędzia modelu Ollama', desc: 'Ollama może przekazać botowi wywołania craftingu, ruchu i kopania jako funkcje. Zgodność zależy od wybranego modelu.', howto: 'Wybierz model Qwen3 i poproś o kilka pochodni. Sprawdź operację craft w podglądzie myślenia.' },
-    { id: 'kernel30', name: 'Jądro 3.0 (Alfa)', desc: 'Wyznacza krótkie trasy z wejściem i zejściem o blok. Jeśli zgubi drogę pod ziemią, może bezpiecznym szybem wrócić na powierzchnię.',
+    { id: 'kernel30', name: 'Jądro 3.0 (Alfa)', desc: 'Wyznacza krótkie trasy z wejściem i zejściem o blok. Jeśli zgubi drogę pod ziemią, może wykopać schody na powierzchnię.',
       howto: 'Wskaż cel za stopniem albo niską rampą. Zablokuj przejście podczas marszu i sprawdź, czy bot wyznaczy je ponownie.' },
     { id: 'goals29', name: 'Planer celów (2.9)', desc: 'Po rozpoznaniu braku materiału, narzędzia, jedzenia, paliwa, podparcia lub drogi próbuje rozwiązać brak i wznawia ten sam krok. Zatrzymuje powtarzające się próby.',
       howto: 'Zleć plan ze sprawdzeniem materiału, którego bot nie ma, i kolejnym krokiem. Sprawdź, czy zdobędzie materiał przed wznowieniem.' },
@@ -46,7 +46,7 @@ module.exports.LAB = {
       howto: 'Daj botowi łuk i strzały, wieczorem stań przy nim i poczekaj na potwory. Patrz, czy strzela do creeperów z daleka i czy wybiera groźniejszy cel.' },
     { id: 'build2', name: 'Automatyczny wybór stylu i ulepszenia budowy', desc: 'Losuje styl i wymiary, gdy gracz nie poda stylu. Uzupełnia fundament i ponawia brakujące bloki.',
       howto: 'Napisz „zbuduj duży dom” na nierównym terenie. Sprawdź dobrany styl, fundament i uzupełnianie braków.' },
-    { id: 'instinct2', name: 'Nowe instynkty', desc: 'Gdy wrogów jest za dużo i nie ma dokąd uciec – buduje słup 3 bloki w górę i broni się z góry; płonąc biegnie do wody obok; spadając z wysokości z wiadrem wody – ląduje w wodzie (MLG) i zabiera ją z powrotem.',
+    { id: 'instinct2', name: 'Nowe instynkty', desc: 'Gdy grupa odcina odwrót i jest wolne miejsce nad głową, może zbudować słup do obrony; płonąc biegnie do wody obok; spadając z wysokości z wiadrem wody – ląduje w wodzie (MLG) i zabiera ją z powrotem.',
       howto: 'Noc na otwartym terenie z kilkoma zombie wokół (bot ma bloki ziemi/bruku); skok z wysokości z wiadrem wody w ekwipunku.' },
     { id: 'commands', name: 'Tryb kreatywny i komendy', desc: 'W trybie kreatywnym bierze bloki prosto z ekwipunku kreatywnego (nie zbiera materiałów). Gdy ma uprawnienia do komend (OP), buduje dom komendami /fill i /setblock – w kilka sekund, a potem sprawdza każdy blok i poprawia braki. Właściciel może też kazać mu użyć komendy (np. /summon, /time). Tylko na Twoim świecie: inni gracze komend przez bota nie wydają.',
       howto: 'Świat w trybie kreatywnym z kodami: /gamemode creative ' + '<nick bota> i /op <nick bota> (w LAN: „Zezwól na kody”). Napisz „zbuduj duży dom” i patrz, jak szybko stawia i czy niczego nie brakuje.' }

@@ -130,6 +130,82 @@ function createActions (ctx) {
 
   const naturalRock = /^(stone|deepslate|dirt|grass_block|coarse_dirt|rooted_dirt|podzol|mycelium|moss_block|clay|tuff|andesite|diorite|granite|calcite|(?:deepslate_)?(?:coal|iron|copper|gold|redstone|lapis|diamond|emerald)_ore)$/
 
+  const rescueWork = { kind: 'escapeEnclosure', label: 'wykopuję wyjście z zamknięcia', by: 'bot', grants: {} }
+  const sideways = FACES.filter(f => f.y === 0)
+  const isWater = b => !!b && /^(water|bubble_column)$/.test(b.name)
+  const safeWall = (p) => {
+    const block = bot.blockAt(p)
+    if (!block || world.isProtected(p, block.name) || !naturalRock.test(block.name) || !policy.canBreak(p, rescueWork, block.name).ok) return false
+    if (block.harvestTools && !block.harvestTools[bot.pathfinder.bestHarvestTool(block)?.type]) return false
+    return FACES.every(face => {
+      const neighbor = bot.blockAt(p.plus(face))
+      return neighbor && !/lava/.test(neighbor.name) &&
+        (face.y !== 1 || !/^(?:sand|red_sand|gravel|suspicious_sand|suspicious_gravel|.*_concrete_powder|.*anvil|dragon_egg)$/.test(neighbor.name))
+    })
+  }
+  const bodyCells = p => [p.offset(0, 1, 0), p]
+  const wetOrAir = b => b && (isWater(b) || AIR_RE.test(b.name))
+  const rescueExitFits = (p) => {
+    const [head, feet] = bodyCells(p).map(pos => bot.blockAt(pos))
+    const floor = bot.blockAt(p.offset(0, -1, 0))
+    return floor?.boundingBox === 'block' && wetOrAir(feet) && wetOrAir(head) &&
+      AIR_RE.test(bot.blockAt(p.offset(0, 2, 0))?.name || '') && !move.danger(p) &&
+      bodyCells(p).every(pos => !world.isProtected(pos))
+  }
+  A.enclosureExit = () => {
+    const start = bot.entity.position.floored()
+    const cap = bot.blockAt(start.offset(0, 2, 0))
+    if (cap?.boundingBox !== 'block' || world.buildingAt(start, 0) || !bodyCells(start).every(p => wetOrAir(bot.blockAt(p)))) return null
+    // W zwykłym zamkniętym pokoju szukamy wyjścia przez drzwi, bez rozkopywania ścian.
+    const sides = sideways.map(dir => bodyCells(start.plus(dir)).map(p => bot.blockAt(p)))
+    if (!sides.every(blocks => blocks.every(b => b && !world.isOpenableDoor(b.name)) && blocks.some(b => b.boundingBox === 'block'))) return null
+
+    let best = null
+    for (const dir of sideways) {
+      const cuts = []
+      for (let distance = 1; distance <= 3; distance++) {
+        const next = start.offset(dir.x * distance, 0, dir.z * distance)
+        const floor = bot.blockAt(next.offset(0, -1, 0))
+        const cells = bodyCells(next)
+        if (floor?.boundingBox !== 'block' || move.danger(next) || cells.some(p => world.isProtected(p))) break
+        if (cuts.length && rescueExitFits(next) && !isWater(bot.blockAt(cells[0]))) {
+          if (!best || cuts.length < best.cuts.length) best = { start, exit: next, cuts }
+          break
+        }
+        // Mokry korytarz za otworem może prowadzić do suchego miejsca.
+        if (cells.some(p => !wetOrAir(bot.blockAt(p)) && !safeWall(p))) break
+        cuts.push(...cells.filter(p => !wetOrAir(bot.blockAt(p))))
+        if (cuts.length > 4) break
+      }
+    }
+    return best || (move.fits(start) ? { start, stairs: true } : null)
+  }
+
+  A.escapeEnclosure = async (sig, plan) => {
+    if (!plan || !bot.entity.position.floored().equals(plan.start)) return fail('zmieniło się miejsce uwięzienia')
+    if (plan.stairs) return A.escapeUp(sig)
+    for (const pos of plan.cuts) {
+      U.check(sig)
+      if (wetOrAir(bot.blockAt(pos))) continue
+      if (!safeWall(pos) || !A.reachOk(pos)) return fail('wyjście stało się niebezpieczne')
+      const r = await A.dig(sig, { pos: U.arr(pos), collect: false }, rescueWork)
+      if (!r.ok) return r
+    }
+    if (!rescueExitFits(plan.exit)) return fail('wyjście zostało zablokowane')
+    const { x, y, z } = plan.exit
+    const r = await move.pf(sig, new goals.GoalBlock(x, y, z), move.moves.walk, { maxMs: 3500, stuckMs: 1800 })
+    if (!r.ok || !bot.entity.position.floored().equals(plan.exit)) return fail(r.why || 'nie wydostałem się z zamknięcia')
+    const submerged = () => isWater(bot.blockAt(bot.entity.position.offset(0, 1.62, 0)))
+    if (submerged()) {
+      try {
+        bot.setControlState('jump', true)
+        const deadline = Date.now() + 1800
+        while (submerged() && Date.now() < deadline) await U.wait(sig, 50)
+      } finally { bot.setControlState('jump', false) }
+    }
+    return submerged() ? fail('nie złapałem powietrza po wyjściu') : { ok: true, pos: U.arr(plan.exit) }
+  }
+
   // Każdy stopień przesuwa bota o blok w bok i o blok wyżej. Podłoże zostaje na miejscu.
   A.escapeUp = async (sig) => {
     const game = bot.game || {}
@@ -139,7 +215,6 @@ function createActions (ctx) {
 
     const ceiling = (game.minY ?? -64) + (game.height || 384)
     const work = { kind: 'escapeUp', label: 'kopię schody na powierzchnię', by: 'bot', grants: {} }
-    const directions = FACES.filter(f => f.y === 0)
     const liquid = block => /^(water|lava|bubble_column)$/.test(block.name) || block.getProperties?.().waterlogged === true
     const underSky = (pos) => {
       for (let y = pos.y + 2; y < ceiling; y++) {
@@ -153,7 +228,7 @@ function createActions (ctx) {
       if (!block) return 'brak danych o bloku'
       if (world.buildingAt(pos, 0) || world.isProtected(pos, block.name)) return 'na drodze jest chronione miejsce'
       const above = bot.blockAt(pos.offset(0, 1, 0))
-      for (const nearby of [block, above, ...directions.map(dir => bot.blockAt(pos.plus(dir)))]) {
+      for (const nearby of [block, above, ...sideways.map(dir => bot.blockAt(pos.plus(dir)))]) {
         if (!nearby) return 'brak danych o otoczeniu schodów'
         if (liquid(nearby)) return 'woda lub lawa obok schodów'
       }
@@ -170,7 +245,7 @@ function createActions (ctx) {
     if (underSky(start)) return { ok: true, climbed: 0 }
     let route = null
     const reasons = new Set()
-    for (const dir of directions) {
+    for (const dir of sideways) {
       const steps = []
       let from = start
       for (let i = 0; i < 128 && from.y + 3 < ceiling; i++) {
