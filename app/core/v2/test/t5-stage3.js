@@ -15,6 +15,16 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms))
 const bot = makeBot(); flat(bot, 40); pathfinder(bot)
 bot.players.Piotrek = { username: 'Piotrek', entity: { position: new Vec3(0.5, 64, 0.5), height: 1.8, type: 'player', username: 'Piotrek', isValid: true } }
 bot.placeBlock = async (ref, face) => { const p = ref.position.plus(face); const n = bot.heldItem.name; bot.setBlock(p, n === 'oak_door' ? 'oak_door' : n) }
+bot.look = async (yaw) => { bot.entity.yaw = yaw }
+bot._placeBlockWithOptions = async (ref, face) => {
+  const name = bot.heldItem.name
+  if (!name.endsWith('_bed')) return bot.placeBlock(ref, face)
+  const [facing, dx, dz] = [[0, 'north', 0, -1], [Math.PI, 'south', 0, 1],
+    [-Math.PI / 2, 'east', 1, 0], [Math.PI / 2, 'west', -1, 0]].find(([yaw]) => yaw === bot.entity.yaw).slice(1)
+  const foot = ref.position.plus(face)
+  bot.setBlock(foot, name, { facing, part: 'foot', occupied: false })
+  bot.setBlock(foot.offset(dx, 0, dz), name, { facing, part: 'head', occupied: false })
+}
 const it = (name, count) => ({ name, count, type: bot.registry.itemsByName[name].id })
 bot._items = [it('oak_log', 60), it('oak_planks', 200), it('cobblestone', 40), it('glass', 10), it('oak_door', 1), it('crafting_table', 1), it('chest', 1), it('torch', 4), it('white_bed', 1)]
 const store = createStore(U.MEM)
@@ -85,9 +95,11 @@ const said = () => bot._said || [];
     assert(c.world.bed('mine'), said().slice(-2))
   })
   await T('śmierć → po odrodzeniu idzie po rzeczy', async () => {
-    bot.emit('death'); bot.emit('spawn'); await sleep(2800)
-    assert(c.brain.has(j => j.kind === 'recover') || c.brain.history(5).some(h => h.kind === 'recover'), 'zadanie odzyskiwania')
-    c.brain.cancel('all')
+    const previous = bot._items
+    bot._items = [it('iron_sword', 1)]
+    bot.emit('death'); bot._items = []; bot.emit('spawn'); await sleep(1300)
+    try { assert(c.brain.has(j => j.kind === 'recover') || c.brain.history(5).some(h => h.kind === 'recover'), 'zadanie odzyskiwania') }
+    finally { c.brain.cancel('all'); bot._items = previous }
   })
   await T('kostka: 6 zdjęć z zewnątrz + 6 od środka, dziura widoczna, nowy projekt nadpisuje stary', async () => {
     house(bot, 25, 25); bot.setBlock(new Vec3(27, 65, 31), 'air', null, true) // dziura w tylnej (południowej) ścianie

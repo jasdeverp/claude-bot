@@ -65,7 +65,7 @@ async function main () {
   ok('połączenie i spawn', spawned, spawned ? 'wersja ' + bot.version : errors.join('; '))
   if (!spawned) { srv.kill(); return finish(1) }
   await sleep(2000)
-  cmd('op ' + NAME); cmd('gamerule doDaylightCycle false'); cmd('time set day'); await sleep(800)
+  cmd('op ' + NAME); cmd('time set day'); await sleep(800)
   const Vec3 = require('vec3').Vec3
   const me = bot.entity.position.floored()
 
@@ -99,25 +99,24 @@ async function main () {
   const stand = spots.filter(p => { const b = bot.blockAt(p); return b && b.name === 'oak_planks' }).length
   ok('stawianie 8 bloków szybko', stand === 8, `stoi ${stand}/8 (placeBlock zgłosił ${placed})`)
 
-  // --- 4. dźwięki + metadane zapalonego creepera ---
-  const heard = []
-  bot.on('soundEffectHeard', (n) => heard.push(n))
-  bot._client.on('explosion', () => heard.push('explosion-packet'))
-  cmd(`gamemode creative ${NAME}`); await sleep(500)
-  const cp = me.offset(6, 0, 0)
-  cmd(`summon creeper ${cp.x} ${cp.y} ${cp.z} {NoAI:1b}`); await sleep(1500)
-  const cr = Object.values(bot.entities).find(e => e.name === 'creeper')
-  const before = cr ? JSON.stringify(cr.metadata) : null
-  cmd(`data merge entity @e[type=creeper,limit=1] {ignited:1b}`); await sleep(500)
-  const after = cr ? JSON.stringify(cr.metadata) : null
-  if (cr) {
-    const diff = (cr.metadata || []).map((v, i) => [i, v]).filter(([i, v]) => JSON.stringify((JSON.parse(before) || [])[i]) !== JSON.stringify(v))
-    out.notes.push({ creeperMetaChanged: diff })
-    ok('metadane: zapalony creeper', diff.length > 0, 'zmienione indeksy: ' + diff.map(([i, v]) => i + '=' + JSON.stringify(v)).join(', '))
-  } else ok('metadane: zapalony creeper', false, 'nie widzę creepera')
-  await sleep(2500)
-  ok('dźwięk: syk creepera', heard.some(n => /creeper\.primed/.test(n)), heard.filter(n => /creeper|explo/.test(n)).join(', ') || 'nic')
-  ok('dźwięk: wybuch', heard.some(n => /explode|explosion/.test(n)), '')
+  // --- 4. Creeper sam rozpoczyna odliczanie, więc serwer wysyła naturalny dźwięk ---
+  const { createCombat } = require('../app/core/v2/lib/combat')
+  const sensor = createCombat(bot, {})
+  let explosion = false
+  bot._client.once('explosion', () => { explosion = true })
+  const cp = bot.entity.position.offset(2, 0, 0)
+  cmd(`summon creeper ${cp.x} ${cp.y} ${cp.z} {ExplosionRadius:0b}`)
+  let primed = false
+  for (let n = 0; n < 60 && !explosion; n++) {
+    const creeper = Object.values(bot.entities).find(e => e.name === 'creeper')
+    if (sensor.creeperPrimed(creeper)) primed = true
+    await sleep(100)
+  }
+  ok('metadane: zapalony creeper', primed)
+  const heard = sensor.senses.heard.filter(e => e.what === 'syk creepera')
+  ok('dźwięk: syk creepera', heard.length > 0, heard.map(e => e.sound).join(', '))
+  ok('dźwięk: wybuch', explosion)
+  sensor.dispose()
 
   // --- 5. źródło obrażeń ---
   cmd(`gamemode survival ${NAME}`); await sleep(500)
@@ -138,7 +137,7 @@ async function main () {
   const teleport = p => cmd(`tp ${NAME} ${at(p.offset(0.5, 0, 0.5))}`)
   const scenario = async (label, run) => {
     const sig = U.signal()
-    const timeout = setTimeout(() => sig.abort('limit czasu scenariusza'), 12000)
+    const timeout = setTimeout(() => sig.abort('limit czasu scenariusza'), 30000)
     try { await run(sig); ok(label, true) } catch (e) { ok(label, false, e.message) } finally { clearTimeout(timeout); core.move.stop() }
   }
   try {
@@ -174,10 +173,52 @@ async function main () {
       await reflex.run(sig)
       if (bot.entity.position.x < start.x + 3 || core.combat.target) throw new Error('bot nie oddalił się od grupy')
     })
+    await scenario('pierwsze łóżko z wełny owiec', async (sig) => {
+      cmd('kill @e[tag=test-group]')
+      cmd('time set day')
+      cmd(`clear ${NAME}`)
+      const site = me.offset(-20, 0, 0)
+      teleport(site)
+      cmd(`give ${NAME} shears`)
+      cmd(`give ${NAME} oak_planks 8`)
+      for (let i = 0; i < 4; i++) cmd(`summon sheep ${at(site.offset(2 + i, 0, 1))} {NoAI:1b,Color:0b,Tags:["test-sheep"]}`)
+      await sleep(800)
+      core.flags.idleWork = true
+      const next = core.needs(null)
+      core.flags.idleWork = false
+      if (next?.kind !== 'bed') throw new Error('pierwsze łóżko nie weszło do kolejki potrzeb')
+      const result = await core.JOBS.bed.run(core, { ...next, by: 'bot', grants: {}, cp: {} }, sig)
+      if (!result.ok || !bot.isABed(bot.blockAt(core.world.bed('mine'))) || Object.values(bot.entities).filter(e => e.name === 'sheep').length < 4) {
+        throw new Error(result.why || 'nie postawiono łóżka albo owca zginęła')
+      }
+    })
+    await scenario('powrót po miecz i założoną zbroję', async (sig) => {
+      cmd('difficulty peaceful')
+      const site = me.offset(0, 0, 21)
+      const spawn = site.offset(9, 0, 0)
+      cmd(`spawnpoint ${NAME} ${at(spawn)}`)
+      teleport(site)
+      cmd(`clear ${NAME}`)
+      cmd(`give ${NAME} iron_sword`)
+      cmd(`item replace entity ${NAME} armor.chest with iron_chestplate`)
+      await sleep(700)
+      cmd(`damage ${NAME} 100 minecraft:generic`)
+      let job
+      for (let i = 0; i < 32 && !job; i++) {
+        await U.wait(sig, 150)
+        job = core.brain.jobs().find(j => j.kind === 'recover')
+      }
+      if (!job?.args.items.iron_sword || !job.args.items.iron_chestplate) throw new Error('brak miecza albo zbroi w zapisie śmierci: ' + JSON.stringify(job?.args.items))
+      const result = await core.JOBS.recover.run(core, job, sig)
+      const carried = core.act.carriedInventory()
+      if (!result.ok || !carried.iron_sword || !carried.iron_chestplate) {
+        throw new Error((result.why || 'nie odzyskałem całego ekwipunku') + ' (HP ' + bot.health + ', pozycja ' + at(bot.entity.position.floored()) + ')')
+      }
+    })
   } finally { core.stop() }
 
   bot.quit(); cmd('stop'); await sleep(3000); try { srv.kill() } catch (e) {}
-  const must = ['połączenie i spawn', 'kopanie siekierą', 'kopanie ręką', 'stawianie 8 bloków szybko', 'wyjście z zamknięcia z wodą', 'odwrót przed trzema zombie']
+  const must = ['połączenie i spawn', 'kopanie siekierą', 'kopanie ręką', 'stawianie 8 bloków szybko', 'wyjście z zamknięcia z wodą', 'odwrót przed trzema zombie', 'dźwięk: syk creepera', 'pierwsze łóżko z wełny owiec', 'powrót po miecz i założoną zbroję']
   finish(must.every(k => out.checks[k] && out.checks[k].ok) ? 0 : 1)
 }
 

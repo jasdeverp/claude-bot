@@ -21,7 +21,7 @@ Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikie
 
 ## Błędy łatwe (naprawialne w 2.x)
 - Drzwi poza zasięgiem ręki (bot odbiegł sprintem): wrócić i zamknąć.
-- (2.7) Indeks metadanych „zapalony creeper”: zapłon rozpoznawany teraz po SYKU; test na serwerze w Actions wypisze prawdziwy indeks dla 26.1 → wtedy poprawić zgadywanie 15–17.
+- ✅ **Syk creepera:** indeks dźwięku jest rozpoznawany z pakietu, a zapłon także po nazwanych metadanych. Test na serwerze uruchamia naturalny zapłon creepera.
 - Małe modele (Ollama) czasem nie dają poprawnego JSON-a: lepsza naprawa odpowiedzi.
 - Szept: nie każdy serwer ma `/msg` (bywa `/tell`, `/w`), więc dobierać komendę.
 - Świat LAN wpuszcza tylko konta Minecraft; jasny komunikat już jest, ewentualnie instrukcja moda.
@@ -92,12 +92,13 @@ Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikie
 - **Kopanie „pulsami”:** bot czasem przestaje trzymać kopanie chwilę za wcześnie (jego wyliczony czas minął, a serwer jeszcze nie potwierdził zniszczenia), widzi, że blok dalej stoi, i zaczyna od nowa – kopie krótkimi pulsami, które się nawzajem zerują, więc blok niszczy się bardzo wolno. Naprawa u przyczyny: trzymać kopanie aż do potwierdzenia przez serwer (z bezpiecznym limitem), czas liczyć w tickach jak serwer (zaokrąglenie w górę + 1 tick zapasu), nigdy nie zaczynać kopania od nowa, gdy poprzednie jeszcze trwa.
 - **Przepisy:** przy kilku wariantach (np. kamienna siekiera z bruku / blackstone'u / cobbled deepslate) wybierać ten, do którego brakuje najmniej, przy remisie najzwyklejszy materiał – a nie pierwszy z listy („potrzebuję blackstone'u”).
 - ✅ **Mobilny radar:** gdy nie ma materiału w pobliżu, szukać coraz dalej (48 → 96 → 160 … do granicy wczytanego świata) i mówić, jak daleko szuka.
-- **Łóżko jako priorytet** na początku gry (wełna z owiec – zawsze zostawia min. 2 – deski, łóżko w domu).
+- ✅ **Pierwsze łóżko:** bot w dzień zdobywa trzy sztuki wełny jednego koloru i przygotowuje deski. Woli strzyżenie, a przy polowaniu zostawia co najmniej dwie owce. Stawia obie części łóżka i zapisuje położenie.
 - ✅ **Przełącznik „Sadź drzewa po ścięciu”** w ustawieniach (domyślnie włączony).
 - **Sprzątanie uczciwe:** usuwać tylko bloki, o których na pewno wie, że sam postawił; status zawsze zgodny z tym, co naprawdę robi (nie „rozwalam fundamenty”, gdy kopie ziemię w kopalni). Fundamenty: nadal zostają pojedyncze bloki – do domknięcia.
 - **Broń:** zawsze nosi miecz i siekierę; na jednego wroga siekiera, chyba że wróg ma miecz → miecz; z samym kamieniem robi siekierę. Domyślnie ciosy krytyczne (skok + cios przy opadaniu).
 
 - ✅ **Ucieczka z zamknięcia:** bot wykrywa zamknięcie także bez aktywnego zadania. Szuka krótkiego bocznego wyjścia, również przy podtopieniu, i omija chronione ściany. Na sucho może skorzystać ze schodów na powierzchnię.
+- ✅ **Odzyskiwanie ekwipunku:** po odrodzeniu bot sprawdza, czego brakuje, wliczając założoną zbroję. Porównuje rzeczy podniesione z utraconymi i przerywa kolejne próby, gdy powrót jest zbyt ryzykowny.
 - ✅ **Walka z grupą:** przewaga liczebna lub osaczenie przerywa atak. Bot wybiera drogę z dala od grupy, omija niebezpieczne bloki i zmienia trasę, gdy przeciwnik ją odcina. Gdy nie ma przejścia, broni się bez pogoni. Odwrót sprawdzamy na serwerze testowym z trzema zombie.
 - **Obrona przed graczami** (właściciel nietykalny jak dotąd): pierwszy cios → na czacie do wszystkich „mógł to być przypadek, traktuję to jako przypadek”; kolejne → broni się; zabity jednym ciosem → prosi o zwrot rzeczy, a gdy gracz odmówi albo się śmieje → traktuje to jako atak. Na serwerach bez PvP / z zakazem – tylko odchodzi i ostrzega.
 - **Myślenie w bezpiecznym miejscu:** gdy czeka na model, idzie w bezpieczne miejsce (jak nie zdąży – trudno); walka i obrona działają też w trakcie myślenia (kanały akcji).

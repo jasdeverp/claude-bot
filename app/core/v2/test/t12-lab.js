@@ -232,8 +232,9 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
   await T('zmysły (2.7): syk creepera = pewny zapłon, źródło obrażeń z pakietu', () => {
     const cr = { id: 501, name: 'creeper', type: 'mob', position: new Vec3(3.5, 64, 1.5), height: 1.7, metadata: [], isValid: true }
     bot.entities[501] = cr
-    bot.emit('soundEffectHeard', 'entity.creeper.primed', new Vec3(3.5, 64.5, 1.5), 1, 1)
-    assert(c.combat.hiss && c.combat.hiss[501] != null, 'syk przypisany do creepera')
+    const soundId = Object.values(reg.sounds).find(s => s.name === 'entity.creeper.primed').id - 1
+    bot._client.emit('sound_effect', { sound: { soundId }, x: 28, y: 516, z: 12 })
+    assert(c.combat.hiss.has(501), 'syk przypisany do creepera')
     assert(c.combat.perception().heard.some(h => /syk creepera/.test(h)))
     const zb = { id: 502, name: 'zombie', type: 'mob', position: new Vec3(2, 64, 2), height: 1.9, isValid: true }; bot.entities[502] = zb
     bot._client.emit('damage_event', { entityId: bot.entity.id, sourceTypeId: 1, sourceCauseId: 503, sourceDirectId: 503 })
@@ -333,10 +334,10 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     const pressed = {}; bot.setControlState = (k, v) => { pressed[k] = v }
     let hits = 0; bot.attack = () => { hits++ }
     const cr = zombie(941, 0.5, -12.5, 'creeper'); cr.metadata = { 16: 1 } // syczy
-    c.combat.engage(cr, 'test'); c.combat.fuse = { 941: c.combat.t - 25 } // zostało ~5 ticków
+    c.combat.engage(cr, 'test'); c.combat.fuse.set(941, c.combat.t - 25) // zostało ~5 ticków
     c.combat.tick()
     assert(pressed.forward === true && pressed.sprint === true && hits === 0, 'ucieka: ' + JSON.stringify(pressed))
-    c.combat.stop(); cr.metadata = { 16: -1 }; c.combat.fuse = {}
+    c.combat.stop(); cr.metadata = { 16: -1 }; c.combat.fuse.clear()
     c.combat.engage(cr, 'test'); c.combat.lastAttack = -100; c.combat.retreat = 0
     c.combat.tick()
     assert.strictEqual(hits, 1, 'uderza, gdy ma czas')

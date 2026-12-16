@@ -192,8 +192,8 @@ function createInstinct (ctx) {
     if (e.position.y < minY + 2) return null // tu już nic się nie da zrobić
     const foes = enemies(10)
     // 4) creeper tuż obok
-    const creeper = foes.find(f => f.name === 'creeper' && f.position.distanceTo(e.position) < 4)
-    if (creeper && !cool('creeper', 1500) && (!ctx.hasWeapon() || bot.health < 12)) {
+    const creeper = foes.find(f => f.name === 'creeper' && f.position.distanceTo(e.position) < (combat.creeperPrimed(f) ? 6 : 4))
+    if (creeper && !cool('creeper', 1500) && (combat.creeperPrimed(creeper) || !ctx.hasWeapon() || bot.health < 12)) {
       I.last.creeper = Date.now()
       return { kind: 'creeper', urgent: true, label: 'odskakuję od creepera', run: (sig) => flee(sig, creeper, 3000) }
     }
