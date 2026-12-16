@@ -136,8 +136,9 @@ function createMove (bot, world) {
       if (!bl || !bl.getProperties().open) { doorWatch.delete(k); continue }
       // zamknij, gdy już przeszedł (nie stoi w drzwiach), a jeszcze sięga ręką; nie zamykaj komuś przed nosem (ktoś w progu)
       if (d > (U.flag('doors') ? 1.4 : 1.8) && d < 4.4 && !ownerNear(w.pos, U.flag('doors') ? 0.9 : 1.5)) {
-        doorWatch.delete(k)
-        bot.activateBlock(bl).catch(() => {})
+        const close = () => bot.activateBlock(bl)
+        const work = M.closeDoor ? M.closeDoor(close) : close()
+        if (work) { doorWatch.delete(k); work.catch(() => {}) }
       }
     }
   }, U.flag('doors') ? 150 : 300)
@@ -300,7 +301,7 @@ function createMove (bot, world) {
       M.handsBusy = hands.kind
       const watch = setInterval(() => {
         if (sig?.aborted || work || !bot.pathfinder.isMoving()) return
-        work = Promise.resolve().then(() => hands.run(stop)).catch(e => { if (!e.abort) U.log('ręce w marszu: ' + e.message) })
+        work = Promise.resolve().then(() => (M.runWalkHands?.(hands, stop) || hands.run(stop))).catch(e => { if (!e.abort) U.log('ręce w marszu: ' + e.message) })
       }, 100)
       let r
       try {
@@ -335,13 +336,19 @@ function createMove (bot, world) {
     return true
   }
 
-  // Krótkie trasy na jednym poziomie. Ruch trudniejszy (drzwi, schody, woda) obsługuje dotychczasowy pathfinder.
-  const walkable = (p) => M.fits(p) && !world.buildingAt(p, 0)?.noEnter
+  // Przejścia bez otwierania drzwi, kopania i stawiania bloków.
+  const walkable = (p) => M.fits(p) && !M.danger(p) && !world.buildingAt(p, 0)?.noEnter
+  const canStep = (from, to) => {
+    if (!walkable(to)) return false
+    const dy = to.y - from.y
+    if (!dy) return true
+    return free(bot.blockAt((dy > 0 ? from : to).offset(0, 2, 0)))
+  }
   M.localRoute = (start, end) => {
-    if (!walkable(start) || !walkable(end) || start.y !== end.y || start.distanceTo(end) > 10) return null
+    if (!walkable(start) || !walkable(end) || start.distanceTo(end) > 16) return null
     const queue = [{ p: start, parent: null }]
     const seen = new Set([U.key(start)])
-    for (let i = 0; i < queue.length && i < 256; i++) {
+    for (let i = 0; i < queue.length && i < 700; i++) {
       const current = queue[i]
       if (current.p.equals(end)) {
         const path = []
@@ -349,11 +356,13 @@ function createMove (bot, world) {
         return path.reverse()
       }
       for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-        const p = current.p.offset(x, 0, z)
-        const key = U.key(p)
-        if (seen.has(key) || p.distanceTo(start) > 12) continue
-        seen.add(key)
-        if (walkable(p)) queue.push({ p, parent: current })
+        for (const y of [0, 1, -1]) {
+          const p = current.p.offset(x, y, z)
+          const key = U.key(p)
+          if (seen.has(key) || p.distanceTo(start) > 18 || !canStep(current.p, p)) continue
+          seen.add(key)
+          queue.push({ p, parent: current })
+        }
       }
     }
     return null
@@ -361,9 +370,10 @@ function createMove (bot, world) {
 
   async function walkLocal (sig, target) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const path = M.localRoute(bot.entity.position.floored(), target)
+      let previous = bot.entity.position.floored()
+      const path = M.localRoute(previous, target)
       if (!path) return false
-      const remaining = new Set(path.flatMap(p => [-1, 0, 1].map(y => U.key(p.offset(0, y, 0)))))
+      const remaining = new Set([previous, ...path].flatMap(p => [-1, 0, 1, 2].map(y => U.key(p.offset(0, y, 0)))))
       let changed = false
       const unsubscribe = world.onBlockChanged(p => { if (remaining.has(U.key(p))) changed = true })
       const hands = M.walkHands?.()
@@ -372,26 +382,29 @@ function createMove (bot, world) {
       try {
         for (const p of path) {
           U.check(sig)
-          if (changed || !walkable(p)) break
+          if (changed || !canStep(previous, p)) break
           const center = p.offset(0.5, 0, 0.5)
-          const deadline = Date.now() + 1200
+          const deadline = Date.now() + 1800
           while (bot.entity.position.distanceTo(center) > 0.24 && Date.now() < deadline && !changed) {
             U.check(sig)
-            if (!walkable(p)) { changed = true; break }
-            await bot.lookAt(center.offset(0, 1.62, 0), true)
+            if (!canStep(previous, p)) { changed = true; break }
+            await bot.lookAt(new Vec3(center.x, bot.entity.position.y + 1.62, center.z), true)
             U.check(sig)
+            bot.setControlState('jump', p.y > previous.y && bot.entity.position.y < p.y)
             bot.setControlState('forward', true)
             if (hands && !work && !M.handsBusy) {
               M.handsBusy = hands.kind
-              work = Promise.resolve().then(() => hands.run(handSignal)).catch(err => { if (!err.abort) U.log('ręce w marszu: ' + err.message) })
+              work = Promise.resolve().then(() => (M.runWalkHands?.(hands, handSignal) || hands.run(handSignal))).catch(err => { if (!err.abort) U.log('ręce w marszu: ' + err.message) })
             }
             await U.wait(sig, 50)
           }
           if (changed || bot.entity.position.distanceTo(center) > 0.24) break
-          for (const y of [-1, 0, 1]) remaining.delete(U.key(p.offset(0, y, 0)))
+          for (const y of [-1, 0, 1, 2]) remaining.delete(U.key(previous.offset(0, y, 0)))
+          previous = p
         }
       } finally {
         bot.setControlState('forward', false)
+        bot.setControlState('jump', false)
         unsubscribe()
         handSignal.abort('koniec marszu')
         if (work) { try { await work } finally { M.handsBusy = null } }
@@ -428,6 +441,13 @@ function createMove (bot, world) {
     const tried = []
     const done = () => near(T, range)(bot.entity.position.floored())
     if (done()) return { ok: true, tried }
+    if (o.walkOnly) {
+      if (bot.isSleeping) return { ok: false, why: 'najpierw muszę wstać' }
+      M.state = { moving: true, target: U.arr(T), why: o.why || null }
+      try { return await pf(sig, goalFor(T, range), M.moves.walk, { maxMs: 90000 }) } finally {
+        M.state = { moving: false, target: null, why: null }
+      }
+    }
     // kreatywny + komendy (zadanie właściciela): daleko = teleport zamiast marszu (i bez niszczenia po drodze)
     if (M.fastTravel && T.distanceTo(bot.entity.position) > 24 && await M.fastTravel(T).catch(() => false)) { tried.push('teleport'); if (done()) return { ok: true, tried } }
     M.state = { moving: true, target: U.arr(T), why: o.why || null }

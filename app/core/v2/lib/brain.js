@@ -1,13 +1,70 @@
 // JEDEN MÓZG DECYZJI. Priorytety: INSTYNKT (lawa, tonięcie, wrogowie, mało HP — co tick) → POLECENIA/ZADANIA (stos:
 // najnowsze polecenie na górze) → RUTYNA (pilnuje bazy, śpi w nocy, je, trzyma się blisko Piotrka).
-// Ciałem steruje zawsze TYLKO jedna rzecz naraz (bieżąca). Zmiana = przerwij bieżącą, poczekaj aż puści ciało, zacznij nową.
+// Zadanie pierwszoplanowe koordynuje akcje. W Alfie zgodne akcje mogą pracować równolegle.
 // Zawsze jest jeden stan: co robię, po co i dla kogo (+ bieżący krok). Zadania mają id; przerwane wracają same,
 // a gotowe / anulowane NIGDY nie wracają.
 'use strict'
+const { AsyncLocalStorage } = require('async_hooks')
 const U = require('./util')
 
 const OPEN = new Set(['czeka', 'trwa', 'wstrzymane'])
 const TERMINAL = new Set(['gotowe', 'nieudane', 'anulowane'])
+
+const BODY = ['legs', 'head', 'hands']
+
+function createChannels () {
+  const owners = new Map()
+  const scope = new AsyncLocalStorage()
+  let stopped = false
+
+  const blocked = (lanes, parent) => lanes.map(lane => owners.get(lane))
+    .filter(lease => lease && !parent.includes(lease))
+
+  function tryRun (lanes, label, sig, action) {
+    U.check(sig)
+    if (stopped) throw new U.Abort('harmonogram zatrzymany')
+    const parent = scope.getStore() || []
+    if (blocked(lanes, parent).length) return null
+    const leased = lanes.filter(lane => !owners.has(lane))
+    let release
+    const lease = { label, done: new Promise(resolve => { release = resolve }), activity: new Map() }
+    for (const lane of leased) owners.set(lane, lease)
+    return scope.run([...parent, lease], async () => {
+      try {
+        U.check(sig)
+        return await action()
+      } finally {
+        for (const lane of leased) owners.delete(lane)
+        release()
+      }
+    })
+  }
+
+  return {
+    tryRun,
+    async run (lanes, label, sig, action) {
+      while (true) {
+        const execution = tryRun(lanes, label, sig, action)
+        if (execution) return execution
+        const blockers = blocked(lanes, scope.getStore() || [])
+        await Promise.race([...blockers.map(lease => lease.done), U.wait(sig, 50)])
+      }
+    },
+    // Bezpieczny odcinek drogi przekazuje ręce tylko swojej akcji pobocznej.
+    async duringWalk (label, sig, action) {
+      const lease = owners.get('hands')
+      if (!lease || !(scope.getStore() || []).includes(lease)) return this.run(['hands'], label, sig, action)
+      U.check(sig)
+      lease.activity.set('hands', label)
+      try { return await action() } finally { lease.activity.delete('hands') }
+    },
+    status () {
+      return Object.fromEntries([...owners].map(([lane, lease]) => [lane, lease.activity.get(lane) || lease.label]))
+    },
+    active () { return owners.size > 0 },
+    stop () { stopped = true }
+  }
+}
 
 function createBrain (ctx) {
   const { bot, world, move, store, chat } = ctx
@@ -54,7 +111,8 @@ function createBrain (ctx) {
     doing: B.cur ? (B.cur.type === 'job' ? B.cur.job.label : B.cur.type === 'reflex' ? B.cur.label : routineText()) : 'nic',
     job: B.cur && B.cur.job ? { id: B.cur.job.id, kind: B.cur.job.kind, for: B.cur.job.for, by: B.cur.job.by, progress: B.cur.job.progress } : null,
     step: B.stepText, queue: S.jobs.filter(j => OPEN.has(j.status) || j.status === 'pyta').map(j => ({ id: j.id, label: j.label, status: j.status })),
-    last_fail: B.lastFail, text: B.describe()
+    last_fail: B.lastFail, text: B.describe(),
+    ...(U.flag('channels29') && ctx.channels ? { channels: { chat: ctx.chat.activity?.() || null, ...ctx.channels.status() } } : {})
   })
   let routineState = 'pilnuję bazy'
   const routineText = () => routineState
@@ -114,17 +172,20 @@ function createBrain (ctx) {
     endJob(j, 'anulowane', 'brak potwierdzenia'); return j
   }
 
-  // ---------- wykonawca: jedna rzecz naraz ----------
+  // ---------- zadanie pierwszoplanowe i wyprzedzające odruchy ----------
   let switching = false
+  let stopped = false
+  let pendingReflex = null
   const instinct = ctx.instinct
   let kickT = null
-  const kick = () => { clearTimeout(kickT); kickT = setTimeout(() => tick().catch(e => U.log('brain: ' + (e.stack || e.message))), 0) }
+  const kick = () => { if (stopped) return; clearTimeout(kickT); kickT = setTimeout(() => tick().catch(e => U.log('brain: ' + (e.stack || e.message))), 0) }
   async function tick () {
-    if (switching || !bot.entity) return
+    if (stopped || switching || !bot.entity) return
     // potwierdzenia, które wiszą za długo
     for (const j of S.jobs) if (j.status === 'pyta' && Date.now() - j.askT > 180000) { endJob(j, 'anulowane', 'brak odpowiedzi na pytanie'); chat.say('Nie dostałem odpowiedzi — nie robię: ' + j.label + '.', { to: j.for }) }
     let want = null
-    const r = instinct && instinct.check(B.cur)
+    const currentReflex = instinct && instinct.check(B.cur)
+    const r = currentReflex?.urgent ? currentReflex : pendingReflex || currentReflex
     if (r) want = { type: 'reflex', key: 'r:' + r.kind, label: r.label, run: r.run, kind: r.kind }
     else {
       const sj = ctx.needs && ctx.needs(B.top())
@@ -137,6 +198,16 @@ function createBrain (ctx) {
       if (c.key === want.key) return
       if (c.type === 'reflex' && want.type !== 'reflex') return // odruch kończy się sam (krótki)
       if (c.type === 'reflex' && want.type === 'reflex' && !r.urgent) return
+      if (U.flag('channels29') || ctx.channels?.active()) {
+        if (want.type === 'reflex') pendingReflex = r
+        if (c.job) c.job.pausedBy = want.type === 'job' ? want.job.by : want.type
+        if (!c.sig.aborted) {
+          c.sig.abort(want.type === 'reflex' ? 'odruch: ' + want.label : 'coś ważniejszego')
+          move.stop()
+        }
+        // Zakończenie akcji budzi wykonawcę. Do tego czasu nadal oceniamy nowe zagrożenia.
+        return
+      }
     }
     switching = true
     try {
@@ -144,8 +215,10 @@ function createBrain (ctx) {
         c.sig.abort(want.type === 'reflex' ? 'odruch: ' + want.label : 'coś ważniejszego')
         move.stop()
         await Promise.race([c.promise, U.sleep(4000)])
+        if (stopped) return
         if (c.job && OPEN.has(c.job.status)) { c.job.status = 'wstrzymane'; c.job.pausedBy = want.type === 'job' ? want.job.by : want.type; save() }
       }
+      pendingReflex = null
       start(want)
     } finally { switching = false }
   }
@@ -170,6 +243,8 @@ function createBrain (ctx) {
     }
   }
 
+  const validPos = pos => Array.isArray(pos) && pos.length === 3 && pos.every(n => Number.isSafeInteger(n) && Math.abs(n) <= 30000000)
+
   async function solveGoal (blocked, j, sig) {
     const { act, bot } = ctx
     // Podcel nie przejmuje zgód na kopanie, stawianie komendami ani niszczenie budowli.
@@ -191,8 +266,38 @@ function createBrain (ctx) {
       return { ok: false, why }
     }
     if (blocked.kind === 'reach') return act.reachFromSide(sig, blocked.pos)
+    if (blocked.kind === 'route' && validPos(blocked.pos)) {
+      B.step('szukam innego dojścia')
+      return act.reachFromSide(sig, blocked.pos, blocked.range)
+    }
+    if (blocked.kind === 'fuel') {
+      const count = blocked.count
+      if (!Number.isInteger(count) || count < 1 || count > 64) return { ok: false, why: 'nieznana ilość paliwa' }
+      B.step('zdobywam paliwo do pieca')
+      for (const item of ['coal', 'charcoal', 'oak_planks']) {
+        const r = await act.obtain(sig, { item, count: item === 'oak_planks' ? count * 6 : count }, sub)
+        if (r.ok) return r
+      }
+      return { ok: false, why: 'nie znalazłem paliwa' }
+    }
+    if (blocked.kind === 'support' && validPos(blocked.pos)) {
+      const pos = U.v(blocked.pos).offset(0, -1, 0)
+      const block = bot.blockAt(pos)
+      const floor = bot.blockAt(pos.offset(0, -1, 0))
+      if (!block || !/^(air|cave_air|void_air)$/.test(block.name) || floor?.boundingBox !== 'block' || world.isProtected(pos)) {
+        return { ok: false, why: 'brak bezpiecznego miejsca na podparcie' }
+      }
+      const material = act.findItem('SCAFFOLD')
+      if (!material) return { ok: false, why: 'brak bloku na podparcie' }
+      B.step('stawiam podparcie')
+      return act.place(sig, { pos: U.arr(pos), item: material.name, tag: 'podparcie' }, sub)
+    }
     if (blocked.kind === 'food' && j.kind !== 'eat') return JOBS.eat.run(ctx, { ...sub, args: {}, cp: {} }, sig)
     return { ok: false, why: 'potrzebuję pomocy z tym warunkiem' }
+  }
+
+  function body (label, sig, action) {
+    return U.flag('channels29') && ctx.channels ? ctx.channels.run(BODY, label, sig, action) : action()
   }
 
   function start (w) {
@@ -211,17 +316,21 @@ function createBrain (ctx) {
         if (!j.startT) j.startT = Date.now()
         save()
       }
-      p = Promise.resolve().then(async () => { if (bot.isSleeping && j.kind !== 'sleep') await bot.wake().catch(() => {}); return runJob(j, sig) })
+      p = Promise.resolve().then(async () => {
+        if (bot.isSleeping && j.kind !== 'sleep') await body('wstaję', sig, () => bot.wake().catch(() => {}))
+        if (j.kind === 'plan' || j.kind === 'prim' || j.kind === 'wait') return runJob(j, sig)
+        return body(j.label, sig, () => runJob(j, sig))
+      })
     } else if (w.type === 'reflex') {
       const shot = /lawa|tonę|uciekam|creeper/.test(w.kind) && ctx.photo ? ctx.photo(w.kind) : null
       U.emit('reflex', { kind: w.kind, label: w.label, hp: Math.round(bot.health), pos: U.arr(bot.entity.position), job: B.top() ? B.top().label : null, photo: shot })
-      p = Promise.resolve().then(() => w.run(sig))
+      p = Promise.resolve().then(() => body(w.label, sig, () => w.run(sig)))
     } else p = routine(sig)
     cur.promise = p.then((res) => done(cur, res, null), (err) => done(cur, null, err))
   }
   function done (cur, res, err) {
     cur.done = true
-    if (B.cur === cur) { move.stop() }
+    if (!stopped && B.cur === cur) move.stop()
     const j = cur.job
     if (j && !TERMINAL.has(j.status)) {
       if (err && err.abort) { if (j.status === 'trwa') j.status = 'wstrzymane'; save() } else if (err) {
@@ -255,17 +364,30 @@ function createBrain (ctx) {
       U.check(sig)
       const r = ctx.routineStep && await ctx.routineStep(sig, (t) => { routineState = t })
       if (!r) {
-        if (Date.now() - lastLook > 3000) { lastLook = Date.now(); const o = ctx.ownerEntity(); if (o && o.position.distanceTo(bot.entity.position) < 16) bot.lookAt(o.position.offset(0, 1.6, 0)).catch(() => {}) }
+        if (Date.now() - lastLook > 3000) {
+          lastLook = Date.now()
+          const o = ctx.ownerEntity()
+          if (o && o.position.distanceTo(bot.entity.position) < 16) {
+            const look = () => bot.lookAt(o.position.offset(0, 1.6, 0))
+            const work = U.flag('channels29') && ctx.channels ? ctx.channels.tryRun(['head'], 'patrzę na gracza', sig, look) : look()
+            if (work) await work.catch(() => {})
+          }
+        }
         await U.wait(sig, 700)
       }
     }
   }
 
   const timer = setInterval(() => tick().catch(e => U.log('brain: ' + (e.stack || e.message))), 200)
-  B.stop = () => { clearInterval(timer); if (B.cur && !B.cur.done) B.cur.sig.abort('wyłączam się') }
+  B.stop = () => {
+    stopped = true
+    clearTimeout(kickT); clearInterval(timer)
+    if (B.cur && !B.cur.done) { B.cur.sig.abort('wyłączam się'); move.stop() }
+    ctx.channels?.stop()
+  }
   B.kick = kick
   B.isBusy = () => !!(B.cur && B.cur.type !== 'routine')
   return B
 }
 
-module.exports = { createBrain, OPEN, TERMINAL }
+module.exports = { createBrain, createChannels, BODY, OPEN, TERMINAL }

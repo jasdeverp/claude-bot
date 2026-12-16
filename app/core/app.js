@@ -16,9 +16,6 @@ function setup (env) {
 
   // repozytorium aktualizacji wpisane na stałe (starsze ustawienia mogły mieć puste pole)
   if (!S().app.updateRepo) env.saveSettings({ ...S(), app: { ...S().app, updateRepo: 'piotrekkulik2014-byte/claude-bot' } })
-  // nowe algorytmy włączają się same, chyba że w „Alfie” świadomie wybrano starszą wersję (pinned)
-  { const LAB = require('./defaults').LAB; const lab = S().lab || {}
-    if (!lab.pinned && lab.algo !== LAB.algos[0].id) env.saveSettings({ ...S(), lab: { ...lab, algo: LAB.algos[0].id } }) }
   const runner = new BotRunner(S, { dataDir: env.dataDir, devMode: env.devMode, codeInfo: env.codeInfo })
   // numer instalacji aplikacji (claudeShell) – rośnie tylko, gdy aktualizacja wymaga zainstalowania aplikacji od nowa
   const shellPkg = (() => { try { return require.main.require('./shell/code').PKG } catch (e) { return {} } })()
@@ -68,11 +65,19 @@ function setup (env) {
   handle('lan:scan', () => runner.scanLan())
   handle('model:test', async (e, ai) => { try { return await models.testModel(ai) } catch (err) { return { ok: false, error: err.message } } })
   handle('ollama:models', async (e, url) => {
+    const recommendation = models.localModelRecommendation(url)
     try {
-      const r = await fetch(`${(url || 'http://localhost:11434').replace(/\/$/, '')}/api/tags`)
+      const r = await fetch(`${(url || 'http://localhost:11434').replace(/\/$/, '')}/api/tags`, { signal: AbortSignal.timeout(3000) })
+      if (!r.ok) throw new Error('status Ollamy: ' + r.status)
       const j = await r.json()
-      return { ok: true, models: (j.models || []).map(m => m.name) }
-    } catch (err) { return { ok: false, error: 'Ollama nie odpowiada – włącz aplikację Ollama' } }
+      return { ok: true, models: (j.models || []).map(m => m.name), recommendation }
+    } catch (err) { return { ok: false, error: 'Ollama nie odpowiada – włącz aplikację Ollama', recommendation } }
+  })
+  handle('ollama:pullRecommended', async (e, url) => {
+    try { return { ok: true, model: await models.pullRecommendedModel(url) } }
+    catch (err) {
+      return { ok: false, error: err.message === 'fetch failed' ? 'Nie mogę połączyć się z lokalną Ollamą. Upewnij się, że jest uruchomiona.' : err.message }
+    }
   })
   handle('tasks:add', (e, text) => runner.addTask(text))
   handle('tasks:remove', (e, id) => { runner.removeTask(id); return true })

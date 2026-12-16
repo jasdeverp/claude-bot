@@ -1,5 +1,5 @@
 'use strict'
-// Test na sucho zakładki „Alfa”: przełączanie wersji algorytmów i eksperymenty (nowe PvP, budowanie, instynkty).
+// Test na sucho zakładki „Alfa”: funkcje stabilne i eksperymenty (nowe PvP, budowanie, instynkty).
 const assert = require('assert')
 const fs = require('fs'); const os = require('os'); const path = require('path')
 const { makeBot, flat, Vec3 } = require('./fake')
@@ -49,14 +49,13 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
 
 ;(async () => {
   await sleep(150)
-  await T('algorytmy 2.0 (poprzednie): bez robienia narzędzi – mówi, czego brakuje; 2.1: robi kilof', async () => {
+  await T('stare ustawienie 2.0 nie wyłącza wytwarzania narzędzi ani ochrony przed upadkiem', async () => {
     settings.lab.algo = '2.0'
+    settings.lab.pinned = true
+    assert(U.flag('fall') && U.flag('chains'))
     inv.clear(); give('oak_log', 3); bot.setBlock(new Vec3(3, 64, 0), 'stone')
-    let r = await c.act.dig(null, { pos: [3, 64, 0] }, job('prim'))
-    assert(!r.ok && /kilofa/.test(r.why) && !inv.get('wooden_pickaxe'), JSON.stringify(r))
-    settings.lab.algo = '2.2'
-    r = await c.act.dig(null, { pos: [3, 64, 0] }, job('prim'))
-    assert(r.ok && inv.get('wooden_pickaxe') === 1)
+    const r = await c.act.dig(null, { pos: [3, 64, 0] }, job('prim'))
+    assert(r.ok && inv.get('wooden_pickaxe') === 1, JSON.stringify(r))
   })
   const zombie = (id, x, z, name) => { const e = { id, name: name || 'zombie', type: 'mob', position: new Vec3(x, 64, z), velocity: new Vec3(0, 0, 0), height: 1.95, isValid: true }; bot.entities[id] = e; return e }
   await T('nowe PvP: łucznik dalej wybrany przed zombie bliżej; bez eksperymentu – najbliższy', () => {
@@ -118,9 +117,6 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     const cp = new Vec3(14, 64, 3); bot.setBlock(cp, 'cactus')
     assert.strictEqual(c.move.moves.safe.exclusionAreasStep.map(f => f(bot.blockAt(cp))).reduce((a, b) => a + b, 0), 40, 'kaktus dalej omija z bólem 40')
     bot.setBlock(cp, 'air')
-    settings.lab.algo = '2.1'
-    assert.strictEqual(c.move.moves.safe.exclusionAreasStep.map(f => f(bot.blockAt(p))).reduce((a, b) => a + b, 0), 1e6)
-    settings.lab.algo = '2.2'
     bot.setBlock(p, 'air')
   })
   await T('instynkt upadku: kopanie bloku pod sobą nad przepaścią – odmawia; nad ziemią – kopie', () => {
@@ -306,7 +302,91 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
       bot.food = 20
     }
   })
-  await T('3.0: trasa omija świeżo zmieniony blok, jądro włącza planner i akcje', () => {
+  await T('harmonogram: marsz, czat i ręce jednocześnie, dwa użycia rąk po kolei', async () => {
+    const { goto, setMovements } = bot.pathfinder
+    const { equip } = bot
+    const trace = []
+    const pos = new Vec3(6, 64, 6)
+    let movement
+    let finishWalk
+    const walking = new Promise(resolve => { finishWalk = resolve })
+    try {
+      settings.lab.channels29 = true
+      inv.clear(); give('bread', 1); give('stick', 1)
+      bot.entity.position = new Vec3(0, 64, 0)
+      bot.pathfinder.setMovements = moves => { movement = moves }
+      bot.pathfinder.goto = async () => {
+        trace.push('start nóg')
+        await walking
+        bot.entity.position = pos
+        trace.push('koniec nóg')
+      }
+      bot.equip = async (item, dest) => {
+        trace.push('start ' + item.name)
+        assert.strictEqual(c.channels.status().legs, 'goto')
+        assert.strictEqual(c.channels.status().hands, 'equip')
+        await sleep(55)
+        await equip(item, dest)
+        trace.push('koniec ' + item.name)
+      }
+      const accepted = await c.ops.handle({ op: 'plan', goal: 'test kanałów', steps: [{ do: 'parallel', steps: [
+        { do: 'goto', pos: [6, 64, 6], walkOnly: true },
+        { do: 'equip', item: 'bread' },
+        { do: 'equip', item: 'stick' },
+        { do: 'say', text: 'Meldunek podczas marszu' }
+      ] }] })
+      assert(accepted.ok)
+      for (let i = 0; i < 75 && !(trace.includes('koniec stick') && (bot._said || []).includes('Meldunek podczas marszu')); i++) await sleep(20)
+      assert((bot._said || []).includes('Meldunek podczas marszu'))
+      assert(trace.includes('koniec stick'))
+      assert.strictEqual(c.brain.brief().channels.legs, 'goto')
+      finishWalk()
+      for (let i = 0; i < 50 && c.brain.has(j => j.id === accepted.result.id); i++) await sleep(20)
+      assert.strictEqual(c.brain.get(accepted.result.id).status, 'gotowe')
+      assert.strictEqual(movement, c.move.moves.walk)
+      assert.deepStrictEqual(trace, ['start nóg', 'start bread', 'koniec bread', 'start stick', 'koniec stick', 'koniec nóg'])
+      assert.deepStrictEqual(c.channels.status(), {})
+    } finally {
+      finishWalk()
+      settings.lab.channels29 = false
+      bot.pathfinder.goto = goto; bot.pathfinder.setMovements = setMovements; bot.equip = equip
+    }
+  })
+  await T('odruch czeka na zwolnienie rąk i wznawia plan bez powtarzania meldunku', async () => {
+    const check = c.instinct.check
+    const use = bot.activateItem
+    const deactivate = bot.deactivateItem
+    const trace = []
+    let active = false
+    let reflex = false
+    try {
+      settings.lab.channels29 = true
+      bot.activateItem = () => { active = true; trace.push('użycie') }
+      bot.deactivateItem = () => { active = false; trace.push('zwolnienie') }
+      c.instinct.check = () => {
+        if (reflex || !active) return null
+        reflex = true
+        return { kind: 'test', urgent: true, label: 'odruch testu', run: async () => {
+          assert(!active)
+          assert.strictEqual(c.channels.status().hands, 'odruch testu')
+          trace.push('odruch')
+        } }
+      }
+      const accepted = await c.ops.handle({ op: 'plan', goal: 'test wznowienia', steps: [{ do: 'parallel', steps: [
+        { do: 'say', text: 'Tylko jeden meldunek' },
+        { do: 'use', ms: 350 }
+      ] }] })
+      assert(accepted.ok)
+      for (let i = 0; i < 90 && c.brain.has(j => j.id === accepted.result.id); i++) await sleep(20)
+      assert.strictEqual(c.brain.get(accepted.result.id).status, 'gotowe')
+      assert.deepStrictEqual(trace, ['użycie', 'zwolnienie', 'odruch', 'użycie', 'zwolnienie'])
+      assert.strictEqual((bot._said || []).filter(s => s === 'Tylko jeden meldunek').length, 1)
+    } finally {
+      settings.lab.channels29 = false
+      c.instinct.check = check; bot.activateItem = use; bot.deactivateItem = deactivate
+    }
+  })
+  await T('3.0: trasa omija świeżo zmieniony blok, przełączniki są niezależne', () => {
     const start = new Vec3(8, 64, 10)
     const target = new Vec3(12, 64, 10)
     const blocker = new Vec3(10, 64, 10)
@@ -315,17 +395,104 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     const unsub = c.world.onBlockChanged(p => { if (p.equals(blocker)) observed = true })
     try {
       bot.setBlock(blocker, 'stone')
+      bot.setBlock(blocker.offset(0, 1, 0), 'stone')
       assert(observed)
       const route = c.move.localRoute(start, target)
       assert(route && route.length > 4)
       assert(!route.some(p => p.equals(blocker)))
       settings.lab.kernel30 = true
-      assert(U.flag('goals29') && U.flag('channels29'))
+      assert(U.flag('kernel30'))
+      assert(!U.flag('goals29') && !U.flag('channels29'))
+      settings.lab.goals29 = true
+      assert(U.flag('goals29') && !U.flag('channels29'))
+      settings.lab.goals29 = false
     } finally {
       settings.lab.kernel30 = false
       unsub()
       bot.setBlock(blocker, 'air')
+      bot.setBlock(blocker.offset(0, 1, 0), 'air')
     }
+  })
+  await T('własna trasa przechodzi przez stopień i odmawia skoku pod niskim sufitem', () => {
+    const start = new Vec3(17, 64, -16)
+    const upper = start.offset(1, 1, 0)
+    const end = start.offset(2, 0, 0)
+    bot.setBlock(upper.offset(0, -1, 0), 'stone')
+    try {
+      assert(c.move.localRoute(start, upper)?.[0].equals(upper))
+      assert(c.move.localRoute(upper, end)?.[0].equals(end))
+      bot.setBlock(start.offset(0, 2, 0), 'stone')
+      assert(!c.move.localRoute(start, upper)?.[0].equals(upper), 'pod sufitem musi szukać innego przejścia')
+    } finally {
+      bot.setBlock(upper.offset(0, -1, 0), 'air')
+      bot.setBlock(start.offset(0, 2, 0), 'air')
+    }
+  })
+  await T('zgubiona droga pod ziemią: unika lawy, wykopuje się prosto do góry i ponawia marsz', async () => {
+    const start = new Vec3(-18, 64, -16)
+    const higher = start.offset(0, 3, 0)
+    const lava = start.offset(1, 2, 0)
+    const originalGoto = c.move.goto
+    const originalControl = bot.setControlState
+    const originalDig = bot.dig
+    const originalPosition = bot.entity.position
+    let digs = 0
+    let routes = 0
+    settings.lab.kernel30 = true
+    try {
+      inv.clear(); give('dirt', 5); give('wooden_pickaxe', 1)
+      bot.entity.position = start.offset(0.5, 0, 0.5)
+      bot.setBlock(start.offset(0, 2, 0), 'stone')
+      bot.setBlock(higher, 'stone')
+      bot.setBlock(lava, 'lava')
+      bot.dig = async (...args) => { digs++; return originalDig(...args) }
+      const unsafe = await c.act.escapeUp(U.signal())
+      assert.match(unsafe.why, /lawa/)
+      assert.strictEqual(digs, 0)
+      bot.setBlock(lava, 'air')
+      bot.setControlState = (key, value) => {
+        if (key === 'jump' && value) bot.entity.position = bot.entity.position.floored().offset(0.5, 1.02, 0.5)
+      }
+      c.move.goto = async () => ++routes === 1 ? { ok: false, why: 'nie widzę drogi' } : { ok: true }
+      const result = await c.act.goto(U.signal(), { pos: [-16, 68, -16] }, job('prim'))
+      assert(result.ok, JSON.stringify(result))
+      assert.strictEqual(routes, 2)
+      assert.strictEqual(digs, 2)
+      assert(bot.entity.position.floored().equals(start.offset(0, 4, 0)))
+    } finally {
+      settings.lab.kernel30 = false
+      c.move.goto = originalGoto; bot.setControlState = originalControl; bot.dig = originalDig; bot.entity.position = originalPosition
+      for (let dy = 0; dy <= 4; dy++) bot.setBlock(start.offset(0, dy, 0), 'air')
+      bot.setBlock(lava, 'air')
+    }
+  })
+  await T('śmierć tylko po osobnym potwierdzeniu właściciela, bez zadania odzyskiwania', async () => {
+    const oldChat = bot.chat
+    const oldSettings = settings.bot
+    const calls = []
+    settings.bot = { owner: 'Piotrek' }
+    bot.players.Piotrek = { username: 'Piotrek' }
+    bot.players.Inny = { username: 'Inny' }
+    bot.chat = text => {
+      if (text === '/kill @s') {
+        calls.push(text)
+        bot.emit('messagestr', 'Killed Claude', 'system', { translate: 'commands.kill.success.single', with: ['Claude'] })
+        bot.emit('death'); bot.emit('spawn')
+      } else oldChat(text)
+    }
+    try {
+      c.onChat('Inny', '!śmierć bota', false)
+      c.onChat('Piotrek', 'potwierdzam śmierć bota', false)
+      c.onChat('Piotrek', 'śmierć bota', false)
+      c.onChat('Inny', '!potwierdzam śmierć bota', false)
+      c.onChat('Piotrek', 'tak', false)
+      assert.strictEqual(calls.length, 0)
+      c.onChat('Piotrek', 'potwierdzam śmierć bota', false)
+      c.onChat('Piotrek', 'potwierdzam śmierć bota', false)
+      assert.deepStrictEqual(calls, ['/kill @s'])
+      assert.strictEqual(c.deathInfo, null)
+      assert(!c.brain.has(j => j.kind === 'recover'))
+    } finally { bot.chat = oldChat; settings.bot = oldSettings }
   })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)
