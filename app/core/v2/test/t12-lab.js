@@ -428,42 +428,54 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
       bot.setBlock(start.offset(0, 2, 0), 'air')
     }
   })
-  await T('zgubiona droga pod ziemią: unika lawy, wykopuje się prosto do góry i ponawia marsz', async () => {
-    const start = new Vec3(-18, 64, -16)
-    const higher = start.offset(0, 3, 0)
-    const lava = start.offset(1, 2, 0)
+  await T('zgubiona droga pod ziemią: unika lawy, wykopuje stopnie i ponawia marsz', async () => {
+    const start = new Vec3(-18, 64, -18)
+    const first = start.offset(1, 1, 0)
+    const second = start.offset(2, 2, 0)
+    const lava = first.offset(0, 1, -1)
+    const rock = [
+      start.offset(0, -1, 0), start.offset(0, 2, 0), start.offset(0, 3, 0),
+      first.offset(0, -1, 0), first, first.offset(0, 1, 0), first.offset(0, 2, 0),
+      second.offset(0, -1, 0), second, second.offset(0, 1, 0)
+    ]
     const originalGoto = c.move.goto
-    const originalControl = bot.setControlState
+    const originalPf = c.move.pf
     const originalDig = bot.dig
     const originalPosition = bot.entity.position
-    let digs = 0
+    const stops = []
+    const cuts = []
     let routes = 0
     settings.lab.kernel30 = true
     try {
-      inv.clear(); give('dirt', 5); give('wooden_pickaxe', 1)
+      inv.clear(); give('wooden_pickaxe', 1)
       bot.entity.position = start.offset(0.5, 0, 0.5)
-      bot.setBlock(start.offset(0, 2, 0), 'stone')
-      bot.setBlock(higher, 'stone')
+      for (const p of rock) bot.setBlock(p, 'stone')
       bot.setBlock(lava, 'lava')
-      bot.dig = async (...args) => { digs++; return originalDig(...args) }
+      bot.dig = async block => { cuts.push(block.position); await originalDig(block) }
       const unsafe = await c.act.escapeUp(U.signal())
       assert.match(unsafe.why, /lawa/)
-      assert.strictEqual(digs, 0)
+      assert.strictEqual(cuts.length, 0)
       bot.setBlock(lava, 'air')
-      bot.setControlState = (key, value) => {
-        if (key === 'jump' && value) bot.entity.position = bot.entity.position.floored().offset(0.5, 1.02, 0.5)
+      c.move.pf = async (sig, goal, moves) => {
+        assert.strictEqual(moves, c.move.moves.walk)
+        const p = new Vec3(goal.x, goal.y, goal.z)
+        assert(c.move.fits(p))
+        stops.push(p)
+        bot.entity.position = p.offset(0.5, 0, 0.5)
+        return { ok: true }
       }
       c.move.goto = async () => ++routes === 1 ? { ok: false, why: 'nie widzę drogi' } : { ok: true }
-      const result = await c.act.goto(U.signal(), { pos: [-16, 68, -16] }, job('prim'))
+      const result = await c.act.goto(U.signal(), { pos: [-15, 68, -18] }, job('prim'))
       assert(result.ok, JSON.stringify(result))
       assert.strictEqual(routes, 2)
-      assert.strictEqual(digs, 2)
-      assert(bot.entity.position.floored().equals(start.offset(0, 4, 0)))
+      assert.deepStrictEqual(stops, [first, second])
+      assert(cuts.some(p => p.equals(first)))
+      assert.strictEqual(bot.blockAt(start.offset(0, 3, 0)).name, 'stone', 'nie wykopał pionowego szybu')
+      assert.strictEqual(bot.blockAt(second.offset(0, -1, 0)).name, 'stone', 'zostawił podłoże stopnia')
     } finally {
       settings.lab.kernel30 = false
-      c.move.goto = originalGoto; bot.setControlState = originalControl; bot.dig = originalDig; bot.entity.position = originalPosition
-      for (let dy = 0; dy <= 4; dy++) bot.setBlock(start.offset(0, dy, 0), 'air')
-      bot.setBlock(lava, 'air')
+      c.move.goto = originalGoto; c.move.pf = originalPf; bot.dig = originalDig; bot.entity.position = originalPosition
+      for (const p of [...rock, lava]) bot.setBlock(p, 'air')
     }
   })
   await T('śmierć tylko po osobnym potwierdzeniu właściciela, bez zadania odzyskiwania', async () => {

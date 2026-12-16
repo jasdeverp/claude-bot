@@ -44,7 +44,7 @@ function createCommands (ctx) {
   })
   on(/^(?:wykop|wygrzeb) si[ęe] (?:na powierzchni[ęe]|spod ziemi)[.!]*$/iu, () => {
     brain.add('escapeUp', {}, L())
-    return 'Sprawdzam szyb do powierzchni.'
+    return 'Szukam bezpiecznej drogi schodami na powierzchnię.'
   })
 
   // --- odpowiedzi na pytanie „na pewno?” ---

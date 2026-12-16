@@ -128,8 +128,91 @@ function createActions (ctx) {
       { tried: r.tried, blocked: !options.walkOnly ? { kind: 'route', pos: U.arr(U.v(a.pos).floored()), range } : undefined })
   }
 
-  // Awaryjny szyb: najpierw sprawdź drogę do nieba, potem wykopuj sufit i podskakuj na stawianym bloku.
+  const naturalRock = /^(stone|deepslate|dirt|grass_block|coarse_dirt|rooted_dirt|podzol|mycelium|moss_block|clay|tuff|andesite|diorite|granite|calcite|(?:deepslate_)?(?:coal|iron|copper|gold|redstone|lapis|diamond|emerald)_ore)$/
+
+  // Każdy stopień przesuwa bota o blok w bok i o blok wyżej. Podłoże zostaje na miejscu.
   A.escapeUp = async (sig) => {
+    const game = bot.game || {}
+    if (!/^(minecraft:)?overworld$/.test(game.dimension || 'overworld')) return fail('wyjście na powierzchnię działa w Overworld')
+    const start = bot.entity.position.floored()
+    if (!move.fits(start) || bot.entity.isInWater || world.buildingAt(start, 0)) return fail('nie mam bezpiecznego miejsca na schody')
+
+    const ceiling = (game.minY ?? -64) + (game.height || 384)
+    const work = { kind: 'escapeUp', label: 'kopię schody na powierzchnię', by: 'bot', grants: {} }
+    const directions = FACES.filter(f => f.y === 0)
+    const liquid = block => /^(water|lava|bubble_column)$/.test(block.name) || block.getProperties?.().waterlogged === true
+    const underSky = (pos) => {
+      for (let y = pos.y + 2; y < ceiling; y++) {
+        const block = bot.blockAt(pos.offset(0, y - pos.y, 0))
+        if (!block || !AIR_RE.test(block.name)) return false
+      }
+      return true
+    }
+    const checkCell = (pos) => {
+      const block = bot.blockAt(pos)
+      if (!block) return 'brak danych o bloku'
+      if (world.buildingAt(pos, 0) || world.isProtected(pos, block.name)) return 'na drodze jest chronione miejsce'
+      const above = bot.blockAt(pos.offset(0, 1, 0))
+      for (const nearby of [block, above, ...directions.map(dir => bot.blockAt(pos.plus(dir)))]) {
+        if (!nearby) return 'brak danych o otoczeniu schodów'
+        if (liquid(nearby)) return 'woda lub lawa obok schodów'
+      }
+      if (/^(sand|red_sand|gravel|suspicious_sand|suspicious_gravel|.*_concrete_powder|.*anvil|dragon_egg)$/.test(above.name)) return 'sypki blok nad schodami'
+      if (!AIR_RE.test(block.name) && (!naturalRock.test(block.name) || !policy.canBreak(pos, work, block.name).ok)) return 'nie mogę bezpiecznie wykopać ' + block.name
+      return null
+    }
+    const checkFloor = (next) => {
+      const pos = next.offset(0, -1, 0)
+      const block = bot.blockAt(pos)
+      return block?.boundingBox === 'block' && (naturalRock.test(block.name) || block.name === 'bedrock') &&
+        !liquid(block) && !world.buildingAt(pos, 0) && !world.isProtected(pos, block.name)
+    }
+    if (underSky(start)) return { ok: true, climbed: 0 }
+    let route = null
+    const reasons = new Set()
+    for (const dir of directions) {
+      const steps = []
+      let from = start
+      for (let i = 0; i < 128 && from.y + 3 < ceiling; i++) {
+        U.check(sig)
+        const next = from.plus(dir).offset(0, 1, 0)
+        const cells = [next.offset(0, 1, 0), next, from.offset(0, 2, 0)]
+        const reason = checkCell(cells[0]) || checkCell(cells[1]) || checkCell(cells[2])
+        if (reason || !checkFloor(next)) {
+          reasons.add(reason || 'brak bezpiecznego podłoża pod stopniem')
+          break
+        }
+        steps.push({ from, next, cells })
+        if (underSky(next)) {
+          if (!route || steps.length < route.length) route = steps
+          break
+        }
+        from = next
+      }
+    }
+    if (!route) return fail('nie znalazłem bezpiecznych schodów na powierzchnię' + (reasons.size ? ': ' + [...reasons].join(', ') : ''))
+    for (const [i, { from, next, cells }] of route.entries()) {
+      U.check(sig)
+      if (!bot.entity.position.floored().equals(from) || !checkFloor(next)) return fail('straciłem bezpieczne dojście do stopnia')
+      step(work.label + ': ' + (i + 1) + '/' + route.length)
+      for (const pos of cells) {
+        const reason = checkCell(pos)
+        if (reason) return fail(reason)
+        if (AIR_RE.test(bot.blockAt(pos).name)) continue
+        if (!A.reachOk(pos)) return fail('nie sięgam do kolejnego stopnia')
+        const cut = await A.dig(sig, { pos: U.arr(pos), collect: false }, work)
+        if (!cut.ok) return cut
+      }
+      if (!checkFloor(next) || !move.fits(next)) return fail('stopień przestał być bezpieczny')
+      const result = await move.pf(sig, new goals.GoalBlock(next.x, next.y, next.z), move.moves.walk, { maxMs: 6000, stuckMs: 3000 })
+      if (!result.ok || !bot.entity.position.floored().equals(next)) return fail('nie wszedłem na stopień' + (result.why ? ': ' + result.why : ''))
+    }
+    if (!underSky(bot.entity.position.floored())) return fail('wyjście na powierzchnię zostało zablokowane')
+    return { ok: true, climbed: route.length, say: 'Wyszedłem na powierzchnię po schodach.' }
+  }
+
+  // Zachowana implementacja pionowego szybu. Wyłączona i nieudostępniona jako akcja.
+  async function escapeVerticalShaft (sig) {
     const game = bot.game || {}
     if (!/^(minecraft:)?overworld$/.test(game.dimension || 'overworld')) return fail('wyjście na powierzchnię działa w Overworld')
     const start = bot.entity.position.floored()

@@ -1,20 +1,7 @@
 kanal: jasdeverp
-rodzaj: aktualizacja
-wersja: 3.0.5
+rodzaj: poprawka
+wersja: 3.0.6
 
 # Co nowego
-- Jądro w Alfie planuje krótkie trasy ze stopniami i przelicza je po zmianach bloków.
-- Planer próbuje znaleźć dojście z innej strony, zdobyć paliwo i przygotować podparcie.
-- Awaryjne pionowe wyjście na powierzchnię w Overworld z kontrolą zalania i ochrony budowli.
-- Potwierdzona przez właściciela śmierć bota na serwerze Minecraft pomija powrót po przedmioty.
-- W Alfie jest harmonogram nóg, rąk, patrzenia i czatu. Zgodne akcje mogą działać naraz, a te same kanały są przydzielane po kolei.
-- Odruch wstrzymuje akcje, zwalnia kanały i wznawia plan od zapisanego postępu.
-- Polecenie „idź na 10 64 5 i powiedz: ruszam” oraz podgląd zajętych kanałów.
-- Sprawdzone algorytmy działają zawsze. W Alfie zostały przełączniki eksperymentów.
-- Radar szuka surowców dalej, a bot po ścince sadzi drzewa, kiedy ma sadzonkę i odpowiednie miejsce.
-- Polecenia „zrób kilof” i „zrób kamienną siekierę” działają bez modelu AI.
-- W craftingu bot wybiera przepis z najmniejszą liczbą brakujących sztuk. Przy remisie w kamiennych narzędziach wybiera bruk.
-- Ollama podpowiada model dobrany do pamięci Maca i pobiera go z aplikacji na żądanie.
-- Lokalne modele dostają przykłady poleceń, skrócony stan gry i schemat odpowiedzi.
-- Styl domu wskazany przez gracza działa bez Alfy. Plan nowej budowli jest zapisywany do późniejszych napraw.
-- W Alfie jest osobny przełącznik natywnych narzędzi Ollamy (crafting, ruch, kopanie).
+- Instalator DMG dla macOS z Apple Silicon.
+- Bot wykopuje schody na powierzchnię, omijając ciecz i chronione miejsca. Pionowy szyb jest wyłączony.
