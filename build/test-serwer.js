@@ -57,7 +57,8 @@ async function main () {
 
   require(path.join(ROOT, 'app/core/v2/lib/patches.js')) // nasze poprawki bibliotek – tak jak w aplikacji
   const mineflayer = require('mineflayer')
-  const bot = mineflayer.createBot({ host: '127.0.0.1', port: PORT, username: NAME, auth: 'offline', version: false })
+  // Test uruchamia konkretną wersję serwera i może od razu użyć jej protokołu.
+  const bot = mineflayer.createBot({ host: '127.0.0.1', port: PORT, username: NAME, auth: 'offline', version: v.id })
   const errors = []
   bot.on('error', e => errors.push(e.message)); bot.on('kicked', r => errors.push('kick: ' + JSON.stringify(r)))
   const spawned = await Promise.race([new Promise(r => bot.once('spawn', () => r(true))), sleep(60000).then(() => false)])
