@@ -87,17 +87,117 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     assert(!v1.furniture.some(f => f.outside || f.m === 'FURNACE'), 'bez eksperymentu jak dawniej')
     assert(!PLANS.dom(true).furniture.some(f => f.m === 'FURNACE'), 'mały dom bez pieca')
   })
-  await T('nowe instynkty: osaczony z 3 stron, za dużo wrogów, ma bloki → słup w górę; bez eksperymentu → ucieczka', () => {
-    bot.entity.position = new Vec3(0.5, 64, 0.5); inv.clear(); give('dirt', 16)
-    zombie(911, 3, 3); zombie(912, -3, 3); zombie(913, 3, -3); zombie(914, -3, -3); zombie(915, 2, 0)
-    c.ownerEntity = () => null
-    settings.lab.instinct2 = false
-    let r = c.instinct.check(null)
-    assert(r && r.kind === 'uciekam', JSON.stringify(r && r.kind))
-    settings.lab.instinct2 = true; c.instinct.last = {}
-    r = c.instinct.check(null)
-    assert(r && r.kind === 'słup', JSON.stringify(r && r.kind))
-    for (const id of [911, 912, 913, 914, 915]) delete bot.entities[id]
+  await T('grupa przerywa walkę, wybiera odwrót od wszystkich i omija lawę', async () => {
+    const start = new Vec3(0, 64, 0)
+    const lava = start.offset(1, 0, 0)
+    const oldPosition = bot.entity.position
+    const oldLook = bot.lookAt
+    const oldControl = bot.setControlState
+    const oldOwner = c.ownerEntity
+    const foes = [zombie(911, -2, 0.5), zombie(912, -3, 3.5), zombie(913, -2, -2.5)]
+    let heading
+    const controls = new Map()
+    const walked = []
+    try {
+      bot.entity.position = start.offset(0.5, 0, 0.5)
+      bot.setBlock(lava, 'lava')
+      inv.clear()
+      c.ownerEntity = () => null
+      c.instinct.last = {}
+      const path = c.move.retreatRoute(start, foes)
+      assert(path?.length > 2)
+      assert(!path.some(p => p.equals(lava)), 'trasa nie wchodzi do lawy')
+      assert(path.at(-1).x > 0, 'trasa idzie na otwartą stronę, z dala od grupy')
+
+      bot.lookAt = async (target) => { heading = target }
+      bot.setControlState = (key, on) => {
+        controls.set(key, on)
+        if (key === 'forward' && on) {
+          bot.entity.position = new Vec3(heading.x, 64, heading.z)
+          walked.push(bot.entity.position.floored())
+        }
+      }
+      c.combat.engage(foes[0], 'defend')
+      const reflex = c.instinct.check({ kind: 'walka' })
+      assert(reflex?.urgent && reflex.kind === 'odwrót grupowy')
+      await reflex.run(U.signal())
+      assert(walked.length > 2 && !walked.some(p => p.equals(lava)))
+      assert.strictEqual(c.combat.target, null)
+      assert.strictEqual(controls.get('sprint'), false)
+      assert.strictEqual(controls.get('forward'), false)
+    } finally {
+      bot.setBlock(lava, 'air')
+      bot.entity.position = oldPosition
+      bot.lookAt = oldLook; bot.setControlState = oldControl
+      c.ownerEntity = oldOwner
+      for (const foe of foes) delete bot.entities[foe.id]
+    }
+  })
+  await T('gdy odwrót jest odcięty, bot może się bronić bez pogoni przez grupę', () => {
+    const previous = bot.entity.position
+    const oldAttack = bot.attack
+    const hits = []
+    const start = new Vec3(0, 64, 0)
+    const foes = [zombie(914, 2.5, 0.5), zombie(915, -1.5, 0.5), zombie(916, 0.5, 2.5), zombie(917, 0.5, -1.5)]
+    try {
+      bot.entity.position = start.offset(0.5, 0, 0.5)
+      assert.strictEqual(c.move.retreatRoute(start, foes), null)
+      const target = foes[0]
+      bot.attack = e => hits.push(e)
+      c.combat.engage(target, 'hold')
+      c.combat.tick()
+      assert(!bot.pathfinder.goal, 'obrona nie zamienia się w pogoń')
+      assert.strictEqual(c.combat.reason, 'hold')
+      assert.strictEqual(hits.length, 1)
+    } finally {
+      c.combat.stop(); bot.entity.position = previous; bot.attack = oldAttack
+      for (const foe of foes) delete bot.entities[foe.id]
+    }
+  })
+  await T('zamknięcie z wodą: odruch wykopuje boczne wyjście, chronione ściany zostają', async () => {
+    const start = new Vec3(-18, 64, -18)
+    const east = start.offset(1, 0, 0)
+    const west = start.offset(-1, 0, 0)
+    const roof = start.offset(0, 2, 0)
+    const walls = [east, west, start.offset(0, 0, 1), start.offset(0, 0, -1)]
+    const cells = [start, start.offset(0, 1, 0), roof, ...walls.flatMap(p => [p, p.offset(0, 1, 0)])]
+    const before = cells.map(p => bot.blockAt(p).name)
+    const old = { dig: bot.dig, position: bot.entity.position, oxygen: bot.oxygenLevel, wet: bot.entity.isInWater }
+    const originalPf = c.move.pf
+    const cuts = []
+    try {
+      bot.entity.position = start.offset(0.5, 0, 0.5)
+      bot.entity.isInWater = true; bot.oxygenLevel = 6
+      inv.clear()
+      bot.setBlock(start, 'water')
+      bot.setBlock(start.offset(0, 1, 0), 'water')
+      bot.setBlock(roof, 'dirt')
+      for (const wall of walls) for (const y of [0, 1]) bot.setBlock(wall.offset(0, y, 0), 'oak_planks')
+      c.instinct.last = {}
+      assert.strictEqual(c.act.enclosureExit(), null, 'ściany budowli są chronione')
+      bot.setBlock(west, 'dirt'); bot.setBlock(west.offset(0, 1, 0), 'dirt')
+      bot.dig = async block => { cuts.push(block.position); await old.dig(block) }
+      c.move.pf = async (sig, goal, moves) => {
+        assert.strictEqual(moves, c.move.moves.walk)
+        assert.strictEqual(bot.blockAt(west).name, 'air')
+        assert.strictEqual(bot.blockAt(west.offset(0, 1, 0)).name, 'air')
+        bot.entity.position = new Vec3(goal.x + 0.5, goal.y, goal.z + 0.5)
+        bot.entity.isInWater = false
+        return { ok: true }
+      }
+      const reflex = c.instinct.check(null)
+      assert(reflex?.urgent && reflex.kind === 'zamknięcie', 'wyjście ma pierwszeństwo przed bezskutecznym pływaniem pod sufitem')
+      const result = await reflex.run(U.signal())
+      assert(result.ok, JSON.stringify(result))
+      assert.deepStrictEqual(cuts, [west.offset(0, 1, 0), west])
+      assert(bot.entity.position.floored().equals(start.offset(-2, 0, 0)))
+      assert.strictEqual(bot.blockAt(roof).name, 'dirt')
+      assert.strictEqual(bot.blockAt(east).name, 'oak_planks')
+    } finally {
+      for (const [i, p] of cells.entries()) bot.setBlock(p, before[i])
+      bot.dig = old.dig; bot.entity.position = old.position; bot.oxygenLevel = old.oxygen; bot.entity.isInWater = old.wet
+      c.move.pf = originalPf; c.instinct.last = {}
+    }
   })
   await T('nowe instynkty: płonie, woda obok → biegnie do wody', () => {
     bot.setBlock(new Vec3(4, 63, 4), 'water'); bot.entity.onFire = true; c.instinct.last = {}
@@ -132,8 +232,9 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
   await T('zmysły (2.7): syk creepera = pewny zapłon, źródło obrażeń z pakietu', () => {
     const cr = { id: 501, name: 'creeper', type: 'mob', position: new Vec3(3.5, 64, 1.5), height: 1.7, metadata: [], isValid: true }
     bot.entities[501] = cr
-    bot.emit('soundEffectHeard', 'entity.creeper.primed', new Vec3(3.5, 64.5, 1.5), 1, 1)
-    assert(c.combat.hiss && c.combat.hiss[501] != null, 'syk przypisany do creepera')
+    const soundId = Object.values(reg.sounds).find(s => s.name === 'entity.creeper.primed').id - 1
+    bot._client.emit('sound_effect', { sound: { soundId }, x: 28, y: 516, z: 12 })
+    assert(c.combat.hiss.has(501), 'syk przypisany do creepera')
     assert(c.combat.perception().heard.some(h => /syk creepera/.test(h)))
     const zb = { id: 502, name: 'zombie', type: 'mob', position: new Vec3(2, 64, 2), height: 1.9, isValid: true }; bot.entities[502] = zb
     bot._client.emit('damage_event', { entityId: bot.entity.id, sourceTypeId: 1, sourceCauseId: 503, sourceDirectId: 503 })
@@ -233,10 +334,10 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     const pressed = {}; bot.setControlState = (k, v) => { pressed[k] = v }
     let hits = 0; bot.attack = () => { hits++ }
     const cr = zombie(941, 0.5, -12.5, 'creeper'); cr.metadata = { 16: 1 } // syczy
-    c.combat.engage(cr, 'test'); c.combat.fuse = { 941: c.combat.t - 25 } // zostało ~5 ticków
+    c.combat.engage(cr, 'test'); c.combat.fuse.set(941, c.combat.t - 25) // zostało ~5 ticków
     c.combat.tick()
     assert(pressed.forward === true && pressed.sprint === true && hits === 0, 'ucieka: ' + JSON.stringify(pressed))
-    c.combat.stop(); cr.metadata = { 16: -1 }; c.combat.fuse = {}
+    c.combat.stop(); cr.metadata = { 16: -1 }; c.combat.fuse.clear()
     c.combat.engage(cr, 'test'); c.combat.lastAttack = -100; c.combat.retreat = 0
     c.combat.tick()
     assert.strictEqual(hits, 1, 'uderza, gdy ma czas')
@@ -428,42 +529,54 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
       bot.setBlock(start.offset(0, 2, 0), 'air')
     }
   })
-  await T('zgubiona droga pod ziemią: unika lawy, wykopuje się prosto do góry i ponawia marsz', async () => {
-    const start = new Vec3(-18, 64, -16)
-    const higher = start.offset(0, 3, 0)
-    const lava = start.offset(1, 2, 0)
+  await T('zgubiona droga pod ziemią: unika lawy, wykopuje stopnie i ponawia marsz', async () => {
+    const start = new Vec3(-18, 64, -18)
+    const first = start.offset(1, 1, 0)
+    const second = start.offset(2, 2, 0)
+    const lava = first.offset(0, 1, -1)
+    const rock = [
+      start.offset(0, -1, 0), start.offset(0, 2, 0), start.offset(0, 3, 0),
+      first.offset(0, -1, 0), first, first.offset(0, 1, 0), first.offset(0, 2, 0),
+      second.offset(0, -1, 0), second, second.offset(0, 1, 0)
+    ]
     const originalGoto = c.move.goto
-    const originalControl = bot.setControlState
+    const originalPf = c.move.pf
     const originalDig = bot.dig
     const originalPosition = bot.entity.position
-    let digs = 0
+    const stops = []
+    const cuts = []
     let routes = 0
     settings.lab.kernel30 = true
     try {
-      inv.clear(); give('dirt', 5); give('wooden_pickaxe', 1)
+      inv.clear(); give('wooden_pickaxe', 1)
       bot.entity.position = start.offset(0.5, 0, 0.5)
-      bot.setBlock(start.offset(0, 2, 0), 'stone')
-      bot.setBlock(higher, 'stone')
+      for (const p of rock) bot.setBlock(p, 'stone')
       bot.setBlock(lava, 'lava')
-      bot.dig = async (...args) => { digs++; return originalDig(...args) }
+      bot.dig = async block => { cuts.push(block.position); await originalDig(block) }
       const unsafe = await c.act.escapeUp(U.signal())
       assert.match(unsafe.why, /lawa/)
-      assert.strictEqual(digs, 0)
+      assert.strictEqual(cuts.length, 0)
       bot.setBlock(lava, 'air')
-      bot.setControlState = (key, value) => {
-        if (key === 'jump' && value) bot.entity.position = bot.entity.position.floored().offset(0.5, 1.02, 0.5)
+      c.move.pf = async (sig, goal, moves) => {
+        assert.strictEqual(moves, c.move.moves.walk)
+        const p = new Vec3(goal.x, goal.y, goal.z)
+        assert(c.move.fits(p))
+        stops.push(p)
+        bot.entity.position = p.offset(0.5, 0, 0.5)
+        return { ok: true }
       }
       c.move.goto = async () => ++routes === 1 ? { ok: false, why: 'nie widzę drogi' } : { ok: true }
-      const result = await c.act.goto(U.signal(), { pos: [-16, 68, -16] }, job('prim'))
+      const result = await c.act.goto(U.signal(), { pos: [-15, 68, -18] }, job('prim'))
       assert(result.ok, JSON.stringify(result))
       assert.strictEqual(routes, 2)
-      assert.strictEqual(digs, 2)
-      assert(bot.entity.position.floored().equals(start.offset(0, 4, 0)))
+      assert.deepStrictEqual(stops, [first, second])
+      assert(cuts.some(p => p.equals(first)))
+      assert.strictEqual(bot.blockAt(start.offset(0, 3, 0)).name, 'stone', 'nie wykopał pionowego szybu')
+      assert.strictEqual(bot.blockAt(second.offset(0, -1, 0)).name, 'stone', 'zostawił podłoże stopnia')
     } finally {
       settings.lab.kernel30 = false
-      c.move.goto = originalGoto; bot.setControlState = originalControl; bot.dig = originalDig; bot.entity.position = originalPosition
-      for (let dy = 0; dy <= 4; dy++) bot.setBlock(start.offset(0, dy, 0), 'air')
-      bot.setBlock(lava, 'air')
+      c.move.goto = originalGoto; c.move.pf = originalPf; bot.dig = originalDig; bot.entity.position = originalPosition
+      for (const p of [...rock, lava]) bot.setBlock(p, 'air')
     }
   })
   await T('śmierć tylko po osobnym potwierdzeniu właściciela, bez zadania odzyskiwania', async () => {

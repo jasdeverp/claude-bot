@@ -26,7 +26,7 @@ function createCore (bot, store, o) {
   const c = { bot, store, flags, CFG, BRIDGE: U.BRIDGE, exit: o.exit || (() => {}), settings: o.settings || (() => ({})), devMode: !!o.devMode }
   c.channels = createChannels()
   const enableChannels = () => U.flag('channels29') || c.channels.active()
-  let deathInfo = null
+  let lastCarried = null
   // właściciel: z ustawień aplikacji; gdy pusty – pierwszy gracz, którego bot zobaczy
   c.ownerName = () => {
     const set = (c.settings().bot || {}).owner
@@ -227,8 +227,10 @@ function createCore (bot, store, o) {
   bot.on('chat', (username, message) => onChat(c, username, message, false))
   bot.on('whisper', (username, message) => onChat(c, username, message, true))
   c.onChat = (u, m, d) => onChat(c, u, m, d)
-  bot.on('death', () => onDeath(c))
-  bot.on('messagestr', (m) => { if (m && m.includes(bot.username) && !m.includes('<')) c._lastDeathMsg = m })
+  bot.on('physicsTick', () => {
+    if (bot.isAlive !== false && bot.health > 0) lastCarried = { items: c.act.carriedInventory(), t: Date.now() }
+  })
+  bot.on('death', () => onDeath(c, lastCarried))
   bot.on('spawn', () => { U.emit('bot_spawn', { pos: U.arr(bot.entity.position) }); onRespawn(c) })
   let lastMode = bot.game && bot.game.gameMode
   bot.on('game', () => { const m = bot.game && bot.game.gameMode; if (m && m !== lastMode) { U.log(`Tryb gry: ${lastMode || '?'} → ${m}` + (m === 'creative' ? ' (odruchy przetrwania wyłączone, materiały z ekwipunku twórczego)' : ' (znowu przetrwanie: odruchy włączone, bloki zbieram sam)')); U.emit('gamemode', { from: lastMode, to: m }); lastMode = m } })
@@ -343,6 +345,15 @@ function needs (c, top) {
   if (U.flag('food') && bot.food <= 10 && !hasFood && Date.now() - (c._eatT || 0) > 180000) {
     c._eatT = Date.now(); return { kind: 'eat', args: {}, meta: { by: 'bot', for: 'ja', why: 'jestem głodny, a nie mam jedzenia', label: 'zdobywam jedzenie (głód)' } }
   }
+  // Pierwsze łóżko ma pierwszeństwo przed pracą wykonywaną w wolnym czasie.
+  const bed = c.world.bed('mine')
+  const knownBed = bed && bot.blockAt(bed)
+  if (knownBed && !bot.isABed(knownBed)) c.world.setBed('mine', null)
+  if (!top && flags.idleWork !== false && !c.isNight() && !bot.isSleeping && !bot.entity.isInWater &&
+    !c.world.bed('mine') && Date.now() - (c._bedT || 0) > 180000) {
+    c._bedT = Date.now()
+    return { kind: 'bed', args: {}, meta: { by: 'bot', for: 'ja', why: 'potrzebuję łóżka przed nocą' } }
+  }
   // NOC, a ja słaby (bez broni i zbroi albo mało życia) i bez łóżka: nie łażę po ciemku – chowam się do domu i przeczekuję.
   // (Historia: po śmierci w nocy bot od razu szedł w ciemność bez niczego i ginął co 20–30 s.)
   if (U.flag('safety') && c.isNight() && !bot.isSleeping && !c.world.bed('mine') && c.weak() && Date.now() - (c._shelterT || 0) > 120000) {
@@ -429,8 +440,17 @@ function idleWork (c, setText) {
 }
 
 // ---------- śmierć i odzyskiwanie ----------
-function onDeath (c) {
-  const bot = c.bot; const CFG = c.CFG; const flags = c.flags
+function onDeath (c, lastCarried) {
+  const bot = c.bot
+  c.deathSerial = (c.deathSerial || 0) + 1
+  const current = c.brain.cur
+  if (current && !current.done) { current.sig.abort('śmierć'); c.move.stop() }
+  c.combat.stop()
+  if (current?.job?.kind === 'recover') {
+    current.job.cp.deaths = (current.job.cp.deaths || 0) + 1
+    if (current.job.cp.deaths >= 2) c.brain.cancel(current.job.id, 'dwie śmierci przy odzyskiwaniu')
+    else c.store.mark('zadania')
+  }
   const orderedDeath = c.noteOrderedDeath()
   if (orderedDeath?.verified) {
     c.deathInfo = null
@@ -439,9 +459,10 @@ function onDeath (c) {
     U.log('Śmierć na polecenie właściciela. Pomijam powrót po przedmioty.')
     return
   }
-  const inv = c.act.inventory()
+  const live = c.act.carriedInventory()
+  const inv = !Object.keys(live).length && lastCarried && Date.now() - lastCarried.t < 1250 ? lastCarried.items : live
   const lh = c.combat.lastHurt && c.combat.lastHurt()
-  c.deathInfo = { pos: U.arr(bot.entity.position), t: Date.now(), items: inv, reason: c._lastDeathMsg || (lh && Date.now() - lh.t < 10000 ? 'zabity przez: ' + lh.by + (lh.via ? ' (' + lh.via + ')' : '') : '') }
+  c.deathInfo = { pos: U.arr(bot.entity.position), t: Date.now(), items: inv, dimension: c.world.dim(), reason: lh && Date.now() - lh.t < 10000 ? 'zabity przez: ' + lh.by + (lh.via ? ' (' + lh.via + ')' : '') : '' }
   U.emit('bot_died', c.deathInfo)
   c.deathInfo.orderedDeath = orderedDeath
   U.log('Zginąłem na ' + c.deathInfo.pos.join(' '))
@@ -456,25 +477,29 @@ function lootValue (items) {
   return Math.round(v * 10) / 10
 }
 function onRespawn (c) {
-  const bot = c.bot; const CFG = c.CFG; const flags = c.flags
   if (!c.deathInfo || !Object.keys(c.deathInfo.items).length) return
   const d = c.deathInfo; c.deathInfo = null
+  const serial = c.deathSerial
   setTimeout(() => {
-    if (c.dead) return
+    if (c.dead || c.deathSerial !== serial || c.bot.isAlive === false) return
     if (d.orderedDeath?.verified) {
       c.brain.cancel(j => j.kind === 'recover', 'śmierć na polecenie właściciela')
       U.log('Śmierć na polecenie właściciela. Pomijam powrót po przedmioty.')
       return
     }
+    const kept = c.act.carriedInventory()
+    d.items = Object.fromEntries(Object.entries(d.items).map(([name, count]) => [name, count - (kept[name] || 0)]).filter(([, count]) => count > 0))
+    if (!Object.keys(d.items).length || c.brain.has(j => j.kind === 'recover' && U.d3(j.args.pos, d.pos) < 3)) return
     if (U.flag('safety')) {
-      // decyzja jak gracz: same drobiazgi – nie warto; noc i jestem bez niczego – tylko po naprawdę cenne rzeczy
+      // Drobiazgi pomijamy. Ryzyko powrotu po sprzęt bot ocenia na miejscu.
       const v = lootValue(d.items)
       if (v < 5) { c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' – zostały same drobiazgi, nie wracam po nie.'); return }
-      if (c.isNight() && c.weak() && v < 20) { c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' – jest noc, a nie mam czym walczyć; nie wracam po te rzeczy (nie są warte drugiej śmierci).'); return }
     }
     c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' — idę po swoje rzeczy.')
-    c.brain.add('recover', d, { by: 'bot', for: 'ja', why: 'zginąłem' })
-  }, 2500)
+    const job = c.brain.add('recover', d, { by: 'bot', for: 'ja', why: 'zginąłem' })
+    job.cp.before = kept
+    c.store.mark('zadania')
+  }, 700)
 }
 
 

@@ -180,7 +180,7 @@ function createBrain (ctx) {
   let kickT = null
   const kick = () => { if (stopped) return; clearTimeout(kickT); kickT = setTimeout(() => tick().catch(e => U.log('brain: ' + (e.stack || e.message))), 0) }
   async function tick () {
-    if (stopped || switching || !bot.entity) return
+    if (stopped || switching || !bot.entity || bot.isAlive === false) return
     // potwierdzenia, które wiszą za długo
     for (const j of S.jobs) if (j.status === 'pyta' && Date.now() - j.askT > 180000) { endJob(j, 'anulowane', 'brak odpowiedzi na pytanie'); chat.say('Nie dostałem odpowiedzi — nie robię: ' + j.label + '.', { to: j.for }) }
     let want = null

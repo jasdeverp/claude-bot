@@ -482,66 +482,64 @@ J.stairs = {
 }
 
 // ---------- ODZYSKIWANIE RZECZY PO ŚMIERCI ----------
-// ---------- PO RZECZY PO ŚMIERCI – ze strategią, nie „podejdź i zgiń drugi raz” ----------
-// Przedmioty znikają po 5 min, więc czas gra rolę. Kolejno: przepadły? → uzbrój się (skrzynie: broń, zbroja, jedzenie)
-// → podejdź na 12 bloków i oceń, ilu wrogów pilnuje rzeczy → ilu dam radę: walcz; za dużo: odciągnij część (podejdź,
-// cofnij się – idą za tobą – walcz z nimi z dala od rzeczy) → pochodnie wokół (mniej nowych potworów) → szybko zbierz
-// → wycofaj się. Nie poddaje się po jednej próbie: próbuje, dopóki rzeczy nie znikną.
 J.recover = {
   label: () => 'idę po swoje rzeczy (po śmierci)',
   run: async (ctx, job, sig) => {
     const { bot, act, move, combat, world } = ctx
-    const p = U.v(job.args.pos)
-    const left = () => 5 * 60000 - 15000 - (Date.now() - job.args.t)
-    if (job.args.reason && /lava|lawa|void|pustk|burned|spalił/i.test(job.args.reason)) return { ok: false, why: 'rzeczy przepadły (' + job.args.reason + ')' }
-    if (left() < 0) return { ok: false, why: 'minęło za dużo czasu — rzeczy już zniknęły' }
-    const smart = U.flag('recover')
-    const before = bot.inventory.items().reduce((a, i) => a + i.count, 0)
-    const got = () => bot.inventory.items().reduce((a, i) => a + i.count, 0) - before
-    if (smart && !job.cp.geared) { // uzbrój się z pobliskich skrzyń (nie dalej niż 48 bloków, max ~40 s)
-      job.cp.geared = true
-      const t0 = Date.now()
-      for (const re of [/_(sword|axe)$/, /_(helmet|chestplate|leggings|boots)$/, /^(shield|bow|arrow)$/, act.FOOD_RE]) {
-        if (Date.now() - t0 > 40000 || left() < 150000) break
-        if (re !== act.FOOD_RE && bot.inventory.items().some(i => re.test(i.name))) continue
-        const c = world.findInChests(re).map(x => Object.assign(x, { d: U.v(x.chest).distanceTo(bot.entity.position) })).filter(x => x.d < 48).sort((a, b) => a.d - b.d)[0]
-        if (c) { ctx.brain.step('biorę ze skrzyni: ' + c.item); await act.take(sig, { pos: c.chest, item: c.item, count: re === act.FOOD_RE ? 8 : 1 }).catch(() => {}) }
-      }
-      if (bot.food < 18) await act.eat(sig, {}).catch(() => {})
+    const { pos, t, items, reason, dimension } = job.args
+    const p = U.v(pos)
+    const remaining = () => 285000 - (Date.now() - t)
+    if (!p || !Number.isFinite(t) || !items) return { ok: false, why: 'brak danych o utraconych rzeczach' }
+    if (dimension && world.dim() !== dimension) return { ok: false, why: 'rzeczy są w innym wymiarze' }
+    if (/lava|lawa|void|pustk/i.test(reason || '')) return { ok: false, why: 'miejsce śmierci jest niebezpieczne (' + reason + ')' }
+    const baseline = job.cp.before ||= act.carriedInventory()
+    const counts = Object.entries(items).filter(([, count]) => count > 0)
+    const missing = () => {
+      const current = act.carriedInventory()
+      return new Map(counts.map(([name, count]) => [name, Math.max(0, count - Math.max(0, (current[name] || 0) - (baseline[name] || 0)))]).filter(([, count]) => count > 0))
     }
-    const foesAt = (r) => Object.values(bot.entities).filter(e => combat.isEnemy(e) && e.position.distanceTo(p) < r)
-    for (let round = 0; round < 8 && left() > 0; round++) {
+    const foesNear = (where, range) => Object.values(bot.entities).filter(e =>
+      e.isValid !== false && combat.isEnemy(e) && e.position.distanceTo(where) < range)
+    const safeToCollect = () => {
+      if (bot.health <= 6 || move.danger(bot.entity.position)) return false
+      const foes = foesNear(bot.entity.position, 6)
+      return !foes.some(combat.creeperPrimed) && (!foes.length || combat.canTake(foes.length))
+    }
+    let failure = 'nie znalazłem swoich rzeczy'
+    const total = counts.reduce((sum, [, count]) => sum + count, 0)
+    for (let attempt = job.cp.attempts || 0; attempt < 4 && remaining() > 0 && missing().size; attempt++) {
       U.check(sig)
-      ctx.brain.step(`po rzeczy: podejście ${round + 1} (zostało ${Math.round(left() / 1000)} s)`)
-      if (smart) {
-        const r = await move.goto(sig, p, 12); if (!r.ok && bot.entity.position.distanceTo(p) > 20) return { ok: false, why: 'nie dochodzę do miejsca śmierci (' + r.why + ')', tried: r.tried }
-        let foes = foesAt(10)
-        if (foes.length && !combat.canTake(foes.length)) {
-          // za dużo: odciągnij – podejdź, aż zauważą, cofnij się 12 bloków, walcz z tymi, które poszły za tobą
-          ctx.brain.step(`odciągam potwory od rzeczy (${foes.length})`)
-          await move.goto(sig, p, 7).catch(() => {})
-          const away = bot.entity.position.minus(p); const len = Math.max(1, Math.hypot(away.x, away.z))
-          await move.goto(sig, bot.entity.position.offset(away.x / len * 12, 0, away.z / len * 12), 2).catch(() => {})
-          for (const e of Object.values(bot.entities).filter(e => combat.isEnemy(e) && e.position.distanceTo(bot.entity.position) < 8).slice(0, 3)) {
-            if (!combat.canTake(1)) break
-            await act.attack(sig, { entity: e.id, maxMs: 20000 }, job).catch(() => {})
-          }
-          continue
-        }
-        for (const e of foes) { if (!combat.canTake(1)) break; await act.attack(sig, { entity: e.id, maxMs: 20000 }, job).catch(() => {}) }
-        if (bot.health < 8) { await act.eat(sig, { urgent: true }).catch(() => {}); if (bot.health < 6) { ctx.brain.step('za mało HP – chwilę odpoczywam'); await U.wait(sig, 8000); continue } }
-        // pochodnie wokół rzeczy (mniej nowych potworów), potem szybkie zbieranie
-        if (act.count('torch')) for (const [dx, dz] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) { const t = p.offset(dx, 0, dz); if (move.fits(t)) await act.place(sig, { pos: U.arr(t), item: 'torch', tag: 'światło' }, job).catch(() => {}) }
+      ctx.brain.step(`po rzeczy: podejście ${attempt + 1} (zostało ${Math.ceil(remaining() / 1000)} s)`)
+      const approach = await move.goto(sig, p, 8, { maxMs: Math.min(30000, remaining()) })
+      if (remaining() <= 0) break
+      if (!approach.ok && bot.entity.position.distanceTo(p) > 9) {
+        failure = 'nie dochodzę do miejsca śmierci (' + approach.why + ')'
       } else {
-        const r = await move.goto(sig, p, 3)
-        if (!r.ok) return { ok: false, why: 'nie dochodzę do miejsca śmierci (' + r.why + ')', tried: r.tried }
+        const foes = foesNear(p, 9)
+        if (!safeToCollect() || (foes.length && (!combat.canTake(foes.length) || foes.some(combat.creeperPrimed)))) {
+          failure = bot.health <= 6 ? 'mam za mało życia, żeby bezpiecznie wrócić' :
+            move.danger(bot.entity.position) ? 'niebezpieczne bloki na drodze do rzeczy' : 'potwory nadal pilnują miejsca śmierci'
+          const near = () => foesNear(bot.entity.position, 9)
+          if (near().length) await move.retreatFromGroup(sig, near)
+        } else {
+          const wanted = missing()
+          const picked = await act.pickup(sig, {
+            near: pos, radius: 8, settle: attempt ? 0 : 650, retry: true,
+            maxMs: Math.min(14000, remaining()), strictTime: true, safe: safeToCollect,
+            accept: item => wanted.has(item.name)
+          })
+          if (picked.full) { failure = 'nie mam miejsca w ekwipunku'; break }
+          if (!picked.left && safeToCollect()) break
+        }
       }
-      await act.pickup(sig, { near: job.args.pos, radius: 8, maxMs: 25000 })
-      const items = Object.values(bot.entities).filter(e => e.name === 'item' && e.position.distanceTo(p) < 8).length
-      if (!items) break
-      if (!smart) break
+      job.cp.attempts = attempt + 1
+      ctx.store.mark('zadania')
+      if (remaining() > 1200) await U.wait(sig, 1200)
     }
-    return got() > 0 ? { ok: true, say: 'Mam z powrotem swoje rzeczy.' } : { ok: false, why: left() < 0 ? 'nie zdążyłem – rzeczy zniknęły' : 'nic tam nie leży' }
+    const left = [...missing().values()].reduce((sum, count) => sum + count, 0)
+    const recovered = total - left
+    if (recovered > 0) return { ok: true, recovered, left, say: `Odzyskałem ${recovered}/${total} szt. ekwipunku.` }
+    return { ok: false, why: remaining() <= 0 ? 'minął czas na powrót po rzeczy' : failure }
   }
 }
 

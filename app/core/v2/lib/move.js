@@ -344,54 +344,85 @@ function createMove (bot, world) {
     if (!dy) return true
     return free(bot.blockAt((dy > 0 ? from : to).offset(0, 2, 0)))
   }
-  M.localRoute = (start, end) => {
-    if (!walkable(start) || !walkable(end) || start.distanceTo(end) > 16) return null
-    const queue = [{ p: start, parent: null }]
+  const stepsFrom = (start, allow, end) => {
+    const queue = [{ p: start, parent: null, depth: 0 }]
     const seen = new Set([U.key(start)])
     for (let i = 0; i < queue.length && i < 700; i++) {
       const current = queue[i]
-      if (current.p.equals(end)) {
-        const path = []
-        for (let node = current; node.parent; node = node.parent) path.push(node.p)
-        return path.reverse()
-      }
+      if (end && current.p.equals(end)) break
       for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
         for (const y of [0, 1, -1]) {
           const p = current.p.offset(x, y, z)
           const key = U.key(p)
-          if (seen.has(key) || p.distanceTo(start) > 18 || !canStep(current.p, p)) continue
+          if (seen.has(key) || !canStep(current.p, p) || !allow(current, p)) continue
           seen.add(key)
-          queue.push({ p, parent: current })
+          queue.push({ p, parent: current, depth: current.depth + 1 })
         }
       }
     }
-    return null
+    return queue
+  }
+  const routeTo = (end) => {
+    const path = []
+    for (let node = end; node?.parent; node = node.parent) path.push(node.p)
+    return path.reverse()
+  }
+  M.localRoute = (start, end) => {
+    if (!walkable(start) || !walkable(end) || start.distanceTo(end) > 16) return null
+    const queue = stepsFrom(start, (current, p) => p.distanceTo(start) <= 18, end)
+    const goal = queue.find(node => node.p.equals(end))
+    return goal ? routeTo(goal) : null
   }
 
-  async function walkLocal (sig, target) {
+  const clearance = (p, threats) => Math.min(...threats.map(e => p.offset(0.5, 0, 0.5).distanceTo(e.position)))
+  const canRetreatStep = (from, to, threats) => threats.every(e => {
+    const before = from.offset(0.5, 0, 0.5).distanceTo(e.position)
+    const after = to.offset(0.5, 0, 0.5).distanceTo(e.position)
+    const radius = e.name === 'creeper' ? 6 : 3
+    return after >= Math.min(before, radius) - (before < radius ? 0.1 : 0)
+  })
+  M.retreatRoute = (start, threats) => {
+    if (!walkable(start) || !threats.length) return null
+    const nodes = stepsFrom(start, (current, p) => current.depth < 8 && canRetreatStep(current.p, p, threats))
+    let best = null
+    const minimum = clearance(start, threats) + 1
+    for (const node of nodes) {
+      const distance = clearance(node.p, threats)
+      if (distance < minimum) continue
+      const score = distance - node.depth * 0.25
+      if (!best || score > best.score) best = { node, score }
+    }
+    return best ? routeTo(best.node) : null
+  }
+  M.retreatFromGroup = (sig, threats) => walkLocal(sig, null, threats)
+
+  async function walkLocal (sig, target, threats) {
     for (let attempt = 0; attempt < 2; attempt++) {
       let previous = bot.entity.position.floored()
-      const path = M.localRoute(previous, target)
+      const path = threats ? M.retreatRoute(previous, threats()) : M.localRoute(previous, target)
       if (!path) return false
+      const destination = path.at(-1) || previous
+      const canProceed = p => canStep(previous, p) && (!threats || canRetreatStep(previous, p, threats()))
       const remaining = new Set([previous, ...path].flatMap(p => [-1, 0, 1, 2].map(y => U.key(p.offset(0, y, 0)))))
       let changed = false
       const unsubscribe = world.onBlockChanged(p => { if (remaining.has(U.key(p))) changed = true })
-      const hands = M.walkHands?.()
+      const hands = !threats && M.walkHands?.()
       const handSignal = U.signal()
       let work
       try {
         for (const p of path) {
           U.check(sig)
-          if (changed || !canStep(previous, p)) break
+          if (changed || !canProceed(p)) { changed = true; break }
           const center = p.offset(0.5, 0, 0.5)
           const deadline = Date.now() + 1800
           while (bot.entity.position.distanceTo(center) > 0.24 && Date.now() < deadline && !changed) {
             U.check(sig)
-            if (!canStep(previous, p)) { changed = true; break }
+            if (!canProceed(p)) { changed = true; break }
             await bot.lookAt(new Vec3(center.x, bot.entity.position.y + 1.62, center.z), true)
             U.check(sig)
             bot.setControlState('jump', p.y > previous.y && bot.entity.position.y < p.y)
             bot.setControlState('forward', true)
+            if (threats) bot.setControlState('sprint', true)
             if (hands && !work && !M.handsBusy) {
               M.handsBusy = hands.kind
               work = Promise.resolve().then(() => (M.runWalkHands?.(hands, handSignal) || hands.run(handSignal))).catch(err => { if (!err.abort) U.log('ręce w marszu: ' + err.message) })
@@ -405,12 +436,13 @@ function createMove (bot, world) {
       } finally {
         bot.setControlState('forward', false)
         bot.setControlState('jump', false)
+        if (threats) bot.setControlState('sprint', false)
         unsubscribe()
         handSignal.abort('koniec marszu')
         if (work) { try { await work } finally { M.handsBusy = null } }
       }
       U.check(sig)
-      if (bot.entity.position.floored().equals(target)) return true
+      if (bot.entity.position.floored().equals(destination)) return true
       if (!changed) return false
     }
     return false

@@ -27,18 +27,14 @@ która wchodzi na dowolny serwer albo świat LAN.
   się nie uruchomi, aplikacja wraca do działającego.
 
 ## Pobieranie
-Zakładka **[Releases](../../releases)** → `Claude-Bot-mac-arm64.zip`, potem w Terminalu:
-```bash
-cd ~/Downloads/"Claude Bot-darwin-arm64"
-xattr -cr .
-./Zainstaluj.command
-```
+W zakładce **[Releases](../../releases)** pobierz `Claude-Bot-mac-arm64.dmg` (Apple Silicon).
+Otwórz obraz i przeciągnij Claude Bot do folderu Aplikacje. Wydanie zawiera również paczkę ZIP.
 
 ## Polecenia w grze (bot rozumie je sam)
 chodź · czekaj · stop · rób swoje · przyjdź · co robisz · gdzie jesteś · co masz · pomoc · tu jest baza ·
 wracaj do bazy · zapamiętaj miejsce X · idź do X · tu jest twoje łóżko · to moje łóżko · to mój dom · jakie pokoje ·
 co się zmieniło · zbierz drewno 32 ze świerku · jedz · śpij · zbuduj duży dom · popraw dom · zrób łóżko ·
-kop schody w dół 10 · usuń bloki robocze · zrób farmę · zbierz pszenicę · odłóż rzeczy do skrzyni ·
+kop schody w dół 10 · wykop się na powierzchnię · usuń bloki robocze · zrób farmę · zbierz pszenicę · odłóż rzeczy do skrzyni ·
 pokaż mapę · test · dodaj do listy: X · lista · zapamiętaj, że … · naucz się X: a; b · zbuduj X (wzór) · tak/nie.
 Wszystko inne pisz normalnie – pomyśli model.
 
