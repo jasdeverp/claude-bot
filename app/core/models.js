@@ -17,19 +17,109 @@ function localModelRecommendation (url, machine = os) {
   return { model, ramGiB, chip: machine.cpus()[0]?.model || '' }
 }
 
+// ---------- OLLAMA BEZ WŁĄCZANIA APLIKACJI: aplikacja sama startuje „ollama serve” w tle, gdy jest potrzebna ----------
+const fs = require('fs')
+const path = require('path')
+const { spawn } = require('child_process')
+const G = global.__craftmateOllama || (global.__craftmateOllama = { proc: null, starting: null, pulls: {} }) // przeżywa przeładowanie kodu
+const baseOf = (url) => String(url || OLLAMA_DEFAULT).replace(/\/$/, '')
+function isLocal (base) { try { return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(base).hostname) } catch (e) { return false } }
+async function alive (base) {
+  try { return (await fetch(base + '/api/version', { signal: AbortSignal.timeout(1500) })).ok } catch (e) { return false }
+}
+/** gdzie leży program ollama (aplikacja Ollama.app albo Homebrew) */
+function findOllama () {
+  const home = os.homedir()
+  const list = ['/Applications/Ollama.app/Contents/Resources/ollama', path.join(home, 'Applications/Ollama.app/Contents/Resources/ollama'),
+    '/opt/homebrew/bin/ollama', '/usr/local/bin/ollama', '/usr/bin/ollama']
+  return list.find(f => { try { fs.accessSync(f, fs.constants.X_OK); return true } catch (e) { return false } }) || null
+}
+/** Ollama działa? Jeśli nie, a jest zainstalowana na tym komputerze – uruchom ją w tle (bez okna aplikacji). */
+async function ensureOllama (url) {
+  const base = baseOf(url)
+  if (await alive(base)) return { ok: true }
+  if (!isLocal(base)) return { ok: false, why: `Ollama pod adresem ${base} nie odpowiada` }
+  const bin = findOllama()
+  if (!bin) return { ok: false, missing: true, why: 'Ollama nie jest zainstalowana – pobierz ją z ollama.com (wystarczy zainstalować, włączać nie trzeba)' }
+  if (!G.starting) {
+    G.starting = (async () => {
+      if (!G.proc) {
+        const host = new URL(base).host
+        G.proc = spawn(bin, ['serve'], { env: { ...process.env, OLLAMA_HOST: host }, stdio: 'ignore' })
+        G.proc.on('exit', () => { G.proc = null })
+        G.proc.on('error', () => { G.proc = null })
+      }
+      for (let i = 0; i < 60; i++) { if (await alive(base)) return true; await new Promise(r => setTimeout(r, 250)) }
+      return false
+    })().finally(() => { G.starting = null })
+  }
+  return (await G.starting) ? { ok: true, started: true } : { ok: false, why: 'Ollama nie wystartowała – spróbuj otworzyć aplikację Ollama raz ręcznie' }
+}
+/** zamknij Ollamę, jeśli to my ją uruchomiliśmy (przy wyjściu z aplikacji) */
+function stopOllama () { if (G.proc) { try { G.proc.kill() } catch (e) {} G.proc = null } }
+
+// ---------- POBIERANIE MODELI z postępem (dowolna nazwa, np. qwen3:8b, gemma3:4b, llama3.2:3b) ----------
+const MODEL_NAME = /^[a-z0-9][a-z0-9._\-/]*(:[a-z0-9._\-]+)?$/i
+function pullModel (url, model) {
+  model = String(model || '').trim()
+  if (!MODEL_NAME.test(model) || model.length > 120) return { ok: false, error: 'Nieprawidłowa nazwa modelu' }
+  const cur = G.pulls[model]
+  if (cur && !cur.done) return { ok: true, already: true }
+  const job = G.pulls[model] = { model, status: 'łączę z Ollamą…', total: 0, completed: 0, pct: 0, speed: 0, done: false, ok: false, error: '', started: Date.now() }
+  const ctl = job.ctl = new AbortController()
+  ;(async () => {
+    const e = await ensureOllama(url)
+    if (!e.ok) throw new Error(e.why)
+    const res = await fetch(baseOf(url) + '/api/pull', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, stream: true }), signal: ctl.signal, redirect: 'error' })
+    if (!res.ok || !res.body) throw new Error('Ollama: ' + res.status + ' ' + (await res.text().catch(() => '')).slice(0, 200))
+    const dec = new TextDecoder(); let buf = ''; let last = { t: Date.now(), c: 0 }
+    for await (const chunk of res.body) {
+      buf += dec.decode(chunk, { stream: true })
+      let i
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1)
+        if (!line) continue
+        let m; try { m = JSON.parse(line) } catch (err) { continue }
+        if (m.error) throw new Error(m.error)
+        job.status = m.status || job.status
+        if (m.total) {
+          if (m.total !== job.total) { job.total = m.total; last = { t: Date.now(), c: m.completed || 0 } }
+          job.completed = m.completed || 0
+          job.pct = Math.min(100, Math.round(job.completed / job.total * 1000) / 10)
+          const dt = (Date.now() - last.t) / 1000
+          if (dt >= 1) { job.speed = Math.max(0, (job.completed - last.c) / dt); last = { t: Date.now(), c: job.completed } }
+        }
+        if (m.status === 'success') { job.ok = true; job.pct = 100 }
+      }
+    }
+    if (!job.ok) throw new Error('Ollama przerwała pobieranie')
+  })().catch(err => { job.error = ctl.signal.aborted ? 'anulowano' : (err.message === 'fetch failed' ? 'brak połączenia z Ollamą' : err.message) })
+    .finally(() => { job.done = true; job.status = job.ok ? 'gotowe' : job.error; delete job.ctl; job.ended = Date.now() })
+  return { ok: true }
+}
+/** stan pobierania (okno pyta co chwilę); skończone znikają po minucie */
+function pullProgress () {
+  const now = Date.now()
+  for (const [k, j] of Object.entries(G.pulls)) if (j.done && now - j.ended > 60000) delete G.pulls[k]
+  return Object.values(G.pulls).map(({ ctl, ...j }) => j)
+}
+function cancelPull (model) { const j = G.pulls[model]; if (j && j.ctl) j.ctl.abort(); return true }
+
+/** zainstalowane modele (Ollama uruchamia się sama, jeśli trzeba) */
+async function listModels (url) {
+  const e = await ensureOllama(url)
+  if (!e.ok) return { ok: false, error: e.why, missing: !!e.missing }
+  const r = await fetch(baseOf(url) + '/api/tags', { signal: AbortSignal.timeout(5000) })
+  if (!r.ok) return { ok: false, error: 'Ollama: ' + r.status }
+  const j = await r.json()
+  return { ok: true, started: !!e.started, models: (j.models || []).map(m => m.name), sizes: Object.fromEntries((j.models || []).map(m => [m.name, m.size])) }
+}
+
 async function pullRecommendedModel (url) {
   const recommendation = localModelRecommendation(url)
   if (!recommendation) throw new Error('Zalecane modele można pobierać z lokalnej Ollamy na Macu.')
-  const base = (url || OLLAMA_DEFAULT).replace(/\/$/, '')
-  const response = await fetch(base + '/api/pull', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: recommendation.model, stream: false }),
-    signal: AbortSignal.timeout(20 * 60 * 1000),
-    redirect: 'error'
-  })
-  const result = await response.json()
-  if (!response.ok || result.status !== 'success') throw new Error(result.error || 'Ollama nie ukończyła pobierania.')
+  const r = pullModel(url, recommendation.model)
+  if (!r.ok) throw new Error(r.error)
   return recommendation.model
 }
 
@@ -95,7 +185,7 @@ function ollamaChat (ai, messages, extra, signal) {
   const body = { model: ai.model, messages, stream: false, options: { temperature: ai.temperature ?? 0.3 }, ...extra }
   if (ai.thinking?.enabled) body.think = ai.thinking.level === 'medium' ? true : ai.thinking.level
   const base = (ai.ollamaUrl || OLLAMA_DEFAULT).replace(/\/$/, '')
-  return post(base + '/api/chat', {}, body, signal)
+  return ensureOllama(base).then(() => post(base + '/api/chat', {}, body, signal))
 }
 
 async function tryToolCall (ai, messages) {
@@ -197,17 +287,13 @@ async function testModel (ai) {
 /** Czy model odpowie (do kropki „Myślenie”): Ollama – działa i ma ten model; API – zakładamy, że tak (klucz w pęku kluczy). */
 async function ready (ai) {
   if (!ai || ai.provider !== 'ollama') return { ok: true }
-  const base = (ai.ollamaUrl || 'http://localhost:11434').replace(/\/$/, '')
-  let names
-  try {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 3000)
-    const r = await fetch(base + '/api/tags', { signal: ctl.signal }); clearTimeout(t)
-    names = ((await r.json()).models || []).map(m => m.name)
-  } catch (e) { return { ok: false, why: 'Ollama nie odpowiada – włącz aplikację Ollama' } }
+  const r = await listModels(ai.ollamaUrl).catch(e => ({ ok: false, error: 'Ollama nie odpowiada' }))
+  if (!r.ok) return { ok: false, why: r.error }
+  const names = r.models
   const m = String(ai.model || '')
   if (!m) return { ok: false, why: 'nie wybrano modelu' }
-  if (!names.some(n => n === m || n === m + ':latest' || n.replace(/:latest$/, '') === m)) return { ok: false, why: `w Ollamie nie ma modelu ${m} (ollama pull ${m})` }
+  if (!names.some(n => n === m || n === m + ':latest' || n.replace(/:latest$/, '') === m)) return { ok: false, why: `w Ollamie nie ma modelu ${m} – pobierz go w zakładce Model AI` }
   return { ok: true }
 }
 
-module.exports = { ask, askOne, testModel, extractJson, PROVIDERS, ready, localModelRecommendation, pullRecommendedModel }
+module.exports = { ask, askOne, testModel, extractJson, PROVIDERS, ready, localModelRecommendation, pullRecommendedModel, ensureOllama, stopOllama, findOllama, pullModel, pullProgress, cancelPull, listModels }

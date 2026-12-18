@@ -276,6 +276,11 @@ const T = [
   ['Wszystko zapisane', 'All saved', 'Alles gespeichert', 'Todo guardado'],
   ['Niezapisane zmiany – ⌘S', 'Unsaved changes – ⌘S', 'Ungespeicherte Änderungen – ⌘S', 'Cambios sin guardar – ⌘S'],
   ['Co to robi i jak przetestować', 'What it does and how to test it', 'Was es macht und wie man es testet', 'Qué hace y cómo probarlo'],
+  ['Model – wybierz z listy albo wpisz dowolną nazwę (np. qwen3:8b, gemma3:4b, llama3.2:3b)', 'Model – pick from the list or type any name (e.g. qwen3:8b, gemma3:4b, llama3.2:3b)', 'Modell – aus der Liste wählen oder beliebigen Namen eingeben (z. B. qwen3:8b, gemma3:4b, llama3.2:3b)', 'Modelo: elige de la lista o escribe cualquier nombre (p. ej. qwen3:8b, gemma3:4b, llama3.2:3b)'],
+  ['Przeglądaj wszystkie modele na ollama.com', 'Browse all models on ollama.com', 'Alle Modelle auf ollama.com ansehen', 'Ver todos los modelos en ollama.com'],
+  ['Ollamy nie trzeba włączać – Craftmate uruchamia ją sam w tle, gdy jest potrzebna (musi być tylko zainstalowana z ollama.com). Postęp pobierania widać na dole okna.', 'No need to open Ollama – Craftmate starts it in the background when needed (it just has to be installed from ollama.com). Download progress shows at the bottom of the window.', 'Ollama muss nicht geöffnet werden – Craftmate startet sie bei Bedarf im Hintergrund (sie muss nur von ollama.com installiert sein). Der Download-Fortschritt erscheint unten im Fenster.', 'No hace falta abrir Ollama: Craftmate la inicia en segundo plano cuando hace falta (solo tiene que estar instalada desde ollama.com). El progreso de descarga aparece abajo.'],
+  ['Anuluj', 'Cancel', 'Abbrechen', 'Cancelar'],
+  ['Sprawdzam Ollamę…', 'Checking Ollama…', 'Prüfe Ollama…', 'Comprobando Ollama…'],
 ]
 const LANGS = { pl: 0, en: 1, de: 2, es: 3 }
 const DICT = {}; for (const row of T) DICT[row[0]] = row

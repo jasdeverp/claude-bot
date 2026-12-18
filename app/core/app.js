@@ -69,18 +69,13 @@ function setup (env) {
   handle('model:test', async (e, ai) => { try { return await models.testModel(ai) } catch (err) { return { ok: false, error: err.message } } })
   handle('ollama:models', async (e, url) => {
     const recommendation = models.localModelRecommendation(url)
-    try {
-      const r = await fetch(`${(url || 'http://localhost:11434').replace(/\/$/, '')}/api/tags`, { signal: AbortSignal.timeout(3000) })
-      if (!r.ok) throw new Error('status Ollamy: ' + r.status)
-      const j = await r.json()
-      return { ok: true, models: (j.models || []).map(m => m.name), recommendation }
-    } catch (err) { return { ok: false, error: 'Ollama nie odpowiada – włącz aplikację Ollama', recommendation } }
+    try { return Object.assign(await models.listModels(url), { recommendation }) } catch (err) { return { ok: false, error: 'Ollama nie odpowiada: ' + err.message, recommendation } }
   })
+  handle('ollama:pull', (e, url, model) => models.pullModel(url, model))
+  handle('ollama:progress', () => models.pullProgress())
+  handle('ollama:cancel', (e, model) => models.cancelPull(model))
   handle('ollama:pullRecommended', async (e, url) => {
-    try { return { ok: true, model: await models.pullRecommendedModel(url) } }
-    catch (err) {
-      return { ok: false, error: err.message === 'fetch failed' ? 'Nie mogę połączyć się z lokalną Ollamą. Upewnij się, że jest uruchomiona.' : err.message }
-    }
+    try { return { ok: true, model: await models.pullRecommendedModel(url) } } catch (err) { return { ok: false, error: err.message } }
   })
   handle('tasks:add', (e, text) => runner.addTask(text))
   handle('lessons:clear', () => { if (runner.store) { runner.store.get('lekcje', () => ({ list: [] })).list = []; runner.store.mark('lekcje') } return true })
@@ -115,13 +110,15 @@ function setup (env) {
     const r = await env.updates.check()
     if (r && r.patch) { const a = await env.updates.apply(); if (!a.ok) send('update', { error: 'Aktualizacja: ' + a.error }) } else if (r && r.full) send('update', r)
   }
+  // Ollama uruchomiona przez nas zamyka się razem z aplikacją
+  const quitOllama = () => models.stopOllama(); app.on('will-quit', quitOllama)
   const upFirst = setTimeout(autoUpdate, 4000); const upTimer = setInterval(autoUpdate, 30 * 60000)
 
   return {
     runner,
     wasOnline: () => runner.wanted,
     dispose () {
-      clearTimeout(upFirst); clearInterval(upTimer)
+      clearTimeout(upFirst); clearInterval(upTimer); app.removeListener('will-quit', quitOllama)
       for (const ch of channels) ipcMain.removeHandler(ch)
       try { stopWeb() } catch (e) {}
       runner.dispose()

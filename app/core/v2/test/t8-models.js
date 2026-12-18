@@ -31,13 +31,27 @@ function fake (reply) { const calls = []; global.fetch = async (url, o) => { cal
     assert.strictEqual(models.localModelRecommendation('http://[::1]:11434', mac(24)).model, 'qwen3:8b')
     assert.strictEqual(models.localModelRecommendation('http://localhost:11434@ollama.example', mac(24)), null)
     assert.strictEqual(models.localModelRecommendation('', { ...mac(16), platform: () => 'linux' }), null)
-    if (process.platform === 'darwin') {
-      const calls = fake({ status: 'success' })
-      const model = await models.pullRecommendedModel('http://127.0.0.1:11435')
-      assert.deepStrictEqual(calls, [{ url: 'http://127.0.0.1:11435/api/pull', body: { model, stream: false } }])
-      fake({ status: 'partial' })
-      await assert.rejects(models.pullRecommendedModel(''), /nie ukończyła/)
+  })
+  await T('pobieranie modelu: strumień z postępem, dowolna nazwa, błąd z Ollamy, zła nazwa', async () => {
+    const real = global.fetch
+    const lines = (arr) => ({ ok: true, body: (async function * () { for (const l of arr) yield Buffer.from(JSON.stringify(l) + '\n') })() })
+    let sent = null
+    global.fetch = async (url, o) => {
+      if (url.endsWith('/api/version')) return { ok: true }
+      sent = { url, body: JSON.parse(o.body) }
+      return lines([{ status: 'pulling manifest' }, { status: 'pulling abc', total: 1000, completed: 250 }, { status: 'pulling abc', total: 1000, completed: 1000 }, { status: 'success' }])
     }
+    assert(models.pullModel('http://localhost:11434', 'llama3.2:3b').ok)
+    for (let i = 0; i < 50 && !models.pullProgress().find(j => j.model === 'llama3.2:3b').done; i++) await new Promise(r => setTimeout(r, 10))
+    const j = models.pullProgress().find(j => j.model === 'llama3.2:3b')
+    assert(j.ok && j.pct === 100 && j.total === 1000, JSON.stringify(j))
+    assert.deepStrictEqual(sent, { url: 'http://localhost:11434/api/pull', body: { model: 'llama3.2:3b', stream: true } })
+    global.fetch = async (url) => url.endsWith('/api/version') ? { ok: true } : lines([{ error: 'pull model manifest: file does not exist' }])
+    models.pullModel('', 'nieistnieje:1b')
+    for (let i = 0; i < 50 && !models.pullProgress().find(j => j.model === 'nieistnieje:1b').done; i++) await new Promise(r => setTimeout(r, 10))
+    assert(/does not exist/.test(models.pullProgress().find(j => j.model === 'nieistnieje:1b').error))
+    assert(!models.pullModel('', 'rm -rf /').ok, 'zła nazwa odrzucona')
+    global.fetch = real
   })
   await T('Ollama dostaje schemat i jedną poprawkę po nieprawidłowej odpowiedzi', async () => {
     const schema = { properties: { ops: { items: { properties: { op: { enum: ['do'] } } } } } }
@@ -102,12 +116,12 @@ function fake (reply) { const calls = []; global.fetch = async (url, o) => { cal
     assert(Thinker.activeFor({ provider: 'ollama', model: 'gemma4:12b' }), 'Ollama wybrana = myśliciel aktywny (także bez bota)')
     assert(!Thinker.activeFor({ provider: 'ollama', enabled: false }))
     const real = global.fetch
-    global.fetch = async () => ({ json: async () => ({ models: [{ name: 'gemma4:12b' }, { name: 'qwen3:latest' }] }) })
+    global.fetch = async () => ({ ok: true, json: async () => ({ models: [{ name: 'gemma4:12b' }, { name: 'qwen3:latest' }] }) })
     assert((await models.ready({ provider: 'ollama', model: 'gemma4:12b' })).ok)
     assert((await models.ready({ provider: 'ollama', model: 'qwen3' })).ok)
-    const miss = await models.ready({ provider: 'ollama', model: 'llama9' }); assert(!miss.ok && /ollama pull llama9/.test(miss.why))
+    const miss = await models.ready({ provider: 'ollama', model: 'llama9' }); assert(!miss.ok && /llama9.*pobierz/.test(miss.why))
     global.fetch = async () => { throw new Error('ECONNREFUSED') }
-    const off = await models.ready({ provider: 'ollama', model: 'gemma4:12b' }); assert(!off.ok && /nie odpowiada/.test(off.why))
+    const off = await models.ready({ provider: 'ollama', model: 'gemma4:12b', ollamaUrl: 'http://192.168.1.50:11434' }); assert(!off.ok && /nie odpowiada/.test(off.why))
     global.fetch = real
   })
   console.log(`\n${ok} testów OK`)

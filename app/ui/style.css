@@ -311,3 +311,20 @@ button, input, select, nav button, .langs span, .seg span { border-radius: var(-
 .group-body > [id$="-exps"] { padding: 0; }
 .group-body > [id$="-exps"]:empty { display: none; }
 .exp + .exp { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+
+/* ---------- 3.2.3: pasek pobierania modeli na dole okna ---------- */
+.dl-bar { position: fixed; left: 0; right: 0; bottom: 0; height: 46px; z-index: 50; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(16px) saturate(1.4); border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 20px rgba(0,0,0,.08); animation: dl-in var(--dur) var(--ease); }
+@keyframes dl-in { from { transform: translateY(100%); } }
+.dl-bar > .ic { color: var(--accent); flex: none; }
+.dl-bar.ok > .ic { color: var(--ok); } .dl-bar.bad > .ic { color: var(--bad); }
+.dl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.dl-text { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-track { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
+.dl-track i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width .6s var(--ease); }
+.dl-bar.ok .dl-track i { background: var(--ok); } .dl-bar.bad .dl-track i { background: var(--bad); }
+body.dl-on aside, body.dl-on main { margin-bottom: 46px; }
+.warn-text { color: var(--warn); font-size: 12px; }
+.ollama-state { justify-content: space-between; font-size: 12px; }
+#ollamaModel { flex: 1; min-width: 200px; }

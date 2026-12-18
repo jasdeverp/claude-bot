@@ -4,9 +4,19 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 rodzaj: poprawka
-wersja: 3.2.2
+wersja: 3.2.3
 
-# Co nowego – Craftmate 3.2.2
+# Co nowego – Craftmate 3.2.3
+- Ollama bez włączania: Craftmate sam uruchamia Ollamę w tle, gdy jest potrzebna (wystarczy, że jest zainstalowana),
+  i zamyka ją razem z aplikacją; jeśli jej nie ma – mówi wprost, że trzeba ją zainstalować z ollama.com
+- Model Ollamy można wpisać ręcznie (dowolna nazwa z ollama.com, np. llama3.2:3b) albo wybrać z listy:
+  zainstalowane (✓ z rozmiarem) + popularne do pobrania; link „Przeglądaj wszystkie modele na ollama.com”
+- Przycisk „Pobierz …” pojawia się, gdy wpisany model nie jest zainstalowany; kreator też pobiera wybrany model
+- Pobieranie naprawione: wcześniej długie pobieranie przerywało się po kilku minutach bez informacji.
+  Teraz pobiera w tle, a na dole okna jest pasek postępu: %, GB z GB, prędkość, „Anuluj”; po skończeniu model sam pojawia się na liście
+- Domyślna nazwa bota w kreatorze: Craftmate
+
+# Wcześniej – Craftmate 3.2.2
 - Nowe wnętrze zakładek ustawień (Bot, Model AI, Serwer, Podgląd, Aplikacja, Alfa):
   - każda sekcja to osobna karta z nagłówkiem, jak w Ustawieniach systemowych macOS
   - wiersze „nazwa po lewej, pole po prawej”, przełączniki równo przy prawej krawędzi, podpowiedzi w szarym pasku pod polami

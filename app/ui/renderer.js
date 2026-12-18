@@ -184,7 +184,7 @@ function collect () {
   return {
     ...S,
     server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan') },
-    bot: { ...S.bot, username: val('username') || 'Claude', owner: val('owner'), obeyOthers: chk('obeyOthers'), auth: $('auth').value, aliases: list('aliases') },
+    bot: { ...S.bot, username: val('username') || 'Craftmate', owner: val('owner'), obeyOthers: chk('obeyOthers'), auth: $('auth').value, aliases: list('aliases') },
     ai: {
       ...S.ai, provider: p, models, keys,
       model: p === 'claude-app' ? 'claude (aplikacja)' : models[p],
@@ -219,53 +219,87 @@ $('btn-save-app').onclick = () => saveLab('app-result')
 $('auto-join').onchange = () => save()
 $('devMode').onchange = () => save('app-result')
 
-// ---------- Ollama ----------
+// ---------- Ollama: lista + dowolna nazwa, pobieranie z paskiem postępu na dole okna ----------
+// popularne modele do podpowiedzi (można wpisać każdy inny z ollama.com/search)
+const POPULAR = [['qwen3:1.7b', '1,4 GB'], ['qwen3:4b', '2,5 GB'], ['qwen3:8b', '5,2 GB'], ['qwen3:14b', '9,3 GB'], ['gemma3:4b', '3,3 GB'], ['gemma3:12b', '8,1 GB'],
+  ['llama3.2:3b', '2,0 GB'], ['llama3.1:8b', '4,9 GB'], ['mistral:7b', '4,1 GB'], ['phi4-mini', '2,5 GB'], ['deepseek-r1:8b', '5,2 GB'], ['gpt-oss:20b', '14 GB']]
+let OLL = { models: [] }
+const gb = (b) => (b / 1e9).toFixed(b >= 1e10 ? 0 : 1).replace('.', ',') + ' GB'
+const installed = (m) => !!m && OLL.models.some(n => n === m || n === m + ':latest' || n.replace(/:latest$/, '') === m)
+function fillPick () {
+  const dl = $('ollama-pick'); dl.innerHTML = ''
+  const add = (v, label) => { const o = document.createElement('option'); o.value = v; o.label = label; dl.appendChild(o) }
+  for (const m of OLL.models) add(m, '✓ zainstalowany' + (OLL.sizes && OLL.sizes[m] ? ' · ' + gb(OLL.sizes[m]) : ''))
+  for (const [m, size] of POPULAR) if (!installed(m)) add(m, 'do pobrania · ok. ' + size)
+  $('ollama-list').innerHTML = dl.innerHTML // model zapasowy: te same podpowiedzi
+}
+function showPullButton () {
+  const m = $('ollamaModel').value.trim(); const b = $('btn-pull-model')
+  b.classList.toggle('hidden', !m || installed(m) || !OLL.ok)
+  b.textContent = 'Pobierz ' + (m.length > 18 ? 'model' : m)
+}
 function showOllamaRecommendation (id, r, url, reload) {
   const rec = r.recommendation
-  $(id).classList.toggle('hidden', !rec)
+  $(id).classList.toggle('hidden', !rec || installed(rec.model))
   if (!rec) return
   const label = [rec.chip, rec.ramGiB + ' GB RAM'].filter(Boolean).join(', ')
   $(id + '-text').textContent = 'Polecany dla Twojego Maca (' + label + ') – ' + rec.model
   const button = $(id + '-pull')
-  button.hidden = (r.models || []).includes(rec.model)
   button.disabled = !r.ok
-  button.onclick = async () => {
-    button.disabled = true
-    const status = $(id + '-status')
-    status.textContent = 'Pobieram ' + rec.model + '…'
-    try {
-      const result = await claude.invoke('ollama:pullRecommended', url)
-      status.textContent = result.ok ? 'Model pobrany.' : result.error
-      if (result.ok) await reload(result.model)
-    } catch (err) {
-      status.textContent = 'Pobieranie nie powiodło się. ' + err.message
-    } finally { button.disabled = false }
-  }
+  button.onclick = () => pull(rec.model, url)
 }
-
-// wykrywanie modeli z Ollamy: lista do wyboru (też dla modelu zapasowego); gdy zapisanego modelu nie ma – pierwszy zainstalowany
 async function refreshModels (selected) {
-  const sel = $('ollamaModel')
   const url = val('ollamaUrl')
+  $('ollama-state').textContent = 'Sprawdzam Ollamę…'
   const r = await claude.ollamaModels(url)
   if (url !== val('ollamaUrl')) return
+  OLL = r.ok ? r : { models: [] }
+  fillPick()
   showOllamaRecommendation('ollama-rec', r, url, refreshModels)
-  const found = r.ok ? r.models : []
-  sel.innerHTML = ''
-  $('ollama-list').innerHTML = ''
-  for (const m of found) { const o = document.createElement('option'); o.value = m; $('ollama-list').appendChild(o) }
-  const list = found.slice()
-  if (selected && !list.includes(selected)) {
-    if (found.length) { addLog(`Model ${selected} nie jest zainstalowany w Ollamie – wybieram ${found[0]}. Zapisz, żeby zostało.`, 'WARN'); selected = found[0] } else list.unshift(selected)
-  }
-  for (const m of list) { const o = document.createElement('option'); o.value = o.textContent = m; sel.appendChild(o) }
-  if (selected) sel.value = selected
-  if (!r.ok) addLog(r.error, 'WARN')
-  else if (!found.length) addLog('Ollama działa, ale nie ma pobranych modeli.', 'WARN')
+  if (selected != null && !$('ollamaModel').value) $('ollamaModel').value = selected
+  $('ollama-state').textContent = !r.ok ? '⚠️ ' + r.error : (r.started ? 'Ollama uruchomiona w tle · ' : 'Ollama działa · ') + (r.models.length ? 'zainstalowane modele: ' + r.models.length : 'brak pobranych modeli – wybierz albo wpisz nazwę i kliknij „Pobierz”')
+  $('ollama-state').className = r.ok ? 'muted' : 'warn-text'
+  showPullButton()
 }
-document.querySelector('nav button[data-tab="model"]').addEventListener('click', () => refreshModels($('ollamaModel').value))
-$('ollamaUrl').onchange = () => refreshModels($('ollamaModel').value)
-$('btn-refresh-models').onclick = () => refreshModels($('ollamaModel').value)
+document.querySelector('nav button[data-tab="model"]').addEventListener('click', () => refreshModels())
+$('ollamaUrl').onchange = () => refreshModels()
+$('btn-refresh-models').onclick = () => refreshModels()
+$('ollamaModel').addEventListener('input', showPullButton)
+$('btn-pull-model').onclick = () => pull($('ollamaModel').value.trim(), val('ollamaUrl'))
+
+// pobieranie: start w tle + pasek na dole okna (okno pyta o postęp co chwilę – działa też po przeładowaniu kodu)
+let dlTimer = null; let dlCurrent = null
+async function pull (model, url) {
+  if (!model) return
+  const r = await claude.invoke('ollama:pull', url, model)
+  if (!r.ok) { addLog('Pobieranie: ' + r.error, 'WARN'); return }
+  watchDownloads()
+}
+function watchDownloads () { if (!dlTimer) { dlTick(); dlTimer = setInterval(dlTick, 700) } }
+async function dlTick () {
+  let list = []
+  try { list = await claude.invoke('ollama:progress') } catch (e) {}
+  const active = list.filter(j => !j.done)
+  const show = active[0] || list.filter(j => j.done && Date.now() - j.ended < 6000).sort((a, b) => b.ended - a.ended)[0]
+  const bar = $('dl-bar')
+  document.body.classList.toggle('dl-on', !!show)
+  bar.classList.toggle('hidden', !show)
+  if (show) {
+    dlCurrent = show.model
+    const more = active.length > 1 ? ` (+${active.length - 1} w kolejce)` : ''
+    $('dl-name').textContent = (show.done ? (show.ok ? '✓ Pobrano ' : '✕ Nie pobrano ') : 'Pobieram ') + show.model + more
+    $('dl-detail').textContent = show.done ? (show.ok ? 'gotowe – możesz go wybrać' : show.error)
+      : show.total ? `${show.pct}% · ${gb(show.completed)} z ${gb(show.total)}` + (show.speed ? ` · ${(show.speed / 1e6).toFixed(1).replace('.', ',')} MB/s` : '') : show.status
+    $('dl-fill').style.width = (show.done && show.ok ? 100 : show.pct || 0) + '%'
+    bar.classList.toggle('ok', show.done && show.ok); bar.classList.toggle('bad', show.done && !show.ok)
+    $('dl-cancel').classList.toggle('hidden', show.done)
+  }
+  // właśnie skończone → odśwież listę modeli (i wybierz pobrany, jeśli pole było puste)
+  for (const j of list) if (j.done && j.ok && !installed(j.model)) { await refreshModels(); if (!$('ollamaModel').value) $('ollamaModel').value = j.model; if (typeof wizModels === 'function' && $('wizard').classList.contains('show')) wizModels(j.model); break }
+  if (!active.length && !show) { clearInterval(dlTimer); dlTimer = null }
+}
+$('dl-cancel').onclick = () => { if (dlCurrent) claude.invoke('ollama:cancel', dlCurrent) }
+watchDownloads() // pobieranie mogło trwać przed przeładowaniem okna
 
 // ---------- test modelu ----------
 async function testModel (out) {
@@ -566,12 +600,11 @@ function showStep () {
 async function wizModels (selected) {
   const url = S.ai.ollamaUrl
   const r = await claude.ollamaModels(url)
-  const sel = $('w-ollama-model')
-  const previous = selected || sel.value || r.recommendation?.model
-  sel.innerHTML = ''
-  for (const m of (r.ok ? r.models : [])) { const o = document.createElement('option'); o.value = o.textContent = m; sel.appendChild(o) }
-  if (!r.ok || !r.models.length) { const o = document.createElement('option'); o.textContent = r.ok ? 'Brak pobranych modeli' : 'Ollama nie działa'; o.value = ''; sel.appendChild(o) }
-  else if (r.models.includes(previous)) sel.value = previous
+  OLL = r.ok ? r : { models: [] }; fillPick()
+  const inp = $('w-ollama-model')
+  if (selected) inp.value = selected
+  else if (!inp.value) inp.value = (r.ok && r.models[0]) || r.recommendation?.model || ''
+  inp.placeholder = r.ok ? 'model, np. qwen3:4b' : r.error
   showOllamaRecommendation('w-ollama-rec', r, url, wizModels)
 }
 $('w-refresh').onclick = () => wizModels()
@@ -599,10 +632,12 @@ $('w-next').onclick = async () => {
   fill()
   $('wizard').classList.remove('show')
   ping()
+  const wm = $('w-ollama-model').value.trim()
+  if (prov === 'ollama' && wm && OLL.ok && !installed(wm)) pull(wm, S.ai.ollamaUrl) // wybrany model jeszcze niepobrany → pobierz (pasek na dole)
 }
 function openWizard () {
   $('w-owner').value = S.bot.owner || ''
-  $('w-username').value = S.bot.username || 'Claude'
+  $('w-username').value = S.bot.username || 'Craftmate'
   $('w-host').value = S.server.host || ''
   $('w-port').value = S.server.port || 25565
   $('w-auth').value = S.bot.auth || 'offline'
