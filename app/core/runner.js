@@ -334,10 +334,8 @@ class BotRunner extends EventEmitter {
       }, OWNER_GONE_MS)
     })
     bot.on('playerJoined', (p) => { if (p.username === this.getCfg().bot.owner) clearTimeout(this._ownerGoneTimer) })
-    bot.on('message', (msg, position, sender) => {
-      const m = parseChat(bot, msg, position, sender)
-      if (m && m.username !== bot.username) this.emit('chat', { username: m.username, message: (m.direct ? '(szept) ' : '') + m.text })
-    })
+    bot.on('chat', (username, message) => { if (username !== bot.username) this.emit('chat', { username, message }) })
+    bot.on('whisper', (username, message) => this.emit('chat', { username, message: '(szept) ' + message }))
     bot.on('kicked', (reason) => {
       const text = typeof reason === 'string' ? reason : JSON.stringify(reason)
       U.log('Wyrzucony: ' + text); U.emit('bot_kicked', { reason: text })

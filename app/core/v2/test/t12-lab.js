@@ -317,6 +317,26 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     assert(bot.food > 6 && pitch === Math.PI / 2, 'zjadł patrząc w górę')
     assert.strictEqual(bot.blockAt(bush).name, 'sweet_berry_bush', 'krzak został (zrywa, nie niszczy)')
   })
+  await T('3.2.7: nic jadalnego w okolicy → bot sam idzie dalej (ruchomy radar) i znajduje krzak 70 bloków dalej, nie prosi o pomoc', async () => {
+    inv.clear(); bot.food = 5
+    for (const p of bot.findBlocks({ matching: (b) => b.name === 'sweet_berry_bush', maxDistance: 200, count: 50 })) bot.setBlock(p, 'air') // krzaki z poprzednich testów
+    const far = new Vec3(96, 64, 26); bot.setBlock(far, 'sweet_berry_bush', { age: 3 })
+    bot.entity.position = new Vec3(24.5, 64, 26.5)
+    const act0 = bot.activateBlock; const goto0 = c.act.goto; const fb0 = bot.findBlocks
+    const walks = []
+    // świat widać tylko w promieniu wyszukiwania od miejsca, gdzie bot stoi
+    bot.findBlocks = (o) => fb0.call(bot, o).filter(p => p.distanceTo(bot.entity.position) <= (o.maxDistance || 32))
+    c.act.goto = async (sig, a) => { walks.push(a.pos); bot.entity.position = new Vec3(a.pos[0] + 0.5, 64, a.pos[2] + 0.5); return { ok: true } }
+    const near0 = c.act.goNear; c.act.goNear = async (sig, p) => { bot.entity.position = U.v(p).offset(-0.5, 0, 0.5); return { ok: true } }
+    bot.activateBlock = async (b) => { if (b.name === 'sweet_berry_bush') give('sweet_berries', 3); else return act0(b) }
+    bot.look = async () => {}; bot.consume = async () => { give(bot.heldItem.name, -1); bot.food += 2 }
+    // zawsze idzie najpierw na wschód, żeby test był powtarzalny
+    const rnd = Math.random; Math.random = () => 0.999
+    const r = await c.JOBS.eat.run(c, job('eat'), U.signal())
+    Math.random = rnd; bot.activateBlock = act0; c.act.goto = goto0; c.act.goNear = near0; bot.findBlocks = fb0
+    assert(walks.length >= 1, 'szukał dalej: ' + JSON.stringify(r)); assert(r.ok && bot.food > 5, JSON.stringify(r) + ' ' + JSON.stringify(walks))
+    bot.setBlock(far, 'air')
+  })
   await T('style domów: 4 style, żaden blok nie wisi, sufit (pierwsza warstwa dachu) pełny i równy', () => {
     const { styledBlueprint, STYLES } = require('../lib/build')
     for (const st of Object.keys(STYLES)) for (const [W, D] of [[5, 5], [7, 6], [9, 7]]) {

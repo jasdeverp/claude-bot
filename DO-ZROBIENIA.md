@@ -34,6 +34,11 @@ Zrobione w 2.1.0 (12.12): punkty 1–5 poniżej (testy: t11-tools.js, t10-runner
 3. **Bot czasem się rozłącza** – od 3.2.4 log pokazuje „Dlaczego: …” (powód po ludzku). Następnym razem
    przepisać tę linijkę (albo „Rozłączono: …”) i naprawić konkretną przyczynę.
 
+4. **Komendy i ich wynik brane za pytania** – poprawka z 3.2.4 (rozpoznawanie po typie wiadomości, `parseChat` w chat.js)
+   na serwerze Piotrka brała też prawdziwe wiadomości graczy za komendy, więc bot nie odpowiadał. W 3.2.7 wyłączona
+   (wróciło zwykłe rozpoznawanie Mineflayera). Zanim wróci: sprawdzić, jaki format czatu wysyła serwer (wtyczka/mod czatu?),
+   zapisać kilka prawdziwych wiadomości do testu i dopiero wtedy filtrować.
+
 ## Zasady pracy (Piotrek)
 - Patrz na problem całościowo: „napraw A” = napraw PRZYCZYNĘ, żeby znikł każdy błąd z tej samej przyczyny,
   także taki, który objawia się inaczej – nie pojedynczy przypadek.

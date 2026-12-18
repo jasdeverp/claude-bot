@@ -4,9 +4,19 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 rodzaj: poprawka
-wersja: 3.2.6
+wersja: 3.2.7
 
-# Co nowego – Craftmate 3.2.6
+# Co nowego – Craftmate 3.2.7
+- Bot znowu odpowiada na czacie: wyłączone rozpoznawanie komend z 3.2.4 – na tym serwerze brało zwykłe wiadomości
+  za komendy. Wróci, gdy sprawdzimy format czatu serwera (jest na liście DO-ZROBIENIA)
+- Zdobywanie jedzenia: gdy w okolicy nic nie ma, bot nie staje i nie prosi o pomoc, tylko szuka coraz dalej
+  (ruchomy radar: 32 → 48 → 96 → 160 bloków, w różne strony); zbiera też dojrzałe uprawy (marchew, ziemniaki, buraki,
+  pszenica) i od razu sieje z powrotem, robi chleb, poluje (nie w zagrodach, zostawia parę), piecze mięso
+- Bot nie prosi już gracza o pomoc ani o rzeczy: przy powtarzającym się problemie sam wybiera zupełnie inną drogę,
+  a po kilku próbach odpuszcza zadanie na razie (bez pytań). Pyta tylko o decyzje, które należą do gracza
+  (umiejętność most-bota-minecraft też – zapisz ją ponownie)
+
+# Wcześniej – Craftmate 3.2.6
 - „👂 Słyszę – myślę, zaraz ci odpowiem…” znowu przychodzi zawsze, gdy pytanie idzie do AI (wcześniej kasowała je
   każda inna wiadomość bota w tej samej sekundzie, np. „+3 drewno”); gdy myślenie trwa dłużej niż 25 s – „⏳ Jeszcze myślę nad tym…”
 - Claude z aplikacji odpowiada szybciej: umiejętność most-bota-minecraft wysyła odpowiedź i dalsze słuchanie jednym krokiem

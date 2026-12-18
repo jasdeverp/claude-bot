@@ -305,7 +305,7 @@ function createBrain (ctx) {
       return act.place(sig, { pos: U.arr(pos), item: material.name, tag: 'podparcie' }, sub)
     }
     if (blocked.kind === 'food' && j.kind !== 'eat') return JOBS.eat.run(ctx, { ...sub, args: {}, cp: {} }, sig)
-    return { ok: false, why: 'potrzebuję pomocy z tym warunkiem' }
+    return { ok: false, why: 'nie umiem sam spełnić tego warunku' }
   }
 
   function body (label, sig, action) {

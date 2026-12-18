@@ -9,12 +9,6 @@ const Block = require('prismarine-block')(registry)
 function makeBot () {
   const cols = new Map()
   const bot = new EventEmitter()
-  // testy piszą „bot.emit('chat', gracz, tekst)” – serwer naprawdę wysyła wiadomość z typem (jak Minecraft 1.19+)
-  const rawEmit = bot.emit.bind(bot)
-  bot.emit = (ev, ...a) => {
-    if (ev === 'chat' || ev === 'whisper') return rawEmit('message', { translate: ev === 'chat' ? 'chat.type.text' : 'commands.message.display.incoming', with: [a[0], a[1]], toString: () => `<${a[0]}> ${a[1]}` }, 'chat', null)
-    return rawEmit(ev, ...a)
-  }
   bot.registry = registry; bot.version = '26.1'
   bot.game = { dimension: 'overworld', minY: -64, height: 384 }
   bot.username = 'Claude'

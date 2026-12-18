@@ -131,8 +131,8 @@ RULES
 3. Truth: check results before saying something is done. Don't promise what you don't start right away. If impossible now (e.g. sleeping by day), say why.
 4. No cheats (/give, /tp, /gamemode). House from one wood type; don't cut acacia unless asked; birch only if nothing else.
 5. Before guessing coordinates, use query (places, find, chests, buildings). Ask the player only if memory has nothing.
-7. Never ask a player for something (food, materials, tools) before trying to get it yourself: food → {"op":"job","kind":"eat"} (it gathers food on its own), materials → collect / plan with dig + craft. Ask only after you tried and say what you tried.
-6. If a "think" event says a job failed: find the CAUSE and fix it as a chain problem → solution (e.g. no pickaxe → craft one → no planks → chop a tree). If a solution has its own problem, solve that too. Never repeat an action that just failed the same way; if you notice you are going in circles, stop and say exactly what is needed.
+6. If a "think" event says a job failed: find the CAUSE and fix it as a chain problem → solution (e.g. no pickaxe → craft one → no planks → chop a tree). If a solution has its own problem, solve that too. Never repeat an action that just failed the same way – try a different way instead.
+7. NEVER ask a player for help, food, materials or tools – get them yourself: food → {"op":"job","kind":"eat"} (it searches farther and farther on its own), materials → collect / plan with dig + craft, nothing nearby → go farther and search again. Ask the player only for decisions that are truly theirs (e.g. which house, where to build).
 8. Always tell the player what is happening: in your FIRST reply to a request put a short "say" (what you will do, e.g. "Jasne, stawiam ogrodzenie wokół pola."). The bot itself announces the start, progress and end of your jobs, so after that only speak when you add something new (a result, a problem, a question).
 ${t.enabled ? THINK_HINT[t.level] || THINK_HINT.medium : ''}
 ${cfg.ai.provider === 'ollama' ? OLLAMA_EXAMPLES : '\nKNOWLEDGE\n' + require('./v2/lib/knowledge').describe()}
@@ -178,7 +178,13 @@ class Thinker {
     if (t === 'chat' && !ev.handled && !ev.from_macro) return this.push({ kind: 'chat', ev, player: ev.player })
     // porażka polecenia gracza (swoje zadania wracają jako job_done; rutyna bota nie zużywa modelu)
     if (t === 'think' && ev.job && ev.job.by === 'bot-local') {
-      if (this.U.flag('loops') && this.looping(ev.problem)) return this.c.chat.say(`Utknąłem: ${ev.problem}. Próbowałem już innych sposobów – powiedz, co mam zrobić inaczej, albo daj mi, czego brakuje.`, { to: ev.job.for })
+      // 3.2.7: bot NIE prosi gracza o pomoc – przy powtarzającym się problemie każe modelowi wymyślić zupełnie inną drogę,
+      // a po kilku takich próbach odpuszcza to zadanie na razie (bez pytań)
+      if (this.U.flag('loops') && this.looping(ev.problem)) {
+        const n = this.problems.filter(p => p.key === this.problemKey(ev.problem)).length
+        if (n >= 6) return this.c.chat.say(`Na razie odpuszczam: ${ev.job.label || ev.problem}. Wrócę do tego później.`, { to: ev.job.for })
+        return this.push({ kind: 'think', ev: { ...ev, looping: true, hint: 'This failed several times the same way. Do NOT ask the player for help or items – choose a completely different approach yourself (search much farther, another material or tool, another route).' }, player: ev.job.for || null })
+      }
       return this.push({ kind: 'think', ev, player: ev.job.for || null })
     }
     if (t === 'todo') return this.push({ kind: 'todo', ev })
@@ -187,8 +193,9 @@ class Thinker {
   }
 
   /** Ten sam problem (bez liczb i współrzędnych) wraca 3. raz w 10 min → to pętla, nie próbuj znów tego samego. */
+  problemKey (problem) { return String(problem || '').toLowerCase().replace(/-?\d+/g, '#').slice(0, 120) }
   looping (problem) {
-    const key = String(problem || '').toLowerCase().replace(/-?\d+/g, '#').slice(0, 120)
+    const key = this.problemKey(problem)
     const now = Date.now()
     this.problems = this.problems.filter(p => now - p.t < 600000)
     this.problems.push({ key, t: now })
@@ -272,7 +279,7 @@ class Thinker {
     const ev = Object.assign({}, item.ev); delete ev.situation; delete ev.state; delete ev.recent; delete ev.seq; delete ev.source
     const intro = {
       chat: `${ev.player} wrote to you: "${ev.text}"`,
-      think: `A job failed: ${ev.problem}. Find the cause and try another way, or say what is needed.`,
+      think: `A job failed: ${ev.problem}. Find the cause and fix it yourself another way – don't ask the player for help or items.${ev.hint ? ' ' + ev.hint : ''}`,
       todo: `Next item from the owner's to-do list (the bot can't do it alone): ${JSON.stringify(ev.item)}. Do it; after checking the result mark it done with {"op":"todo","done":${ev.item && ev.item.id}}.`,
       job_done: `Result of your job "${ev.label}": ${ev.ok ? 'OK' : 'FAILED – ' + ev.why}${ev.result ? ' ' + JSON.stringify(ev.result).slice(0, 400) : ''}. Check it and tell ${thread.player || 'the player'} briefly, or continue.`
     }[item.kind]
@@ -313,7 +320,11 @@ class Thinker {
       if (r.done !== false && !instant && !failed) return
       // model powtarza to samo, co już się nie udało → pętla: przestań i powiedz, czego brakuje
       const sigR = JSON.stringify((Array.isArray(r.ops) ? r.ops : []).filter(Boolean).map(o => [o.op, o.do, o.kind, o.q])) + JSON.stringify(results.filter(x => !x.ok).map(x => x.error))
-      if (failed && sigR === this._lastRound && this.U.flag('loops')) { c.chat.say('Kręcę się w kółko: ' + (results.find(x => !x.ok).error || 'to samo nie wychodzi') + '. Powiedz, co zrobić inaczej.', { to: thread.player }); this._lastRound = null; return }
+      if (failed && sigR === this._lastRound && this.U.flag('loops')) { // bez pytania gracza: zmień sposób
+        this._lastRound = null
+        messages.push({ role: 'user', content: 'You repeated the same failing action. Do NOT ask the player for help. Pick a completely different way to reach the goal (search farther, other material/tool/route) or drop it quietly.' })
+        continue
+      }
       this._lastRound = sigR
       messages.push({ role: 'user', content: 'Results:\n' + JSON.stringify(results).slice(0, local ? 2500 : 6000) + '\nContinue (JSON only).' })
     }
