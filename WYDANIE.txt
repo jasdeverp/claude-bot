@@ -4,6 +4,7 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 rodzaj: poprawka
+wersja: 3.2.2
 
 # Co nowego – Craftmate 3.2.2
 - Nowe wnętrze zakładek ustawień (Bot, Model AI, Serwer, Podgląd, Aplikacja, Alfa):
