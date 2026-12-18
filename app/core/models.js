@@ -6,15 +6,29 @@ const bridge = require('./bridge')
 
 const OLLAMA_DEFAULT = 'http://localhost:11434'
 
-function localModelRecommendation (url, machine = os) {
+/**
+ * MOC KOMPUTERA dla modelu lokalnego (Model AI → „Mniej / Zrównoważony / Więcej zasobów”):
+ * mniejszy albo większy polecany model, pamięć rozmowy (kontekst), długość odpowiedzi, jak długo model zostaje w pamięci,
+ * ile rund myślenia na sprawę i czy wolno „myśleć dłużej”.
+ */
+const POWER = {
+  low: { shift: -1, ctx: 4096, predict: 400, keep: '10m', rounds: 3, think: false },
+  balanced: { shift: 0, ctx: 8192, predict: 700, keep: '30m', rounds: 6, think: true },
+  high: { shift: 1, ctx: 16384, predict: 1200, keep: '60m', rounds: 8, think: true }
+}
+const power = (ai) => POWER[ai && ai.localPower] || POWER.balanced
+const LADDER = ['qwen3:1.7b', 'qwen3:4b', 'qwen3:8b', 'qwen3:14b']
+function localModelRecommendation (url, machine = os, level) {
   let base
   try { base = new URL(url || OLLAMA_DEFAULT) } catch { return null }
   if (machine.platform() !== 'darwin' || !['localhost', '127.0.0.1', '[::1]'].includes(base.hostname) ||
     !['http:', 'https:'].includes(base.protocol) || base.username || base.password) return null
 
   const ramGiB = Math.round(machine.totalmem() / (1024 ** 3))
-  const model = ramGiB >= 48 ? 'qwen3:14b' : ramGiB >= 24 ? 'qwen3:8b' : ramGiB >= 12 ? 'qwen3:4b' : 'qwen3:1.7b'
-  return { model, ramGiB, chip: machine.cpus()[0]?.model || '' }
+  const base0 = ramGiB >= 48 ? 3 : ramGiB >= 24 ? 2 : ramGiB >= 12 ? 1 : 0
+  const ceiling = ramGiB >= 24 ? 3 : ramGiB >= 16 ? 2 : ramGiB >= 8 ? 1 : 0 // „więcej zasobów” nie poleci modelu, który się nie zmieści
+  const i = Math.max(0, Math.min(ceiling, base0 + (POWER[level] || POWER.balanced).shift))
+  return { model: LADDER[i], ramGiB, chip: machine.cpus()[0]?.model || '', level: POWER[level] ? level : 'balanced' }
 }
 
 // ---------- OLLAMA BEZ WŁĄCZANIA APLIKACJI: aplikacja sama startuje „ollama serve” w tle, gdy jest potrzebna ----------
@@ -185,8 +199,9 @@ function anthropicBody (ai, system, messages) {
 // model zostaje w pamięci 30 min (domyślnie Ollama wyrzuca go po 5 min i każde pytanie po przerwie czeka na wczytanie)
 const KEEP = '30m'
 function ollamaChat (ai, messages, extra, signal) {
-  const body = { model: ai.model, messages, stream: false, keep_alive: KEEP, options: { temperature: ai.temperature ?? 0.3 }, ...extra }
-  if (ai.thinking?.enabled) body.think = ai.thinking.level === 'medium' ? true : ai.thinking.level
+  const P = power(ai)
+  const body = { model: ai.model, messages, stream: false, keep_alive: P.keep, options: { temperature: ai.temperature ?? 0.3, num_ctx: P.ctx, num_predict: P.predict }, ...extra }
+  if (ai.thinking?.enabled && P.think) body.think = ai.thinking.level === 'medium' ? true : ai.thinking.level
   const base = (ai.ollamaUrl || OLLAMA_DEFAULT).replace(/\/$/, '')
   return ensureOllama(base).then(() => post(base + '/api/chat', {}, body, signal))
 }
@@ -198,7 +213,8 @@ async function warmUp (ai) {
   const base = baseOf(ai.ollamaUrl); const key = base + '|' + ai.model
   if (Date.now() - (warmed[key] || 0) < 20 * 60000) return true
   warmed[key] = Date.now()
-  try { if (!(await ensureOllama(base)).ok) return false; await post(base + '/api/generate', {}, { model: ai.model, keep_alive: KEEP }, AbortSignal.timeout(180000)); return true } catch (e) { warmed[key] = 0; return false }
+  const P = power(ai)
+  try { if (!(await ensureOllama(base)).ok) return false; await post(base + '/api/generate', {}, { model: ai.model, keep_alive: P.keep, options: { num_ctx: P.ctx } }, AbortSignal.timeout(180000)); return true } catch (e) { warmed[key] = 0; return false }
 }
 
 async function tryToolCall (ai, messages, signal) {
@@ -314,4 +330,4 @@ async function ready (ai) {
   return { ok: true }
 }
 
-module.exports = { ask, askOne, testModel, extractJson, PROVIDERS, ready, localModelRecommendation, pullRecommendedModel, ensureOllama, stopOllama, warmUp, findOllama, pullModel, pullProgress, cancelPull, listModels }
+module.exports = { ask, askOne, testModel, extractJson, PROVIDERS, ready, localModelRecommendation, pullRecommendedModel, ensureOllama, stopOllama, warmUp, POWER, power, findOllama, pullModel, pullProgress, cancelPull, listModels }

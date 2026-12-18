@@ -4,9 +4,20 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 rodzaj: poprawka
-wersja: 3.2.4
+wersja: 3.2.5
 
-# Co nowego – Craftmate 3.2.4
+# Co nowego – Craftmate 3.2.5
+- Pełne tłumaczenie interfejsu PL/EN/DE/ES – każda zakładka, kreator, okienka, komunikaty, błędy, dziennik, plan do 4.0,
+  eksperymenty, pasek pobierania i strona podglądu w przeglądarce (ten sam język co aplikacja).
+  Test pilnuje, żeby żaden nowy napis nie został bez tłumaczenia. Bot w grze dalej mówi po polsku.
+- Model AI → Moc komputera: „Mam mniej zasobów / Zrównoważony / Mam więcej zasobów” – zmienia polecany model,
+  pamięć rozmowy, długość odpowiedzi, czas trzymania modelu w pamięci i liczbę rund myślenia
+- Rozmiar tekstu (Wygląd → Układ) powiększa tekst i ikony zamiast przybliżać całe okno – karta już się nie psuje
+- Porządki (Lista zadań → Porządki w tym świecie): porzuć wszystkie zadania, wyczyść listę, zapomnij lekcje / umiejętności /
+  rozmowę / nauczone rzeczy / świat, wyczyść wszystko – każde pyta „na pewno?”. Szybki przycisk „Porzuć wszystkie zadania” na Panelu
+- Droga do 4.0: przy każdej wersji sugestie (oznaczone „sugestia” – to tylko propozycje, nic nie jest zatwierdzone)
+
+# Wcześniej – Craftmate 3.2.4
 - Komendy i ich wynik nie są już brane za pytania do bota: wiadomości rozpoznawane po typie od serwera
   (czat, szept), a nie po tekście – „[Piotrek: Set the time to 1000]”, „Gave 64 [Stone]…”, /say, /me, śmierci itp. bot pomija
 - Szybsze odpowiedzi modelu lokalnego:

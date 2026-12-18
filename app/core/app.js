@@ -68,7 +68,7 @@ function setup (env) {
   handle('lan:scan', () => runner.scanLan())
   handle('model:test', async (e, ai) => { try { return await models.testModel(ai) } catch (err) { return { ok: false, error: err.message } } })
   handle('ollama:models', async (e, url) => {
-    const recommendation = models.localModelRecommendation(url)
+    const recommendation = models.localModelRecommendation(url, undefined, S().ai.localPower)
     try { return Object.assign(await models.listModels(url), { recommendation }) } catch (err) { return { ok: false, error: 'Ollama nie odpowiada: ' + err.message, recommendation } }
   })
   handle('ollama:pull', (e, url, model) => models.pullModel(url, model))
@@ -78,7 +78,8 @@ function setup (env) {
     try { return { ok: true, model: await models.pullRecommendedModel(url) } } catch (err) { return { ok: false, error: err.message } }
   })
   handle('tasks:add', (e, text) => runner.addTask(text))
-  handle('lessons:clear', () => { if (runner.store) { runner.store.get('lekcje', () => ({ list: [] })).list = []; runner.store.mark('lekcje') } return true })
+  handle('lessons:clear', () => runner.wipe('lessons').ok)
+  handle('data:wipe', (e, what) => runner.wipe(String(what)))
   handle('tasks:remove', (e, id) => { runner.removeTask(id); return true })
   handle('tasks:run', (e, id) => runner.runTaskNow(id))
   handle('bridge:open', () => shell.openPath(bridge.ensure(S().ai)))

@@ -282,7 +282,7 @@ class Thinker {
       ...thread.history.slice(local ? -4 : -6),
       { role: 'user', content: intro + '\n\nGame state:\n' + (local ? this.ollamaContext(ai.sessionNote) : JSON.stringify(this.context())) }
     ]
-    const max = Math.max(1, Math.min(cfg.ai.maxRounds || 6, 10))
+    const max = Math.max(1, Math.min(cfg.ai.maxRounds || 6, 10, ai.provider === 'ollama' ? models.power(ai).rounds : 10)) // mniej zasobów = mniej rund
     for (let round = 0; round < max; round++) {
       if (c.dead || signal?.aborted) return
       if (round > 0 && item.kind !== 'chat' && this.queue.some(x => x.kind === 'chat')) return // gracz czeka – sprawa w tle poczeka

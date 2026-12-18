@@ -205,6 +205,39 @@ class BotRunner extends EventEmitter {
   // ---------- lista zadań (ta sama, co „dodaj do listy: …” w grze) ----------
   _todo () { this._prepare(); return this.store.get('todo', () => ({ list: [], next: 1 })) }
   addTask (text) { const t = this._todo(); const it = { id: t.next++, text: String(text).trim(), t: Date.now() }; t.list.push(it); this.store.mark('todo'); this._emitStatus(); return it }
+  /**
+   * PORZĄDKI RĘCZNE w pamięci TEGO świata (przycisk w aplikacji, po „na pewno?”). Działa też, gdy bot jest offline.
+   * Czyścimy obiekty w miejscu (nie podmieniamy), bo moduły bota trzymają do nich odwołania.
+   */
+  wipe (what) {
+    this._prepare()
+    const GROUPS = {
+      jobs: ['zadania'], todo: ['todo'], lessons: ['lekcje'], skills: ['umiejetnosci'], chat: ['rozmowa'], knowledge: ['wiedza'],
+      world: ['budowle', 'miejsca', 'szlaki', 'zmiany', 'znane', 'zdobycze', 'style']
+    }
+    const names = what === 'all' ? [].concat(...Object.values(GROUPS)) : GROUPS[what]
+    if (!names) return { ok: false, error: 'nieznane: ' + what }
+    let cancelled = []
+    if ((what === 'jobs' || what === 'all') && this.c && this.c.brain) {
+      try { cancelled = this.c.brain.cancel('all', 'porzucone ręcznie w aplikacji') } catch (e) {}
+      try { this.c.bot.pathfinder && this.c.bot.pathfinder.stop() } catch (e) {}
+    }
+    const isPos = (v) => Array.isArray(v) && v.length === 3 && v.every(x => typeof x === 'number')
+    const clear = (o) => { // listy → puste, pozycje i mapy → bez wpisów, liczniki (next) zostają
+      for (const k of Object.keys(o || {})) {
+        const v = o[k]
+        if (isPos(v)) delete o[k]
+        else if (Array.isArray(v)) v.length = 0
+        else if (v && typeof v === 'object') for (const kk of Object.keys(v)) delete v[kk]
+      }
+    }
+    for (const n of names) { clear(this.store.get(n, () => ({}))); this.store.mark(n) }
+    if (what === 'lessons' || what === 'all') { try { fs.rmSync(path.join(U.MEM, 'nauka', 'decyzje.jsonl'), { force: true }) } catch (e) {} }
+    try { this.store.flush() } catch (e) {}
+    U.log('Porządki: wyczyszczono ' + names.join(', ') + (cancelled.length ? ' (porzucone: ' + cancelled.join(', ') + ')' : ''))
+    this._emitStatus()
+    return { ok: true, cancelled: cancelled.length }
+  }
   removeTask (id) { const t = this._todo(); t.list = t.list.filter(x => x.id !== id); this.store.mark('todo'); this._emitStatus() }
   runTaskNow (id) {
     const t = this._todo(); const it = t.list.find(x => x.id === id)

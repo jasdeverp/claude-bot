@@ -74,7 +74,7 @@ function web (runner, U, o) {
   const mapCache = new Map() // ostatnio narysowane mapy (tryb|gdzie → png)
   // wygląd strony = wygląd aplikacji (motyw i kolor akcentu z ustawień)
   const ACC = { copper: '#d97757', claude: '#d97757', grass: '#4caf50', diamond: '#2bb3c0', lapis: '#3f6fd8', amethyst: '#9b59d0', redstone: '#e0443e', gold: '#d9a520' }
-  const look = () => { const a = (runner.getCfg?.().app) || {}; return { theme: a.theme || 'auto', accent: a.accent === 'custom' && /^#[0-9a-f]{6}$/i.test(a.accentColor || '') ? a.accentColor : (ACC[a.accent] || ACC.copper), corners: a.corners || 'normal' } }
+  const look = () => { const a = (runner.getCfg?.().app) || {}; return { theme: a.theme || 'auto', accent: a.accent === 'custom' && /^#[0-9a-f]{6}$/i.test(a.accentColor || '') ? a.accentColor : (ACC[a.accent] || ACC.copper), corners: a.corners || 'normal', lang: a.lang || 'auto' } }
   const refreshMs = () => Math.max(500, Math.min(5000, Number(runner.getCfg?.().app?.viewRefreshMs) || 3000))
   const push = (kind, data) => {
     const line = 'data: ' + JSON.stringify({ kind, data }) + '\n\n'
@@ -90,6 +90,7 @@ function web (runner, U, o) {
     const url = new URL(req.url, 'http://x')
     try {
       if (url.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(fs.readFileSync(page)) }
+      if (url.pathname === '/i18n.js') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ui', 'i18n.js'))) } // ten sam język co aplikacja
       if (url.pathname === '/api/stan') {
         const c = runner.c
         return json(res, Object.assign(runner.status(), { viewRefreshMs: refreshMs(), look: look() }, c ? { situation: c.situation(), memory: c.world.summary(), recent_chat: c.chat.recent(12), session_note: (runner.getCfg().ai || {}).sessionNote || '' } : {}))

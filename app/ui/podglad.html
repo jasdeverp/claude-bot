@@ -69,7 +69,9 @@
     <div class="card"><h2><span>Zdarzenia na żywo</span></h2><ul id="events"></ul></div>
   </div>
 </div>
+<script src="/i18n.js"></script>
 <script>
+let curLang = null
 const $ = (id) => document.getElementById(id)
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e }
 const hhmm = (t) => new Date(t || Date.now()).toTimeString().slice(0, 8)
@@ -80,7 +82,11 @@ async function stan () {
   try {
     const s = await (await fetch('/api/stan')).json()
     $('dot').style.background = s.state === 'online' ? 'var(--ok)' : s.state === 'offline' ? 'var(--bad)' : 'var(--warn)'
-    if (s.look) { const r = document.documentElement; r.dataset.theme = s.look.theme; r.dataset.corners = s.look.corners; r.style.setProperty('--acc', s.look.accent) }
+    if (s.look) {
+      const r = document.documentElement; r.dataset.theme = s.look.theme; r.dataset.corners = s.look.corners; r.style.setProperty('--acc', s.look.accent)
+      const sys = (navigator.language || 'pl').slice(0, 2); const L = s.look.lang === 'auto' || !s.look.lang ? (['pl', 'en', 'de', 'es'].includes(sys) ? sys : 'pl') : s.look.lang
+      if (window.i18n && L !== curLang) { curLang = L; window.i18n.set(L) }
+    }
     refreshMs = Math.max(500, Math.min(5000, Number(s.viewRefreshMs) || 3000))
     const m = s.mind || {}
     $('head').textContent = `${s.state} · świat: ${s.world || '—'} · myślenie: ${m.claudeListening ? 'Claude z aplikacji' : m.thinker ? s.mind.provider : 'tylko proste polecenia'}${m.thinking ? ' (myśli…)' : ''}`

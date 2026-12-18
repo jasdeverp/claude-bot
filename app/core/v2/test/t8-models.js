@@ -26,7 +26,7 @@ function fake (reply) { const calls = []; global.fetch = async (url, o) => { cal
   })
   await T('polecany model zależy od RAM-u i dotyczy lokalnej Ollamy na Macu', async () => {
     const mac = gib => ({ platform: () => 'darwin', totalmem: () => gib * 1024 ** 3, cpus: () => [{ model: 'Apple M2' }] })
-    assert.deepStrictEqual(models.localModelRecommendation('', mac(8)), { model: 'qwen3:1.7b', ramGiB: 8, chip: 'Apple M2' })
+    assert.deepStrictEqual(models.localModelRecommendation('', mac(8)), { model: 'qwen3:1.7b', ramGiB: 8, chip: 'Apple M2', level: 'balanced' })
     assert.strictEqual(models.localModelRecommendation('http://127.0.0.1:11434', mac(16)).model, 'qwen3:4b')
     assert.strictEqual(models.localModelRecommendation('http://[::1]:11434', mac(24)).model, 'qwen3:8b')
     assert.strictEqual(models.localModelRecommendation('http://localhost:11434@ollama.example', mac(24)), null)
@@ -146,6 +146,20 @@ function fake (reply) { const calls = []; global.fetch = async (url, o) => { cal
     let body = null; global.fetch = async (url, o) => url.endsWith('/api/version') ? { ok: true } : (body = JSON.parse(o.body), { ok: true, json: async () => ({ message: { content: '{"say":"","ops":[],"done":true}' } }) })
     await models.ask({ ai: { provider: 'ollama', model: 'x' } }, [{ role: 'user', content: 'u' }])
     assert.strictEqual(body.keep_alive, '30m')
+    global.fetch = real
+  })
+  await T('3.2.5: moc komputera – mniej/więcej zasobów zmienia model, kontekst i długość odpowiedzi', async () => {
+    const mac = (gb) => ({ platform: () => 'darwin', totalmem: () => gb * 1024 ** 3, cpus: () => [{ model: 'Apple M5' }] })
+    assert.strictEqual(models.localModelRecommendation('', mac(16), 'balanced').model, 'qwen3:4b')
+    assert.strictEqual(models.localModelRecommendation('', mac(16), 'low').model, 'qwen3:1.7b')
+    assert.strictEqual(models.localModelRecommendation('', mac(16), 'high').model, 'qwen3:8b')
+    assert.strictEqual(models.localModelRecommendation('', mac(8), 'high').model, 'qwen3:4b', 'nie poleca za dużego')
+    const real = global.fetch; let body = null
+    global.fetch = async (url, o) => url.endsWith('/api/version') ? { ok: true } : (body = JSON.parse(o.body), { ok: true, json: async () => ({ message: { content: '{"say":"","ops":[],"done":true}' } }) })
+    await models.ask({ ai: { provider: 'ollama', model: 'x', localPower: 'low', thinking: { enabled: true } } }, [{ role: 'user', content: 'u' }])
+    assert.strictEqual(body.options.num_ctx, 4096); assert.strictEqual(body.options.num_predict, 400); assert.strictEqual(body.think, undefined, 'mniej zasobów = bez myślenia dłużej')
+    await models.ask({ ai: { provider: 'ollama', model: 'x', localPower: 'high' } }, [{ role: 'user', content: 'u' }])
+    assert.strictEqual(body.options.num_ctx, 16384); assert.strictEqual(body.keep_alive, '60m')
     global.fetch = real
   })
   console.log(`\n${ok} testów OK`)

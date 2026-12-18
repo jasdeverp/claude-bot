@@ -73,7 +73,7 @@
         <div class="big small-big" id="doing">—</div>
         <div class="muted" id="doing-detail">—</div>
         <ul class="mini" id="queue"></ul>
-        <div class="row"><button id="btn-selftest">Autotest</button><span class="muted" id="selftest"></span></div>
+        <div class="row"><button id="btn-selftest">Autotest</button><button type="button" data-wipe="jobs">Porzuć wszystkie zadania</button><span class="muted" id="selftest"></span></div>
       </div>
       <div class="card">
         <div class="card-title">Etap gry i uczenie się <button class="link right" id="btn-lessons-clear">zapomnij lekcje</button></div>
@@ -112,6 +112,19 @@
     <p class="muted">Bot bierze punkty z listy, gdy nie ma innych zadań (co ok. 2 min). Proste polecenia robi sam, resztę planuje model. W grze: „dodaj do listy: …”, „lista”, „zrobione 3”.</p>
     <form id="task-form" class="row"><input id="task-input" placeholder="np. zbuduj duży dom ze świerku" maxlength="300"><button class="primary">Dodaj</button></form>
     <ul id="task-list"></ul>
+    <div class="form show wipe">
+      <div class="group"><h3 class="group-title">Porządki w tym świecie</h3>
+      <div class="group-body">
+        <div class="wipe-row"><div><b>Porzuć wszystkie zadania</b><p class="muted">Bot przerywa to, co robi, i zapomina kolejkę zadań (np. budowę, której już nie chcesz).</p></div><button type="button" data-wipe="jobs">Porzuć</button></div>
+        <div class="wipe-row"><div><b>Wyczyść listę zadań</b><p class="muted">Usuwa wszystkie punkty z listy powyżej.</p></div><button type="button" data-wipe="todo">Wyczyść</button></div>
+        <div class="wipe-row"><div><b>Zapomnij lekcje</b><p class="muted">Wnioski z porażek i dziennik decyzji.</p></div><button type="button" data-wipe="lessons">Usuń</button></div>
+        <div class="wipe-row"><div><b>Zapomnij umiejętności</b><p class="muted">Plany, które się udały – bot znów będzie je wymyślał.</p></div><button type="button" data-wipe="skills">Usuń</button></div>
+        <div class="wipe-row"><div><b>Zapomnij rozmowę</b><p class="muted">Ostatnie wiadomości, które model dostaje jako kontekst.</p></div><button type="button" data-wipe="chat">Usuń</button></div>
+        <div class="wipe-row"><div><b>Zapomnij to, czego go nauczyłeś</b><p class="muted">Fakty, makra i wzory budowli z „zapamiętaj, że…” i „naucz się…”.</p></div><button type="button" data-wipe="knowledge">Usuń</button></div>
+        <div class="wipe-row"><div><b>Zapomnij świat</b><p class="muted">Budowle, miejsca (baza, łóżka, wioski), skrzynie, ścieżki i historia zmian. Sam świat w grze zostaje nietknięty.</p></div><button type="button" class="danger" data-wipe="world">Usuń</button></div>
+        <div class="wipe-row"><div><b>Wyczyść wszystko</b><p class="muted">Wszystko powyżej naraz – bot zaczyna w tym świecie od zera. Ustawienia aplikacji zostają.</p></div><button type="button" class="danger" data-wipe="all">Wyczyść wszystko</button></div>
+      </div></div>
+    </div>
   </section>
 
   <!-- PODGLĄD -->
@@ -143,6 +156,9 @@
       <div class="group-body">
         <label class="field"><em class="f-name">Adres Ollamy</em><input id="ollamaUrl"/></label>
         <label class="field stack"><em class="f-name">Model – wybierz z listy albo wpisz dowolną nazwę (np. qwen3:8b, gemma3:4b, llama3.2:3b)</em><div class="row"><input id="ollamaModel" list="ollama-pick" placeholder="nazwa modelu, np. qwen3:8b" autocomplete="off" spellcheck="false"/><datalist id="ollama-pick"></datalist><button id="btn-pull-model" type="button" class="primary hidden">Pobierz</button><button id="btn-refresh-models" type="button">Odśwież</button></div></label>
+        <div class="field power-row"><em class="f-name">Moc komputera</em>
+          <div class="seg"><label><input type="radio" name="localPower" value="low"><span>Mam mniej zasobów</span></label><label><input type="radio" name="localPower" value="balanced"><span>Zrównoważony</span></label><label><input type="radio" name="localPower" value="high"><span>Mam więcej zasobów</span></label></div>
+          <p class="muted" id="power-desc"></p></div>
         <div class="row ollama-state"><span id="ollama-state" class="muted">—</span><button type="button" class="link" data-url="https://ollama.com/search">Przeglądaj wszystkie modele na ollama.com</button></div>
         <div class="row hidden" id="ollama-rec"><span id="ollama-rec-text"></span><button id="ollama-rec-pull" type="button">Pobierz model</button></div>
         <span class="muted" id="ollama-rec-status" role="status"></span>

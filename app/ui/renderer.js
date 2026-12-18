@@ -15,7 +15,9 @@ function showTab (name) {
   moveIndicator(b); document.querySelector('main').scrollTop = 0
 }
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)))
+// pasek zaznaczenia w menu idzie za przyciskiem przy każdej zmianie układu (rozmiar tekstu, wąski pasek, inny język, okno)
 window.addEventListener('resize', () => moveIndicator(document.querySelector('nav button.active')))
+try { new ResizeObserver(() => moveIndicator(document.querySelector('nav button.active'))).observe(document.querySelector('nav')) } catch (e) {}
 requestAnimationFrame(() => moveIndicator(document.querySelector('nav button.active')))
 // skróty: ⌘1…⌘8 = kolejne zakładki
 document.addEventListener('keydown', (e) => {
@@ -38,7 +40,7 @@ function applyLook (app) {
   root.style.setProperty('--accent', a[0]); root.style.setProperty('--accent-2', a[1])
   const sw = $('acc-custom-sw'); if (sw && app.accent === 'custom') sw.style.setProperty('--sw', own)
   root.classList.toggle('no-motion', app.motion === false)
-  root.style.zoom = SCALE[app.scale] || 1
+  root.style.zoom = ''; root.style.setProperty('--fs', SCALE[app.scale] || 1) // większy tekst i ikony, układ zostaje (bez przybliżania okna)
   root.dataset.density = app.density; root.dataset.corners = app.corners; root.dataset.surface = app.surface
   root.classList.toggle('slim-side', !!app.slimSide); root.classList.toggle('tint-side', !!app.tintSide)
   const sys = (navigator.language || 'pl').slice(0, 2)
@@ -84,7 +86,7 @@ async function showRoad () {
     const wersje = (n) => n === 1 ? 'wersja' : n < 5 ? 'wersje' : 'wersji'
     $('road-left').textContent = left ? `Do ${road.target.replace(/\.0\.0$/, '.0')}: ${left} ${wersje(left)}` : `${road.target} tuż-tuż!`
     $('road-bar').style.width = pct + '%'; $('road-big').style.width = pct + '%'
-    $('road-count').textContent = `${done}/${steps.length} · zostało ${left} ${wersje(left)} · plan może się zmienić`
+    $('road-count').textContent = `${done}/${steps.length} · zostało ${left} ${wersje(left)} · plan może się zmienić, punkty „sugestia” to tylko propozycje`
     const ol = $('road-steps'); ol.innerHTML = ''
     const ST = { done: 'wydane', next: 'następna', planned: 'planowane' }
     for (const st of steps) {
@@ -93,6 +95,11 @@ async function showRoad () {
       const sp = document.createElement('span'); sp.textContent = st.what
       const tag = document.createElement('span'); tag.className = 'st'; tag.textContent = ST[st.status] || st.status
       li.append(b, sp, tag); ol.appendChild(li)
+      if (st.ideas && st.ideas.length) { // sugestie – nic nie jest zatwierdzone
+        const ul = document.createElement('ul'); ul.className = 'ideas'
+        for (const idea of st.ideas) { const it = document.createElement('li'); const t = document.createElement('i'); t.textContent = 'sugestia'; const x = document.createElement('span'); x.textContent = idea; it.append(t, x); ul.appendChild(it) }
+        ol.appendChild(ul)
+      }
     }
   } catch (e) {}
 }
@@ -135,6 +142,7 @@ function fill () {
   const keys = ai.keys || {}
   document.querySelector(`input[name=provider][value="${ai.provider || 'ollama'}"]`).checked = true
   $('ollamaUrl').value = ai.ollamaUrl
+  { const r = document.querySelector(`input[name=localPower][value="${ai.localPower || 'balanced'}"]`); if (r) r.checked = true; powerDesc() }
   $('baseUrl').value = ai.baseUrl
   $('apiKey-anthropic').value = keys.anthropic || ''
   $('apiKey-openai').value = keys.openai || ''
@@ -188,7 +196,7 @@ function collect () {
     ai: {
       ...S.ai, provider: p, models, keys,
       model: p === 'claude-app' ? 'claude (aplikacja)' : models[p],
-      ollamaUrl: val('ollamaUrl'), baseUrl: val('baseUrl'),
+      ollamaUrl: val('ollamaUrl'), baseUrl: val('baseUrl'), localPower: (document.querySelector('input[name=localPower]:checked') || {}).value || 'balanced',
       thinking: { enabled: chk('think-on'), level: $('think-level').value },
       customPrompt: $('customPrompt').value.slice(0, 2000),
       sessionNote: val('sessionNote'),
@@ -267,6 +275,17 @@ $('btn-refresh-models').onclick = () => refreshModels()
 $('ollamaModel').addEventListener('input', showPullButton)
 $('btn-pull-model').onclick = () => pull($('ollamaModel').value.trim(), val('ollamaUrl'))
 
+// moc komputera: opis + nowy polecany model od razu
+const POWER_DESC = {
+  low: 'Lżejszy polecany model, krótsza pamięć rozmowy i krótsze odpowiedzi, mniej rund myślenia, bez „myśl dłużej”. Szybciej i mniej RAM – trochę mniej mądrze.',
+  balanced: 'Ustawienia domyślne – dobry kompromis szybkości i mądrości.',
+  high: 'Większy polecany model (jeśli zmieści się w RAM), dłuższa pamięć rozmowy i odpowiedzi, więcej rund myślenia. Mądrzej, ale wolniej i więcej RAM.'
+}
+function powerDesc () { const v = (document.querySelector('input[name=localPower]:checked') || {}).value || 'balanced'; $('power-desc').textContent = POWER_DESC[v] }
+document.querySelectorAll('input[name=localPower]').forEach(i => i.addEventListener('change', async () => {
+  powerDesc(); S = { ...S, ai: { ...S.ai, localPower: i.value } }; await claude.saveSettings(S); S = await claude.getSettings(); refreshModels()
+}))
+
 // pobieranie: start w tle + pasek na dole okna (okno pyta o postęp co chwilę – działa też po przeładowaniu kodu)
 let dlTimer = null; let dlCurrent = null
 async function pull (model, url) {
@@ -279,6 +298,7 @@ function watchDownloads () { if (!dlTimer) { dlTick(); dlTimer = setInterval(dlT
 async function dlTick () {
   let list = []
   try { list = await claude.invoke('ollama:progress') } catch (e) {}
+  if (!Array.isArray(list)) list = []
   const active = list.filter(j => !j.done)
   const show = active[0] || list.filter(j => j.done && Date.now() - j.ended < 6000).sort((a, b) => b.ended - a.ended)[0]
   const bar = $('dl-bar')
@@ -508,7 +528,7 @@ async function fillLab () {
     l.append(i, document.createElement('span'), name)
     const more = document.createElement('details'); const sum = document.createElement('summary'); sum.textContent = 'Co to robi i jak przetestować'
     const p1 = document.createElement('p'); p1.textContent = e.desc
-    const p2 = document.createElement('p'); p2.textContent = 'Jak przetestować: ' + e.howto
+    const p2 = document.createElement('p'); p2.append(document.createTextNode('Jak przetestować: '), document.createTextNode(e.howto)) // osobno – każde ma tłumaczenie
     more.append(sum, p1, p2); wrap.append(l, more); ex.appendChild(wrap)
   }
 }
@@ -654,7 +674,32 @@ function openWizard () {
   else ping()
 })()
 
-$('btn-lessons-clear').onclick = async () => { await claude.invoke('lessons:clear'); $('lessons').dataset.k = ''; addLog('Lekcje wyczyszczone – bot zaczyna od nowa.') }
+$('btn-lessons-clear').dataset.wipe = 'lessons'
+// ---------- PORZĄDKI: każdy przycisk z data-wipe pyta „na pewno?”, potem czyści pamięć TEGO świata ----------
+const WIPE_ASK = {
+  jobs: 'Porzucić wszystkie zadania? Bot przerwie to, co teraz robi.',
+  todo: 'Usunąć wszystkie punkty z listy zadań?',
+  lessons: 'Na pewno zapomnieć lekcje z porażek?',
+  skills: 'Na pewno zapomnieć umiejętności (udane plany)?',
+  chat: 'Na pewno zapomnieć ostatnią rozmowę?',
+  knowledge: 'Na pewno zapomnieć wszystko, czego go nauczyłeś (fakty, makra, wzory)?',
+  world: 'Na pewno zapomnieć cały świat (budowle, miejsca, skrzynie, ścieżki)? Tego nie da się cofnąć.',
+  all: 'Na pewno wyczyścić WSZYSTKO, co bot wie o tym świecie? Tego nie da się cofnąć.'
+}
+const WIPE_DONE = { jobs: 'Porzucone wszystkie zadania.', todo: 'Lista zadań wyczyszczona.', lessons: 'Lekcje wyczyszczone – bot zaczyna od nowa.', skills: 'Umiejętności zapomniane.', chat: 'Rozmowa zapomniana.', knowledge: 'Nauczone rzeczy zapomniane.', world: 'Pamięć świata wyczyszczona.', all: 'Wszystko wyczyszczone – bot zaczyna w tym świecie od zera.' }
+const T_ = (t) => (window.i18n && window.i18n.t ? window.i18n.t(t) : t)
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-wipe]'); if (!b) return
+  const what = b.dataset.wipe
+  if (!window.confirm(T_(WIPE_ASK[what]))) return
+  b.disabled = true
+  try {
+    const r = await claude.invoke('data:wipe', what)
+    addLog(r && r.ok ? WIPE_DONE[what] : 'Nie udało się: ' + ((r && r.error) || '?'))
+    if (what === 'lessons' || what === 'all') $('lessons').dataset.k = ''
+    if (typeof refreshTasks === 'function') refreshTasks()
+  } finally { b.disabled = false }
+})
 
 // ---------- PASEK „ZAPISZ”: widać, czy w zakładce są niezapisane zmiany; ⌘S zapisuje bieżącą zakładkę ----------
 document.querySelectorAll('.tab > .savebar').forEach(bar => {

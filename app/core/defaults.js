@@ -7,6 +7,7 @@ module.exports = () => ({
     enabled: true,
     provider: 'ollama',          // ollama | openai | anthropic | claude-app (Claude w czacie przez folder-most)
     ollamaUrl: 'http://localhost:11434',
+    localPower: 'balanced', // low | balanced | high – moc komputera dla modelu lokalnego
     baseUrl: 'https://api.openai.com/v1',
     apiKey: '',
     bridgeDir: '~/CraftmateBridge',
@@ -43,11 +44,18 @@ module.exports.LAB = {
     { v: '3.1', what: 'Bot uczy się w grze (umiejętności, lekcje, dziennik decyzji) + pierwszy nowy wygląd', status: 'done' },
     { v: '3.2', what: 'Craftmate: nowa nazwa, nowy wygląd, zakładki ułożone wg testu, motywy, języki (PL/EN/DE/ES), nowy kreator', status: 'done' },
     { v: '3.2.1', what: 'Koniec starej nazwy, nowa ikona, ładny instalator .dmg, więcej personalizacji, nowy podgląd', status: 'done' },
-    { v: '3.3', what: 'Optymalizacja: pomiary każdego modułu, jeden wspólny tick, szybsze szukanie bloków, rzadsze skany (cel: −40% CPU)', status: 'next' },
-    { v: '3.4', what: 'Niezawodność: test na prawdziwym serwerze przy każdym wydaniu, przycisk „Zgłoś problem” z dziennikiem', status: 'planned' },
-    { v: '3.5', what: 'Wersja na Windowsa (potem Linux)', status: 'planned' },
-    { v: '3.6', what: 'Instinct++: własny mały model do grania (z dziennika decyzji), „Pobierz dodatkowy model”', status: 'planned' },
-    { v: '4.0.0', what: 'Własny silnik – nowe wersje Minecrafta bez czekania na Mineflayera', status: 'planned' }
+    { v: '3.2.5', what: 'Pełne tłumaczenie (PL/EN/DE/ES), moc komputera dla lokalnego AI, większy tekst bez przybliżania, porządki w pamięci świata', status: 'done' },
+    // ideas = SUGESTIE do rozważenia, nic nie jest zatwierdzone (w aplikacji oznaczone „sugestia”)
+    { v: '3.3', what: 'Optymalizacja: pomiary każdego modułu, jeden wspólny tick, szybsze szukanie bloków, rzadsze skany (cel: −40% CPU)', status: 'next',
+      ideas: ['Szybki podgląd na localhoście: mapa rysowana w osobnym wątku, bez przycinania bota', 'Zakładka „Wydajność” w Alfie: ile ms zjada każdy moduł', 'Krótsze podpowiedzi dla modelu lokalnego (szybsze odpowiedzi)', 'Szybszy start aplikacji i mniejszy instalator'] },
+    { v: '3.4', what: 'Niezawodność: test na prawdziwym serwerze przy każdym wydaniu, przycisk „Zgłoś problem” z dziennikiem', status: 'planned',
+      ideas: ['Ucieczka z pułapek (zamknięcie w ziemi, woda przy nogach) – test w CI', 'Mniej rozłączeń: powód rozłączenia w zgłoszeniu i automatyczna naprawa znanych przyczyn', 'Status zawsze zgodny z tym, co bot naprawdę robi', 'Sprzątanie po budowie usuwa wszystkie bloki robocze'] },
+    { v: '3.5', what: 'Wersja na Windowsa (potem Linux)', status: 'planned',
+      ideas: ['Instalator .exe z tym samym wyglądem', 'Wspólne ustawienia i pamięć świata między komputerami', 'Linux (AppImage) po Windowsie'] },
+    { v: '3.6', what: 'Instinct++: własny mały model do grania (z dziennika decyzji), „Pobierz dodatkowy model”', status: 'planned',
+      ideas: ['Walka w grupie: lepsze ustawianie się i wybór celu przeciw kilku graczom', 'Test A/B z otwartym projektem AI do Minecrafta – brać to, co lepsze', 'Bot sam proponuje ulepszenia z dziennika decyzji'] },
+    { v: '4.0.0', what: 'Własny silnik – nowe wersje Minecrafta bez czekania na Mineflayera', status: 'planned',
+      ideas: ['Nazwa silnika do wybrania (np. Mindwalker / Cubemind)', 'Obsługa nowych wersji Minecrafta (np. 26.4) w dniu wydania', 'Silnik jako osobna biblioteka MIT'] }
   ] },
   experiments: [
     { id: 'ollamaTools', name: 'Narzędzia modelu Ollama', desc: 'Ollama może przekazać botowi wywołania craftingu, ruchu i kopania jako funkcje. Zgodność zależy od wybranego modelu.', howto: 'Wybierz model Qwen3 i poproś o kilka pochodni. Sprawdź operację craft w podglądzie myślenia.' },

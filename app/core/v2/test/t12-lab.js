@@ -584,6 +584,28 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
       for (const p of [...rock, lava]) bot.setBlock(p, 'air')
     }
   })
+  await T('3.2.5: każdy napis interfejsu (okno, podgląd, plan do 4.0, eksperymenty) ma tłumaczenie EN/DE/ES', async () => {
+    const vm = require('vm'); const fs = require('fs'); const path = require('path')
+    const ui = path.join(__dirname, '..', '..', '..', 'ui')
+    const box = { window: {}, document: { documentElement: {} }, NodeFilter: {} }; vm.createContext(box)
+    vm.runInContext(fs.readFileSync(path.join(ui, 'i18n.js'), 'utf8'), box)
+    const has = (t) => box.window.i18n.has(t)
+    const PL = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/
+    const texts = (file) => {
+      let h = fs.readFileSync(path.join(ui, file), 'utf8')
+      h = h.replace(/<(script|style|svg|code|textarea|symbol)\b[\s\S]*?<\/\1>/gi, '\n') // jak w oknie: tekst wokół <code> to osobne kawałki
+      const out = []
+      for (const m of h.matchAll(/(?:placeholder|title|label)="([^"]*)"/g)) out.push(m[1])
+      for (const part of h.replace(/<[^>]+>/g, '\n').split('\n')) out.push(part)
+      return out.map(t => t.replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()).filter(t => t && PL.test(t))
+    }
+    // przykłady poleceń w grze zostają po polsku (bot rozumie polski)
+    const GAME = /^(np\. |e\.g\. )?(zbuduj|dodaj do listy|hej )/
+    const L = require('../../defaults').LAB
+    const lab = [].concat(...L.experiments.map(e => [e.name, e.desc, e.howto]), ...L.roadmap.steps.map(s => [s.what, ...(s.ideas || [])]))
+    const missing = [...texts('index.html'), ...texts('podglad.html'), ...lab].filter(t => !GAME.test(t) && !has(t))
+    assert.deepStrictEqual([...new Set(missing)], [], 'bez tłumaczenia: ' + JSON.stringify([...new Set(missing)]))
+  })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)
 })()
