@@ -3,7 +3,9 @@
 #   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
-rodzaj: duza
+rodzaj: aktualizacja
+# jeśli 3.0.0 nie było jeszcze wysłane – wyjdzie jako 3.0.0; jeśli już jest na GitHubie – jako 3.1.0
+wersja: 3.0.0
 
 # Co nowego – Claude Bot 3.0 (nowe jądro)
 - Nowe jądro domyślnie włączone: planer celów (brak materiału, narzędzia, paliwa, drogi → sam rozwiązuje i wznawia), harmonogram akcji (je w marszu, tarcza przy budowie), krótkie trasy i wyjście na powierzchnię. Każde da się wyłączyć w Alfie
@@ -18,5 +20,9 @@ rodzaj: duza
 - Etap gry: „jak nam idzie” – dzień, co mamy, czego brakuje; raz dziennie podpowiada, gdy jesteśmy w tyle
 - Myśli w bezpiecznym miejscu: w nocy albo przy wrogach idzie do domu, kiedy model się zastanawia
 - Lekcje: pamięta, co się nie udało i dlaczego, i podaje to modelowi, żeby nie powtarzał błędów
-- Ollama: mapa umiejętności z przykładami i typowymi błędami
+- Ollama: mapa umiejętności z przykładami i typowymi błędami; zamiast zdjęć opis słowami (co jest wokół i w którą stronę: woda, lawa, drzewa, rudy, urwiska, wrogowie, budowle)
+- Wyrównanie terenu pod dom: gdy nie ma płaskiego miejsca, wybiera teren z najmniejszą robotą (różnica do 3 bloków, drzewa do ścięcia), ścina drzewa, zbiera garby i zasypuje dołki od dna
+- Lepsza mapa: cieniowanie zboczy, głębia wody, obrysy domów (bota/gracza/wykrytych), baza, łóżka, skrzynie i zapisane miejsca, kółka dla graczy i potworów
+- Instalator .dmg jak w innych aplikacjach: tło ze strzałką „przeciągnij do Aplikacji”, ikony na swoich miejscach, ikona woluminu
+- „Spal dom Janka” / „podpal kuźnię” / „spal ten dom”: tylko właściciel, zawsze jedno „na pewno?”; sam robi krzesiwo, podpala w kilku miejscach i odsuwa się
 - Aplikacja: paski życia i głodu, karta „Etap gry i lekcje”, „polecane” przy Aplikacji Claude, przełączniki: sadzenie drzew, obrona przed graczami, meldunki o rzeczach; świeższy wygląd

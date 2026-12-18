@@ -455,6 +455,42 @@ J.cleanup = {
   }
 }
 
+// ---------- PODPALENIE budowli (tylko na polecenie właściciela; pyta raz „na pewno?”) ----------
+J.burn = {
+  label: (a) => 'podpalam ' + (a.name || 'budowlę'),
+  run: async (ctx, job, sig) => {
+    const { bot, act, brain, move } = ctx
+    if (!U.trusted(job)) return { ok: false, why: 'podpalam tylko na polecenie gracza ' + U.owner() }
+    const { min, max, name } = job.args; if (!min || !max) return { ok: false, why: 'nie wiem, gdzie jest ta budowla' }
+    if (!job.confirmed) brain.ask(job, `Na pewno mam podpalić ${name || 'tę budowlę'}? Tego nie cofnę, a ogień może się rozejść. Napisz „tak” albo „nie”.`)
+    if (!act.count('flint_and_steel')) { const r = await act.craft(sig, { item: 'flint_and_steel', count: 1 }, job); if (!r.ok) return { ok: false, why: 'nie mam krzesiwa: ' + r.why } }
+    // miejsca na ogień: palny blok budowli, a przy nim powietrze od zewnątrz (stawiam ogień na palnej ścianie/podłodze)
+    const FLAM = /_planks$|_log$|_wood$|_stairs$|_slab$|_fence|_wool$|_carpet$|bookshelf|hay_block|_leaves$/
+    const spots = []
+    for (let y = min[1]; y <= max[1] + 1; y++) for (let x = min[0] - 1; x <= max[0] + 1; x++) for (let z = min[2] - 1; z <= max[2] + 1; z++) {
+      const p = new Vec3(x, y, z); const b = bot.blockAt(p); if (!b || !/^(air|cave_air)$/.test(b.name)) continue
+      const under = bot.blockAt(p.offset(0, -1, 0)); if (under && FLAM.test(under.name)) spots.push({ ref: under, at: p })
+    }
+    if (!spots.length) return { ok: false, why: 'nie ma tu nic palnego (kamień się nie pali)' }
+    // 4 miejsca jak najdalej od siebie (ogień od kilku stron)
+    const pick = [spots[0]]; while (pick.length < 4 && pick.length < spots.length) pick.push(spots.slice().sort((a, b) => Math.min(...pick.map(q => q.at.distanceTo(b.at))) - Math.min(...pick.map(q => q.at.distanceTo(a.at))))[0])
+    let lit = 0
+    for (const s of pick) {
+      U.check(sig)
+      if (!act.reachOk(s.ref.position)) { const r = await act.goNear(sig, s.ref.position, null, job); if (!r.ok) continue }
+      const fl = act.findItem('flint_and_steel'); if (!fl) break
+      await bot.equip(fl, 'hand')
+      try { await bot.lookAt(s.ref.position.offset(0.5, 1, 0.5), true); await bot.activateBlock(s.ref, new Vec3(0, 1, 0)); await U.sleep(250) } catch (e) { continue }
+      const f = bot.blockAt(s.at); if (f && /fire/.test(f.name)) lit++
+      brain.step(`podpalam ${name || 'budowlę'} (${lit}/${pick.length})`)
+    }
+    // odejdź od ognia
+    const c = U.v(min).plus(U.v(max)).scaled(0.5); const away = bot.entity.position.minus(c); const len = Math.max(1, Math.hypot(away.x, away.z))
+    await move.goto(sig, bot.entity.position.offset(away.x / len * 10, 0, away.z / len * 10), 3).catch(() => {})
+    return lit ? { ok: true, say: `Podpalone: ${name || 'budowla'} (ogień w ${lit} miejscach). Odsunąłem się.` } : { ok: false, why: 'ogień nie chciał się zapalić (deszcz? brak palnych bloków od góry?)' }
+  }
+}
+
 // ---------- ROZBIÓRKA budowli (tylko na polecenie; pyta raz „na pewno?”) ----------
 J.demolish = {
   label: (a) => 'rozbieram ' + (a.name || 'budowlę'),

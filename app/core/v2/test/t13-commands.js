@@ -165,6 +165,27 @@ c.chat.cmdGap = 1
     const r = c.commands.handle('jak nam idzie'); assert(r.handled && /Dzień/.test(r.reply))
     const L = store.get('lekcje', () => ({ list: [] })); assert(Array.isArray(L.list))
   })
+  await T('3.0.1 „spal dom Janka”: tylko właściciel, zadanie z pytaniem „na pewno?”', async () => {
+    c.world.addBuilding({ name: 'dom Janka', owner: 'Janek', made: 'wykryta', min: [40, 64, 40], max: [45, 68, 45], doors: [], status: 'gotowy' })
+    c._asker = 'Obcy'; const r0 = c.commands.handle('spal dom Janka'); c._asker = null
+    assert(r0.handled && /tylko na polecenie/.test(r0.reply), JSON.stringify(r0))
+    const r = c.commands.handle('spal dom Janka'); assert(r.handled, JSON.stringify(r))
+    const j = c.brain.jobs().find(x => x.kind === 'burn'); assert(j && /Janka/.test(j.label), JSON.stringify(c.brain.jobs().map(x => x.label)))
+    c.brain.cancel(j.id, 'test')
+  })
+  await T('3.0.1 wyrównanie terenu: bez płaskiego miejsca wybiera nierówne (do 3) z najmniejszą robotą, drzewa nie przeszkadzają', async () => {
+    const J = require('../lib/build').createBuildJob()
+    const plan = require('../lib/build').PLANS.dom(false)
+    const changed = []
+    for (let x = -30; x <= 30; x++) for (let z = -30; z <= 30; z++) if ((x + z) % 2 === 0) for (const y of [64, 65]) { const p = new Vec3(x, y, z); if (bot.blockAt(p).name === 'air') { bot.setBlock(p, 'dirt'); changed.push(p) } }
+    bot.setBlock(new Vec3(8, 66, 2), 'oak_log'); changed.push(new Vec3(8, 66, 2))
+    const placedAt = c.world.placedAt; c.world.placedAt = () => false // teren testowy stawiany ręcznie – traktuj jak naturalny
+    try {
+      const site = J._findSite(c, plan, new Vec3(0, 64, 0))
+      assert(site && site.leveling, 'nierówny teren → miejsce do wyrównania: ' + JSON.stringify(site))
+      assert(site.y >= 64 && site.y <= 66, 'poziom podłogi: ' + site.y)
+    } finally { c.world.placedAt = placedAt; for (const p of changed) bot.setBlock(p, 'air') }
+  })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)
 })()

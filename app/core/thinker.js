@@ -47,6 +47,33 @@ COMMON ERRORS → WHAT TO DO:
 Item names are Minecraft ids in English (oak_log, cobblestone, iron_ingot), never Polish.
 `
 
+// OPIS SŁOWAMI zamiast zdjęcia: większość modeli Ollamy nie widzi obrazków – krótko, co jest wokół bota i w którą stronę
+const SIDE = (d) => { const a = Math.atan2(d.x, -d.z) * 180 / Math.PI; return ['na północ', 'na płn.-wsch.', 'na wschód', 'na płd.-wsch.', 'na południe', 'na płd.-zach.', 'na zachód', 'na płn.-zach.'][Math.round(((a + 360) % 360) / 45) % 8] }
+function describeAround (c) {
+  const bot = c.bot; if (!bot.entity) return 'nie wiem'
+  const me = bot.entity.position.floored(); const out = []
+  const sky = c.world.openSky ? c.world.openSky(me.offset(0, 2, 0)) : null
+  const inside = c.world.buildingAt(me, 0)
+  out.push(inside ? 'jestem w budowli „' + inside.name + '”' : sky === false ? 'jestem pod ziemią albo pod dachem' : 'jestem na otwartym terenie')
+  const near = (re, r, n) => { try { return bot.findBlocks({ matching: (b) => re.test(b.name), maxDistance: r, count: n || 32 }) } catch (e) { return [] } }
+  const say = (label, list) => { if (!list.length) return; const p = list.sort((a, b) => a.distanceTo(me) - b.distanceTo(me))[0]; out.push(`${label} ${Math.round(p.distanceTo(me))} bl. ${SIDE(p.minus(me))}`) }
+  say('lawa', near(/^lava$/, 12, 4)); say('woda', near(/^water$/, 12, 4))
+  const trees = near(/_log$|_stem$/, 16, 64); if (trees.length) say(`drzewa (${trees.length} kłód)`, trees)
+  say('ruda', near(/_ore$/, 10, 8)); say('skrzynia', near(/^(chest|barrel)$/, 12, 4)); say('stół', near(/^crafting_table$/, 12, 2)); say('piec', near(/^furnace$/, 12, 2))
+  // dziury i urwiska tuż obok (spadek > 3 bloki)
+  let drop = null
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) {
+    let d = 0; while (d < 8) { const b = bot.blockAt(me.offset(dx, -1 - d, dz)); if (!b || b.boundingBox === 'block') break; d++ }
+    if (d > 3 && (!drop || d > drop.d)) drop = { d, side: SIDE({ x: dx, z: dz }) }
+  }
+  if (drop) out.push(`urwisko/dziura ${drop.d}+ bl. w dół ${drop.side}`)
+  const foes = Object.values(bot.entities).filter(e => c.combat && c.combat.isEnemy(e) && e.position.distanceTo(bot.entity.position) < 20)
+  if (foes.length) out.push('wrogowie: ' + foes.slice(0, 4).map(e => `${e.username || e.name} ${Math.round(e.position.distanceTo(bot.entity.position))} bl. ${SIDE(e.position.minus(bot.entity.position))}`).join(', '))
+  const homes = c.world.buildings().filter(b => !b.demolish && b.min).map(b => ({ b, p: U3([(b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2]) })).filter(x => x.p.distanceTo(me) < 48 && x.b !== inside)
+  if (homes.length) { const h = homes.sort((a, b) => a.p.distanceTo(me) - b.p.distanceTo(me))[0]; out.push(`budowla „${h.b.name}” ${Math.round(h.p.distanceTo(me))} bl. ${SIDE(h.p.minus(me))}`) }
+  return out.join('; ')
+}
+
 // LEKCJE: co się wcześniej nie udało i dlaczego (pamięć bota) – żeby model nie powtarzał tych samych błędów
 function lessons (c) {
   const L = c.store ? (c.store.get('lekcje', () => ({ list: [] })).list || []).slice(-8) : []
@@ -190,6 +217,7 @@ class Thinker {
       `Bloki przy mnie (pod stopami, stopy, głowa): ${s.below}, ${s.feet}, ${s.head}. Budowla: ${s.in_building || 'brak'}.`,
       `Baza: ${coords(s.base)}. Właściciel: ${coords(s.owner?.pos)}. Wrogowie: ${(s.enemies || []).slice(0, 8).join(', ') || 'brak'}.`,
       `Ekwipunek: ${inventory.join(', ') || 'pusty'}. Użyj inv, by zobaczyć pełny ekwipunek.`,
+      'Wokół (zamiast zdjęcia): ' + describeAround(this.c),
       note ? 'Notatka właściciela: ' + note : ''
     ].filter(Boolean).join('\n')
   }

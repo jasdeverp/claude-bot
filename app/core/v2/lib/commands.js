@@ -162,6 +162,23 @@ function createCommands (ctx) {
     if (!b) return 'Nie wiem, który budynek — stań w nim albo obok i powtórz.'
     brain.add('demolish', { id: b.id, name: b.name }, L({ grants: { breakBuildings: true, area: [b.min, b.max] } })); return null
   })
+  // „spal dom Janka” / „podpal kuźnię” / „spal ten dom” – tylko właściciel, zawsze jedno „na pewno?” (za zasady serwera
+  // odpowiada ten, kto wydał polecenie). Budowla: po nazwie/miejscu głosem, inaczej ta, przy której stoisz.
+  on(/^(spal|podpal)( ten| tamten| m[óo]j| nasz)? (.+?)[.!]*$/iu, (m) => {
+    if (!owner()) return 'Podpalam tylko na polecenie ' + U.owner() + '.'
+    const q = m[3].trim(); const here = ownerSpot()
+    let b = null
+    if (/^(dom|domek|budynek|budowl[ęe]|chat[ęe])$/i.test(q)) b = world.buildingAt(here, 3)
+    if (!b) {
+      const stem = (t) => String(t).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').split(/\s+/).map(w => w.slice(0, Math.max(3, w.length - 2))).join(' ')
+      const sq = stem(q)
+      b = world.buildings().filter(x => !x.demolish && (stem(x.name || '').startsWith(sq) || (x.owner && sq.includes(stem(x.owner)))))
+        .sort((x, y) => U.v(x.min).distanceTo(here) - U.v(y.min).distanceTo(here))[0] || null
+      if (!b) { const sp = world.findSpot(q, here); if (sp && sp.ask) return sp.ask; if (sp) b = world.buildingAt(sp.pos, 3) || { id: null, name: sp.label, min: U.arr(U.v(sp.pos).offset(-4, -1, -4)), max: U.arr(U.v(sp.pos).offset(4, 6, 4)) } }
+    }
+    if (!b) return 'Nie wiem, który to budynek — powiedz przy nim „tu jest ' + q + '” albo stań obok i napisz „spal ten dom”.'
+    brain.add('burn', { id: b.id, name: b.name, min: b.min, max: b.max }, L()); return null
+  })
   on(/^(zaatakuj|atakuj|bij|walcz)( si[ęe])?( z)? ?(.*)$/iu, (m) => {
     const t = (m[4] || '').trim().toLowerCase()
     const owner = ctx.ownerName()
