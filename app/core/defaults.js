@@ -23,12 +23,15 @@ module.exports = () => ({
     whisper: false,          // odpowiadaj szeptem (/msg) temu, kto pisał
     alertsPublic: true,      // ostrzeżenia i tak na czat publiczny
     idleWork: true,          // bez zadań: rób coś pożytecznego (lista, jedzenie, farma, drewno)
+    replant: true,           // sadzonka w miejsce ściętego drzewa
+    selfDefense: true,       // broni się przed graczem, który bije go drugi raz (właściciela nigdy); wyłączone = odchodzi i ostrzega
+    itemMessages: true,      // „+10 białej wełny”, „o, dzięki!” za rzeczy od gracza
     checkpointEvery: 1,      // budowa: zapis postępu na dysk co tyle bloków (1 = najdokładniej, wolniej)
     leashFar: 100, leashNear: 60,
     ignorePlayers: [], chatPrefix: ['!']  // + nazwa bota i przezwiska
   },
   // Alfa: eksperymenty włączane niezależnie w aplikacji.
-  lab: { ollamaTools: false, pvp2: false, build2: false, instinct2: false, commands: false, goals29: false, channels29: false, kernel30: false },
+  lab: { v3: true, ollamaTools: false, pvp2: false, build2: false, instinct2: false, commands: false, goals29: true, channels29: true, kernel30: true }, // 3.0: nowe jądro (planer, kanały, trasy) domyślnie włączone
   app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, viewRefreshMs: 3000, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/claude-bot', updateChannel: 'auto' }
 })
 
@@ -36,11 +39,11 @@ module.exports = () => ({
 module.exports.LAB = {
   experiments: [
     { id: 'ollamaTools', name: 'Narzędzia modelu Ollama', desc: 'Ollama może przekazać botowi wywołania craftingu, ruchu i kopania jako funkcje. Zgodność zależy od wybranego modelu.', howto: 'Wybierz model Qwen3 i poproś o kilka pochodni. Sprawdź operację craft w podglądzie myślenia.' },
-    { id: 'kernel30', name: 'Jądro 3.0 (Alfa)', desc: 'Wyznacza krótkie trasy z wejściem i zejściem o blok. Jeśli zgubi drogę pod ziemią, może wykopać schody na powierzchnię.',
+    { id: 'kernel30', name: 'Jądro 3.0: krótkie trasy i wyjście na powierzchnię (domyślnie wł.)', desc: 'Wyznacza krótkie trasy z wejściem i zejściem o blok. Jeśli zgubi drogę pod ziemią, może wykopać schody na powierzchnię.',
       howto: 'Wskaż cel za stopniem albo niską rampą. Zablokuj przejście podczas marszu i sprawdź, czy bot wyznaczy je ponownie.' },
-    { id: 'goals29', name: 'Planer celów (2.9)', desc: 'Po rozpoznaniu braku materiału, narzędzia, jedzenia, paliwa, podparcia lub drogi próbuje rozwiązać brak i wznawia ten sam krok. Zatrzymuje powtarzające się próby.',
+    { id: 'goals29', name: 'Planer celów (domyślnie wł.)', desc: 'Po rozpoznaniu braku materiału, narzędzia, jedzenia, paliwa, podparcia lub drogi próbuje rozwiązać brak i wznawia ten sam krok. Zatrzymuje powtarzające się próby.',
       howto: 'Zleć plan ze sprawdzeniem materiału, którego bot nie ma, i kolejnym krokiem. Sprawdź, czy zdobędzie materiał przed wznowieniem.' },
-    { id: 'channels29', name: 'Harmonogram akcji', desc: 'Rozdziela nogi, ręce, patrzenie i czat. Niezależne akcje mogą działać naraz, a akcje używające tego samego kanału czekają na siebie. Odruch ma pierwszeństwo.',
+    { id: 'channels29', name: 'Harmonogram akcji: je w marszu, tarcza (domyślnie wł.)', desc: 'Rozdziela nogi, ręce, patrzenie i czat. Niezależne akcje mogą działać naraz, a akcje używające tego samego kanału czekają na siebie. Odruch ma pierwszeństwo.',
       howto: 'Poproś o marsz z meldunkiem na czacie albo wskaż odległy cel głodnemu botowi z chlebem w ekwipunku. Sprawdź stan kanałów w podglądzie.' },
     { id: 'pvp2', name: 'Nowe PvP (walka z potworami)', desc: 'Łuk z wyprzedzeniem celu na dystans (creepery i szkielety z daleka), wybór celu po zagrożeniu (kto bije ciebie, creeper obok, łucznicy), odwrót, gdy wrogów jest za dużo jak na jego sprzęt. Graczy nadal nie atakuje.',
       howto: 'Daj botowi łuk i strzały, wieczorem stań przy nim i poczekaj na potwory. Patrz, czy strzela do creeperów z daleka i czy wybiera groźniejszy cel.' },

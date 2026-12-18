@@ -131,6 +131,40 @@ c.chat.cmdGap = 1
     assert(r.ok && given.includes('stone_bricks') && inv.get('stone_bricks') >= 10, JSON.stringify([r, given]))
     bot.game.gameMode = 'survival'; settings.lab.commands = false
   })
+  // ---------- 3.0.0 ----------
+  await T('3.0 broń: jeden wróg → siekiera, wróg z mieczem albo grupa → miecz', async () => {
+    inv.clear(); give('stone_axe', 1); give('stone_sword', 1)
+    const zombie = { id: 700, name: 'zombie', type: 'hostile', position: bot.entity.position.offset(2, 0, 0), height: 1.9, isValid: true }
+    assert.strictEqual(c.combat.pickWeapon(zombie).name, 'stone_axe')
+    assert.strictEqual(c.combat.pickWeapon(Object.assign({}, zombie, { heldItem: { name: 'iron_sword' } })).name, 'stone_sword')
+    bot.entities[701] = Object.assign({}, zombie, { id: 701 }); bot.entities[702] = Object.assign({}, zombie, { id: 702, position: bot.entity.position.offset(-2, 0, 0) })
+    try { assert.strictEqual(c.combat.pickWeapon(zombie).name, 'stone_sword', 'grupa → miecz') } finally { delete bot.entities[701]; delete bot.entities[702] }
+  })
+  await T('3.0 obrona: 1. cios gracza = przypadek, 2. = obrona; właściciel nigdy wrogiem', async () => {
+    assert.strictEqual(c.combat.playerHit('Zbyszek'), 'accident')
+    assert(!c.combat.isEnemy({ type: 'player', username: 'Zbyszek', position: bot.entity.position }))
+    assert.strictEqual(c.combat.playerHit('Zbyszek'), 'defend')
+    assert(c.combat.isEnemy({ type: 'player', username: 'Zbyszek', position: bot.entity.position }), 'po 2. ciosie broni się')
+    assert.strictEqual(c.combat.playerHit('Piotrek'), null); c.combat.playerHit('Piotrek')
+    assert(!c.combat.isEnemy({ type: 'player', username: 'Piotrek', position: bot.entity.position }), 'właściciel nietykalny')
+    c.combat.forgive('Zbyszek')
+    settings.behavior = { selfDefense: false }
+    c.combat.playerHit('Heniek'); assert.strictEqual(c.combat.playerHit('Heniek'), 'leave', 'obrona wyłączona → odchodzi')
+    settings.behavior = {}
+  })
+  await T('3.0 miejsca głosem: jedno takie → od razu; kilka → wioska, potem pytanie', async () => {
+    bot.players.Piotrek = bot.players.Piotrek || { username: 'Piotrek', entity: { position: new Vec3(0, 64, 0), height: 1.8, type: 'player', username: 'Piotrek', isValid: true } }
+    const r1 = c.commands.handle('tu jest dom kowala'); assert(r1.handled && /dom kowala/.test(r1.reply), JSON.stringify(r1))
+    const p1 = c.world.place('dom kowala'); assert(p1 && !p1.ask, 'jeden → od razu')
+    c.world.addSpot('kuźnia', new Vec3(5, 64, 5), 'Gugunule'); c.world.addSpot('kuźnia', new Vec3(900, 64, 900), 'Tataralandia')
+    const amb = c.world.findSpot('kuźnia', new Vec3(2000, 64, 2000)); assert(amb && amb.ask && /Gugunule/.test(amb.ask) && /Tataralandia/.test(amb.ask), JSON.stringify(amb))
+    const near = c.world.findSpot('kuźni', new Vec3(10, 64, 10)); assert(near && near.pos && near.pos[0] === 5, 'najbliższa w promieniu 500 – bez pytania')
+  })
+  await T('3.0 etap gry i lekcje', async () => {
+    const st = c.gameStage(); assert(/Dzień/.test(st.text), st.text)
+    const r = c.commands.handle('jak nam idzie'); assert(r.handled && /Dzień/.test(r.reply))
+    const L = store.get('lekcje', () => ({ list: [] })); assert(Array.isArray(L.list))
+  })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)
 })()

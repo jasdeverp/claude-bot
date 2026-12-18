@@ -93,3 +93,24 @@ img.map { max-width: 100%; image-rendering: pixelated; border-radius: 8px; margi
 /* pasek: aktualizacja wymaga zainstalowania aplikacji od nowa */
 .banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 18%, var(--card)); border: 1px solid var(--warn); }
 .banner.hidden { display: none; }
+
+/* 3.0: lekki lifting */
+.card { box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 14px rgba(0,0,0,.04); transition: box-shadow .15s; }
+.card:hover { box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 6px 20px rgba(0,0,0,.07); }
+.cards.three { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 1100px) { .cards, .cards.three { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 760px) { .cards, .cards.three { grid-template-columns: 1fr; } }
+.logo { background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 2px 8px rgba(217,119,87,.35); }
+nav button { transition: background .12s; margin-bottom: 2px; }
+.bars { display: flex; flex-direction: column; gap: 5px; }
+.bar { height: 7px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: 4px; transition: width .4s; }
+.bar.hp span { background: linear-gradient(90deg, #ff453a, #ff6b5e); }
+.bar.food span { background: linear-gradient(90deg, #c98a3a, #e0a458); }
+.bar.low span { animation: pulse 1s infinite alternate; }
+@keyframes pulse { from { opacity: 1 } to { opacity: .45 } }
+.stage { font-weight: 500; line-height: 1.4; }
+.stage.behind { color: var(--warn); }
+.badge { display: inline-block; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; background: var(--accent); color: #fff; border-radius: 5px; padding: 1px 6px; margin-left: 4px; vertical-align: 1px; }
+.hidden { display: none !important; }
+.switch { display: flex; }

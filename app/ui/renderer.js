@@ -66,6 +66,7 @@ function fill () {
   $('whisper').checked = !!behavior.whisper
   $('alertsPublic').checked = behavior.alertsPublic !== false
   $('statusMessages').checked = behavior.statusMessages !== false
+  for (const k of ['replant', 'selfDefense', 'itemMessages']) $(k).checked = behavior[k] !== false
   $('idleWork').checked = behavior.idleWork !== false
   $('leashFar').value = behavior.leashFar || 100
   $('checkpointEvery').value = behavior.checkpointEvery || 1
@@ -106,7 +107,7 @@ function collect () {
     },
     behavior: {
       ...S.behavior, noPrefixOwner: chk('noPrefixOwner'), ignorePlayers: list('ignorePlayers'),
-      whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
+      whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), replant: chk('replant'), selfDefense: chk('selfDefense'), itemMessages: chk('itemMessages'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
     },
     app: { ...S.app, updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007, viewRefreshMs: num('viewRefreshMs') || 3000 }
   }
@@ -244,6 +245,21 @@ claude.onStatus(s => {
     ? `❤ ${s.health}/20 · 🍗 ${s.food}/20 · ${s.pos}`
     : s.state === 'watching' ? (S && S.server.lan ? 'Dołączy, gdy otworzysz świat w sieci LAN' : `Dołączy, gdy ${S ? S.bot.owner : 'właściciel'} wejdzie na serwer`) : '—'
   renderTasks(s.todo || [])
+  // paski życia i głodu, etap gry, lekcje
+  const online = s.state === 'online'
+  $('bot-bars').classList.toggle('hidden', !online)
+  if (online) {
+    $('bar-hp').style.width = Math.max(0, Math.min(100, (s.health || 0) * 5)) + '%'; $('bar-hp').parentElement.classList.toggle('low', s.health <= 8)
+    $('bar-food').style.width = Math.max(0, Math.min(100, (s.food || 0) * 5)) + '%'; $('bar-food').parentElement.classList.toggle('low', s.food <= 6)
+  }
+  $('stage').textContent = s.stage ? s.stage.text : online ? '—' : 'Etap gry pojawi się, gdy bot będzie w grze.'
+  $('stage').classList.toggle('behind', !!(s.stage && s.stage.behind))
+  const lk = JSON.stringify(s.lessons || [])
+  if (lk !== $('lessons').dataset.k) {
+    $('lessons').dataset.k = lk; $('lessons').innerHTML = ''
+    if (!(s.lessons || []).length) li($('lessons'), 'Na razie nic mu się nie popsuło.', 'muted')
+    for (const l of s.lessons || []) li($('lessons'), `${l.what}: ${l.why}${l.n > 1 ? ' (×' + l.n + ')' : ''}`)
+  }
   const m = s.mind || {}
   $('bridge-state').innerHTML = m.claudeListening ? '<span class="dot ok"></span>Claude w aplikacji słucha' : '<span class="dot bad"></span>Claude w aplikacji nie słucha'
   if (S) {
@@ -498,3 +514,5 @@ function openWizard () {
   if (!S.app.configured || !S.bot.owner || (!S.server.host && !S.server.lan)) openWizard() // przy pierwszym uruchomieniu trzeba skonfigurować
   else ping()
 })()
+
+$('btn-lessons-clear').onclick = async () => { await claude.invoke('lessons:clear'); $('lessons').dataset.k = ''; addLog('Lekcje wyczyszczone – bot zaczyna od nowa.') }

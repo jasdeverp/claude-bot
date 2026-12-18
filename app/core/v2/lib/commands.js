@@ -84,6 +84,7 @@ function createCommands (ctx) {
     if (ctx._asker && !U.isOwner(ctx._asker)) return 'Komend używam tylko na polecenie ' + U.owner() + '.'
     ctx.chat.cmd(m[2].trim()); return 'Wysłane: /' + m[2].trim()
   })
+  on(/^(jak nam idzie|etap gry|jak idzie gra|gdzie jeste[śs]my w grze|jak nam posz[łl]o)\??$/iu, () => ctx.gameStage ? ctx.gameStage().text : false)
   on(/^(wersja|jaka wersja|jak[aą] masz wersj[eę])\??$/iu, () => 'Mam wersję ' + (ctx.appVersion || 'nieznaną') + '.')
   on(/^(pomoc|co umiesz|komendy|help)\??$/iu, () => 'Rozumiem od razu: chodź, czekaj, stop, rób swoje, przyjdź, co robisz, co masz, zbierz drewno [ile] [gatunek], zrób kilof, jedz, śpij, tu jest baza, wracaj do bazy, zapamiętaj miejsce X, idź do X, tu jest twoje łóżko, to moje łóżko, to mój dom, jakie pokoje, co się zmieniło, kop schody w dół, usuń bloki robocze, zniszcz/rozwal (dom), zaatakuj. Resztę po prostu napisz — pomyślę.')
 
@@ -91,7 +92,7 @@ function createCommands (ctx) {
   on(/^(tu jest baza|to (jest )?nasza baza|ustaw baz[eę]|pilnuj tu)(?![\p{L}\d])/iu, () => { world.setBase(ownerSpot(), ctx._asker || U.owner()); return 'OK, to nasza baza — pilnuję jej.' })
   on(/^(wracaj do bazy|do bazy|wr[óo][ćc] do bazy|id[źz] do bazy)(?![\p{L}\d])/iu, () => { const b = world.base(); if (!b) return 'Nie mam jeszcze bazy — powiedz „tu jest baza”.'; brain.add('goto', { pos: U.arr(b), range: 2, name: 'baza' }, L()); return 'Wracam do bazy.' })
   on(/^(zapami[ęe]taj|zapisz) miejsce (.+)$/iu, (m) => { world.setPlace(m[2].trim(), ownerSpot().floored()); return `Zapamiętałem miejsce „${m[2].trim()}”.` })
-  on(/^(id[źz]|chod[źz]|wr[óo][ćc]) (do|na) (.+)$/iu, (m) => { const p = world.place(m[3]); if (!p) return false; brain.add('goto', { pos: p.pos, range: 2, name: p.name }, L()); return 'Idę: ' + p.name + '.' })
+  on(/^(id[źz]|chod[źz]|wr[óo][ćc]) (do|na) (.+)$/iu, (m) => { const p = world.place(m[3]); if (!p) return false; if (p.ask) return p.ask; brain.add('goto', { pos: p.pos, range: 2, name: p.name }, L()); return 'Idę: ' + p.name + '.' })
   on(/(tu|tutaj|to)( jest)? (twoje|dla ciebie) (łóżko|lozko)|^twoje (łóżko|lozko)/iu, () => {
     const b = ctx.bot.findBlock({ matching: (x) => ctx.bot.isABed(x) && !world.isOwnerBed(x.position), maxDistance: 6, point: ownerSpot() })
     if (!b) return 'Nie widzę wolnego łóżka obok ciebie.'
@@ -123,6 +124,13 @@ function createCommands (ctx) {
     const l = world.changes({ near: U.arr(ownerSpot()), r: 24, n: 8, since: Date.now() - 6 * 3600e3 })
     if (!l.length) return 'W okolicy nic się nie zmieniło (ostatnie 6 h).'
     return l.map(e => `${U.hhmm(e.t)} ${e.who}: ${e.from}→${e.to} ${e.p.join(' ')}${e.why ? ' (' + e.why + ')' : ''}`).slice(-5).join(' | ')
+  })
+
+  // „tu jest dom kowala”, „tutaj jest kuźnia w wiosce Gugunule”, „to dom Janka” – miejsce z wioską, bez pytania „gdzie?”
+  on(/^(?:tu|tutaj|to)(?: jest| to)? ((?:dom|domek|chat[aka]|ku[źz]nia|piekarnia|ko[śs]ci[óo][łl]|wie[żz]a|stajnia|farma|sklep|biblioteka|zamek|port|kopalnia|magazyn|warsztat|plac|studnia|most|ratusz)(?: [\p{L}\d-]+){0,2}?)(?: w (?:wiosce|mie[śs]cie|wsi|osadzie) (.+?))?[.!]*$/iu, (m) => {
+    if (!owner()) return 'Miejsca zapisuje tylko ' + U.owner() + '.'
+    const r = world.addSpot(m[1], ownerSpot(), m[2])
+    return `Zapamiętałem: ${r.label}` + (r.town ? ` (${r.town})` : '') + '. Jak powiesz „idź do …” – wiem, które.'
   })
 
   // --- zadania ---
@@ -202,7 +210,7 @@ function createCommands (ctx) {
   on(/^gdzie (jest|s[ąa]|znajd[ęe]|widzia[łl]e[śs]) (.+?)\??$/iu, (m) => {
     const q = m[2].toLowerCase().replace(/^(jaka[śs]|jaki[śs]|najbli[żz]sz\p{L}*) /u, '')
     const st = world.structures().filter(x => x.name.includes(q.slice(0, 5))); if (st.length) return st.slice(0, 3).map(x => `${x.name}: ${x.pos.join(' ')} (${x.dist} bl.)`).join(' | ')
-    const p = world.place(q); if (p) return `${p.name}: ${p.pos.join(' ')}`
+    const p = world.place(q); if (p) return p.ask || `${p.name}: ${p.pos.join(' ')}`
     const MAP = { skrzyni: 'chest', skrzynia: 'chest', stół: 'crafting_table', stol: 'crafting_table', piec: 'furnace', łóżko: '.*_bed', lozko: '.*_bed', żelazo: '(deepslate_)?iron_ore', zelazo: '(deepslate_)?iron_ore', diament: '(deepslate_)?diamond_ore', węgiel: '(deepslate_)?coal_ore', wegiel: '(deepslate_)?coal_ore', drzwi: '.*_door' }
     const key = Object.keys(MAP).find(k => q.startsWith(k.slice(0, 4))); if (!key) return false
     const f = world.findKnown(new RegExp('^' + MAP[key] + '$'), { n: 3 })

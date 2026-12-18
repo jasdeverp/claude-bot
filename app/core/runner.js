@@ -127,7 +127,8 @@ class BotRunner extends EventEmitter {
     const info = {
       state: this.state, auto: this.auto, world: this._worldKey, todo,
       mind: Object.assign({ provider: cfg.ai.provider, claudeListening: st.listening, thinker: Thinker.activeFor(cfg.ai), thinking: !!(this.thinker && this.thinker.busy) }, this._modelState(cfg.ai)),
-      dev: this.devMode, code: this.codeInfo, lab: cfg.lab || {}
+      dev: this.devMode, code: this.codeInfo, lab: cfg.lab || {},
+      lessons: this.store ? (this.store.get('lekcje', () => ({ list: [] })).list || []).slice(-6).reverse().map(x => ({ what: x.what, why: x.why, n: x.n || 1 })) : []
     }
     if (c && b && b.entity && this.state === 'online') {
       const brief = c.brain.brief()
@@ -138,7 +139,8 @@ class BotRunner extends EventEmitter {
         players: Object.keys(b.players), owner: c.ownerName(),
         places: { base: P.base, beds: P.beds, named: Object.keys(P.named || {}), chests: Object.keys(P.chests || {}).length, farm: P.farm || null },
         buildings: c.world.buildings().map(x => ({ id: x.id, name: x.name, owner: x.owner, status: x.status })).slice(0, 12),
-        plugins: c.hot ? c.hot.list().map(p => p.name) : []
+        plugins: c.hot ? c.hot.list().map(p => p.name) : [],
+        stage: c.gameStage ? (() => { try { const g = c.gameStage(); return { day: g.day, behind: g.behind, missing: g.missing, text: g.text } } catch (e) { return null } })() : null
       })
     }
     return info

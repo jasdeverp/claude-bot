@@ -992,6 +992,7 @@ function createActions (ctx) {
   }
   A.eatWhileWalking = (sig, food) => eatHeld(sig, food, true)
 
+  const RAW_COOK = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', cod: 'cooked_cod', salmon: 'cooked_salmon', potato: 'baked_potato', rabbit: 'cooked_rabbit' }
   A.eat = async (sig, a) => {
     const foods = items().filter(i => FOOD_RE.test(i.name) && !BAD_FOOD_RE.test(i.name))
     const pref = (n) => /golden/.test(n) ? (a && a.urgent ? -1 : 9) : /^cooked_|bread|baked_potato|pie|stew|golden_carrot/.test(n) ? 0 : 5
@@ -1002,6 +1003,13 @@ function createActions (ctx) {
     }
     const f = foods[0]; if (!f) return fail('nie mam nic do jedzenia (ani w znanych skrzyniach)', { blocked: { kind: 'food' } })
     if (bot.food >= 20 && !(a && a.urgent)) return { ok: true, already: true }
+    // lepsza opcja domyślnie: surowe mięso/ryba/ziemniak → najpierw upiecz (2–3× więcej najedzenia), chyba że głód pilny
+    const cooked = RAW_COOK[f.name]
+    if (cooked && !(a && a.urgent) && bot.food > 6 && !(a && a.noCook) && (A.count(/^(coal|charcoal)$/) || A.count(/_planks$/) >= 2 || A.count(/_log$|_stem$/))) {
+      step('najpierw piekę ' + f.name)
+      const r = await A.smelt(sig, { item: cooked, count: Math.min(A.count(f.name), 8), wait: true }).catch(e => { U.check(sig); return { ok: false, why: e.message } })
+      if (r && r.ok && A.count(cooked)) return A.eat(sig, Object.assign({}, a, { noCook: true }))
+    }
     step('jem ' + f.name)
     return eatHeld(sig, f, false)
   }

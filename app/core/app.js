@@ -17,6 +17,8 @@ function setup (env) {
   // repozytorium aktualizacji wpisane na stałe (starsze ustawienia mogły mieć puste pole)
   if (!S().app.updateRepo) env.saveSettings({ ...S(), app: { ...S().app, updateRepo: 'piotrekkulik2014-byte/claude-bot' } })
   if (S().ai && S().ai.provider === 'chatgpt-app') env.saveSettings({ ...S(), ai: { ...S().ai, provider: 'ollama', model: (S().ai.models || {}).ollama || S().ai.model } }) // tryb ChatGPT był tylko na kanale Jasia
+  // 3.0.0: nowe jądro włączone raz przy aktualizacji (planer celów, kanały akcji, trasy jądra 3.0); w Alfie da się wyłączyć
+  if (!(S().lab || {}).v3) env.saveSettings({ ...S(), lab: { ...(S().lab || {}), v3: true, goals29: true, channels29: true, kernel30: true } })
   const runner = new BotRunner(S, { dataDir: env.dataDir, devMode: env.devMode, codeInfo: env.codeInfo })
   // numer instalacji aplikacji (claudeShell) – rośnie tylko, gdy aktualizacja wymaga zainstalowania aplikacji od nowa
   const shellPkg = (() => { try { return require.main.require('./shell/code').PKG } catch (e) { return {} } })()
@@ -81,6 +83,7 @@ function setup (env) {
     }
   })
   handle('tasks:add', (e, text) => runner.addTask(text))
+  handle('lessons:clear', () => { if (runner.store) { runner.store.get('lekcje', () => ({ list: [] })).list = []; runner.store.mark('lekcje') } return true })
   handle('tasks:remove', (e, id) => { runner.removeTask(id); return true })
   handle('tasks:run', (e, id) => runner.runTaskNow(id))
   handle('bridge:open', () => shell.openPath(bridge.ensure(S().ai)))

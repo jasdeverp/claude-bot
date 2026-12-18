@@ -3,17 +3,20 @@
 #   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
-rodzaj: aktualizacja
+rodzaj: duza
 
-# Co nowego
-- Najlepsze z kanału Jasia (3.0.x), przejrzane i poprawione: ucieczka z zamknięcia (też z wodą przy nogach), odwrót przed grupą potworów, pierwsze łóżko z wełny (strzyże owce, zostawia min. 2), syk creepera rozpoznawany z pakietu
-- Powrót po rzeczy po śmierci: liczy też założoną zbroję, nie myli podniesionych rzeczy z utraconymi; przed powrotem znów bierze broń, zbroję i jedzenie ze skrzyń
-- Przepisy: wybiera wariant, do którego brakuje najmniej (koniec z „potrzebuję blackstone'u”); szuka materiałów coraz dalej (48 → 96 → 160 bloków)
-- Kopanie: koniec kopania dopiero po potwierdzeniu serwera, czas w tickach z zapasem
-- Ollama: polecany model dla Twojego Maca z przyciskiem „Pobierz model”, odpowiedzi w ściśle określonym formacie, krótszy stan gry dla małych modeli
-- Nowe polecenia: „zrób kilof / kamienną siekierę / żelazny miecz…”, „wykop się na powierzchnię”
-- Alfa: planer celów, harmonogram akcji (je w marszu, tarcza przy budowie), jądro 3.0 (krótkie trasy, schody na powierzchnię), narzędzia Ollamy
-- Podgląd „co widzi AI”: wybór szybkości odświeżania mapy, bez zawieszania bota
-- Instalator .dmg w wydaniach
-- Poprawka: odruch „uwięzienia” nie przerywa już kopania schodów i jaskiń
-- Usunięte: tryb ChatGPT (tylko podgląd i czat), „śmierć bota” (/kill), stara lista wersji algorytmów w Alfie
+# Co nowego – Claude Bot 3.0 (nowe jądro)
+- Nowe jądro domyślnie włączone: planer celów (brak materiału, narzędzia, paliwa, drogi → sam rozwiązuje i wznawia), harmonogram akcji (je w marszu, tarcza przy budowie), krótkie trasy i wyjście na powierzchnię. Każde da się wyłączyć w Alfie
+- Walka: zawsze nosi siekierę i miecz (sam je robi, najpierw siekierę); na jednego wroga siekiera, na wroga z mieczem i na grupę miecz; ciosy krytyczne
+- Obrona przed graczami: pierwszy cios = „mógł to być przypadek”, drugi = broni się (ciebie nigdy nie zaatakuje); zabity jednym ciosem prosi o zwrot rzeczy, odmowa albo śmiech = atak. Przełącznik w Zachowaniu (wyłączony – odchodzi i ostrzega)
+- Mapa wiedzy: tabela broni (obrażenia, szybkość, wytrzymałość) i mobów (życie, ataki, jak walczyć) dla modelu AI
+- Miejsca głosem: „tu jest dom kowala”, „tu jest kuźnia w wiosce Gugunule”, „to dom Janka” – „idź do kuźni” bez pytania, gdy jedna; kilka → najpierw wioska, w której jesteś, potem 500 bloków, dopiero potem „które?”
+- Gotuje domyślnie: surowe mięso najpierw piecze, potem je
+- Z małym życiem najpierw się leczy, dopiero potem idzie sprzątać albo po drewno
+- Sprzątanie uczciwe: tylko swoje bloki, które dalej są takie, jak je postawił; status mówi, co i gdzie zabiera; tylko przy bazie
+- Mówi, co podniósł („+10 white wool do ekwipunku”) i dziękuje za rzeczy od gracza („O, dzięki, Piotrek!”)
+- Etap gry: „jak nam idzie” – dzień, co mamy, czego brakuje; raz dziennie podpowiada, gdy jesteśmy w tyle
+- Myśli w bezpiecznym miejscu: w nocy albo przy wrogach idzie do domu, kiedy model się zastanawia
+- Lekcje: pamięta, co się nie udało i dlaczego, i podaje to modelowi, żeby nie powtarzał błędów
+- Ollama: mapa umiejętności z przykładami i typowymi błędami
+- Aplikacja: paski życia i głodu, karta „Etap gry i lekcje”, „polecane” przy Aplikacji Claude, przełączniki: sadzenie drzew, obrona przed graczami, meldunki o rzeczach; świeższy wygląd

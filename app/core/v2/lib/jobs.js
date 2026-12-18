@@ -343,7 +343,8 @@ async function chopTree (ctx, job, sig, tree) {
   // sadzonka w miejscu pnia
   const sap = act.findItem(tree.species + '_sapling')
   const under = bot.blockAt(tree.base.offset(0, -1, 0)); const at = bot.blockAt(tree.base)
-  if (sap && under && /dirt|grass_block|podzol/.test(under.name) && at && at.name === 'air') await act.place(sig, { pos: U.arr(tree.base), item: sap.name, tag: 'sadzonka' }, job).catch(() => {})
+  const replant = ((ctx.settings && ctx.settings().behavior) || {}).replant !== false // przełącznik w aplikacji
+  if (replant && sap && under && /dirt|grass_block|podzol/.test(under.name) && at && at.name === 'air') await act.place(sig, { pos: U.arr(tree.base), item: sap.name, tag: 'sadzonka' }, job).catch(() => {})
   return left.length && left.length === logs.length ? { ok: false, why: 'nie dosięgam kłód' } : { ok: true }
 }
 /** Skok + blok pod siebie (rusztowanie, zapisane jako robocze). */
@@ -432,12 +433,16 @@ J.cleanup = {
     for (let pass = 0; pass < 4; pass++) {
       // nie ruszaj: pieca, który jeszcze piecze; bloków planu domu (keep); w budowli – niczego poza ziemią (rusztowanie jest z ziemi)
       const keep = job.args.keep ? new Set(job.args.keep) : null
-      const list = ctx.world.myTempBlocks(job.args.since).filter(e => { const k = e.p.join(','); return !fur[k] && !failed.has(k) && !(keep && keep.has(k)) && !(ctx.world.buildingAt(e.p, 0) && !/dirt/.test(e.to || '')) })
+      const near = job.args.near ? U.v(job.args.near) : null
+      const list = ctx.world.myTempBlocks(job.args.since).filter(e => { const k = e.p.join(','); return !fur[k] && !failed.has(k) && !(keep && keep.has(k)) && !(ctx.world.buildingAt(e.p, 0) && !/dirt/.test(e.to || '')) && (!near || U.v(e.p).distanceTo(near) <= (job.args.r || 48)) })
       if (!list.length) break
       bad = []
       if (!pass) ctx.act.planWork(list.map(e => e.p), job)
       for (const e of list.sort((a, b) => b.p[1] - a.p[1])) {
         U.check(sig)
+        // uczciwie: tylko blok, który nadal jest tym, co sam postawiłem; status mówi dokładnie, co i gdzie
+        const now = ctx.bot.blockAt(U.v(e.p)); if (now && now.name !== e.to) { failed.add(e.p.join(',')); continue }
+        ctx.brain.step(`zabieram swój blok roboczy: ${e.to} na ${e.p.join(' ')}${e.why ? ' (' + e.why + ')' : ''}`)
         let r = await ctx.act.dig(sig, { pos: e.p, collect: true }, Object.assign({}, job, { grants: { digDown: true } }))
         await U.sleep(10) // 1/100 s na pewność
         const still = ctx.bot.blockAt(U.v(e.p)); if (r.ok && still && still.name === e.to) r = await ctx.act.dig(sig, { pos: e.p, collect: true }, Object.assign({}, job, { grants: { digDown: true } }))

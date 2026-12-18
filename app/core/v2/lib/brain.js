@@ -348,6 +348,14 @@ function createBrain (ctx) {
   }
   function failJob (j, why, res) {
     B.lastFail = { label: j.label, why, t: Date.now() }
+    // lekcja na przyszłość (bez przerwań i anulowań): ta sama porażka liczona razem, max 30 ostatnich
+    if (why && !/przerw|anulow|stop od|wyłączam/.test(why)) {
+      const L = store.get('lekcje', () => ({ list: [] })); const key = j.kind + '|' + String(why).slice(0, 80)
+      const old = L.list.find(x => x.key === key)
+      if (old) { old.n = (old.n || 1) + 1; old.t = Date.now(); L.list.splice(L.list.indexOf(old), 1); L.list.push(old) } else L.list.push({ key, what: j.label, why: String(why).slice(0, 160), n: 1, t: Date.now() })
+      if (L.list.length > 30) L.list.splice(0, L.list.length - 30)
+      store.mark('lekcje')
+    }
     endJob(j, 'nieudane', why, res)
     // zadania, które bot zaczął sam (sen, jedzenie): mów o porażce najwyżej raz na 5 min, żeby nie spamować
     const quiet = j.by === 'bot' && Date.now() - (B.lastFailSay[j.kind] || 0) < 300000

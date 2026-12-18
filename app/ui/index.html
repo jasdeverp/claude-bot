@@ -32,6 +32,10 @@
         <div class="card-title">Bot</div>
         <div class="big" id="bot-state">Offline</div>
         <div class="muted" id="bot-detail">—</div>
+        <div class="bars hidden" id="bot-bars">
+          <div class="bar hp"><span id="bar-hp"></span></div>
+          <div class="bar food"><span id="bar-food"></span></div>
+        </div>
         <div class="row">
           <button class="primary" id="btn-start">Dołącz teraz</button>
           <button id="btn-stop">Wyjdź</button>
@@ -52,13 +56,18 @@
       </div>
     </div>
 
-    <div class="cards two">
+    <div class="cards three">
       <div class="card">
         <div class="card-title">Co robię</div>
         <div class="big small-big" id="doing">—</div>
         <div class="muted" id="doing-detail">—</div>
         <ul class="mini" id="queue"></ul>
         <div class="row"><button id="btn-selftest">Autotest</button><span class="muted" id="selftest"></span></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Etap gry i lekcje <button class="link right" id="btn-lessons-clear">zapomnij lekcje</button></div>
+        <div class="stage" id="stage">—</div>
+        <ul class="mini" id="lessons"></ul>
       </div>
       <div class="card">
         <div class="card-title">Pamięć świata <span class="muted right" id="world-key"></span></div>
@@ -101,7 +110,7 @@
     <h1>Model AI</h1>
     <div class="providers">
       <label class="prov"><input type="radio" name="provider" value="ollama"><div><b>Lokalny (Ollama)</b><small>Gemma, Qwen, Llama… za darmo, offline</small></div></label>
-      <label class="prov"><input type="radio" name="provider" value="claude-app"><div><b>Aplikacja Claude</b><small>Twoja subskrypcja, bez klucza API</small></div></label>
+      <label class="prov"><input type="radio" name="provider" value="claude-app"><div><b>Aplikacja Claude <span class="badge">polecane</span></b><small>Twoja subskrypcja, bez klucza API</small></div></label>
       <label class="prov"><input type="radio" name="provider" value="anthropic"><div><b>Claude API</b><small>klucz z console.anthropic.com</small></div></label>
       <label class="prov"><input type="radio" name="provider" value="openai"><div><b>API zgodne z OpenAI</b><small>OpenAI, OpenRouter, Groq, LM Studio</small></div></label>
     </div>
@@ -193,6 +202,9 @@
       <label class="switch"><input type="checkbox" id="statusMessages"><span></span> Meldunki: „słyszę”, „zaczynam”, „jak idzie”, „gotowe” – zawsze wiesz, że bot usłyszał</label>
       <h3>Praca</h3>
       <label class="switch"><input type="checkbox" id="idleWork"><span></span> Bez zadań robi coś pożytecznego (lista, chleb, farma, skrzynia, dom, drewno)</label>
+      <label class="switch"><input type="checkbox" id="replant"><span></span> Sadzi drzewa w miejsce ściętych</label>
+      <label class="switch"><input type="checkbox" id="selfDefense"><span></span> Broni się przed graczami (pierwszy cios to „przypadek”, ciebie nigdy nie zaatakuje); wyłączone – odchodzi i ostrzega</label>
+      <label class="switch"><input type="checkbox" id="itemMessages"><span></span> Mówi, co podniósł („+10 białej wełny”) i dziękuje za rzeczy od gracza</label>
       <label>Wraca bliżej ciebie, gdy odejdzie dalej niż (bloków) <input id="leashFar" type="number" min="20" max="500"></label>
       <label>Przy budowie zapisuj postęp co tyle bloków (1 = każdy blok: najdokładniej, trochę wolniej) <input id="checkpointEvery" type="number" min="1" max="20"></label>
       <h3>Myślenie</h3>
@@ -281,7 +293,7 @@
         <span class="hidden" id="w-ollama-rec"><span id="w-ollama-rec-text"></span> <button type="button" id="w-ollama-rec-pull">Pobierz model</button></span>
         <span class="muted" id="w-ollama-rec-status" role="status"></span>
       </div>
-      <label class="prov"><input type="radio" name="w-provider" value="claude-app"><div><b>Aplikacja Claude</b><small>Twoja subskrypcja, bez klucza</small></div></label>
+      <label class="prov"><input type="radio" name="w-provider" value="claude-app"><div><b>Aplikacja Claude <span class="badge">polecane</span></b><small>Twoja subskrypcja, bez klucza</small></div></label>
       <label class="prov"><input type="radio" name="w-provider" value="later"><div><b>Ustawię później</b><small>API (Claude/OpenAI) skonfigurujesz w zakładce Model AI</small></div></label>
     </div>
 

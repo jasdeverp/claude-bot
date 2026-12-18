@@ -1,4 +1,5 @@
 'use strict'
+const U3 = (p) => require('./v2/lib/util').v(p)
 // MYŚLICIEL — myśląca część bota, gdy nie słucha Claude z aplikacji (Ollama, API zgodne z OpenAI, Claude API).
 // Robi to samo co Claude przez cb.py: dostaje te same zdarzenia (rozmowa, porażka zadania, punkt z listy,
 // wynik swojego zadania) i odpowiada tymi samymi operacjami (plan, zadanie, zapytanie o świat, say).
@@ -26,12 +27,31 @@ const OLLAMA_REPLY = {
   required: ['say', 'ops', 'done']
 }
 
+// MAPA DLA OLLAMY: małe modele gubią się w długim opisie – krótka lista umiejętności, każda z jednym przykładem,
+// typowe błędy i co wtedy zrobić. Tylko dla dostawcy „ollama”.
 const OLLAMA_EXAMPLES = `
-Examples for local models:
-- "Potrzebuję 4 pochodni": {"say":"Robię pochodnie.","ops":[{"op":"do","do":"craft","item":"torch","count":4}],"done":true}
-- "Gdzie jest żelazo?": {"say":"","ops":[{"op":"query","q":"find","name":"iron_ore"}],"done":false}
-- "Zanieś rzeczy do bazy" with no known base: {"say":"","ops":[{"op":"query","q":"places"}],"done":false}
+SKILLS MAP (one example each – copy the shape exactly):
+- craft:   "zrób 4 pochodnie" → {"say":"Robię pochodnie.","ops":[{"op":"do","do":"craft","item":"torch","count":4}],"done":true}
+- collect: "zbierz drewno" → {"say":"Idę po drewno.","ops":[{"op":"job","kind":"collect","args":{"count":16}}],"done":true}
+- goto:    "idź do bazy" → {"say":"Idę.","ops":[{"op":"job","kind":"goto","args":{"name":"baza"}}],"done":true}
+- build:   "zbuduj dom" → {"say":"Buduję dom.","ops":[{"op":"job","kind":"build","args":{"plan":"dom"}}],"done":true}
+- smelt:   "upiecz mięso" → {"say":"Piekę.","ops":[{"op":"do","do":"smelt","item":"cooked_beef","count":4}],"done":true}
+- find:    "gdzie jest żelazo?" → {"say":"","ops":[{"op":"query","q":"find","name":"iron_ore"}],"done":false}
+- places:  "zanieś rzeczy do bazy" (base unknown) → {"say":"","ops":[{"op":"query","q":"places"}],"done":false}
+- chat:    "jak się masz?" → {"say":"Dobrze, kopię sobie. A ty?","ops":[],"done":true}
+COMMON ERRORS → WHAT TO DO:
+- "nie mam: X" / "brakuje: X" → collect or craft X first, then repeat the step.
+- "do X potrzebuję kilofa" → craft wooden_pickaxe (or stone_pickaxe), then dig again.
+- "nie dochodzę" → pick a closer position or ask where it is.
+- the same error twice → stop and tell the player exactly what is missing.
+Item names are Minecraft ids in English (oak_log, cobblestone, iron_ingot), never Polish.
 `
+
+// LEKCJE: co się wcześniej nie udało i dlaczego (pamięć bota) – żeby model nie powtarzał tych samych błędów
+function lessons (c) {
+  const L = c.store ? (c.store.get('lekcje', () => ({ list: [] })).list || []).slice(-8) : []
+  return L.length ? 'LESSONS (earlier failures – avoid repeating):\n' + L.map(x => `- ${x.what}: ${x.why}${x.n > 1 ? ' (×' + x.n + ')' : ''}`).join('\n') : ''
+}
 
 function systemPrompt (c, cfg) {
   const name = c.bot.username
@@ -71,7 +91,8 @@ RULES
 6. If a "think" event says a job failed: find the CAUSE and fix it as a chain problem → solution (e.g. no pickaxe → craft one → no planks → chop a tree). If a solution has its own problem, solve that too. Never repeat an action that just failed the same way; if you notice you are going in circles, stop and say exactly what is needed.
 8. Always tell the player what is happening: in your FIRST reply to a request put a short "say" (what you will do, e.g. "Jasne, stawiam ogrodzenie wokół pola."). The bot itself announces the start, progress and end of your jobs, so after that only speak when you add something new (a result, a problem, a question).
 ${t.enabled ? THINK_HINT[t.level] || THINK_HINT.medium : ''}
-${cfg.ai.provider === 'ollama' ? OLLAMA_EXAMPLES : ''}
+${cfg.ai.provider === 'ollama' ? OLLAMA_EXAMPLES : '\nKNOWLEDGE\n' + require('./v2/lib/knowledge').describe()}
+${lessons(c)}
 ${cfg.ai.customPrompt ? 'Extra instructions from the owner:\n' + cfg.ai.customPrompt : ''}`
 }
 
@@ -173,9 +194,24 @@ class Thinker {
     ].filter(Boolean).join('\n')
   }
 
+  // MYŚLENIE W BEZPIECZNYM MIEJSCU: model myśli kilka–kilkanaście sekund; jeśli jest noc albo wrogowie blisko, a bot nic
+  // nie robi – idzie do najbliższego swojego domu/bazy (nie zdąży – trudno). Odruchy i walka działają dalej.
+  safeSpot () {
+    const c = this.c; const bot = c.bot
+    if (!bot.entity || c.brain.isBusy() || c.creative()) return
+    const foes = Object.values(bot.entities).filter(e => c.combat.isEnemy(e) && e.position.distanceTo(bot.entity.position) < 16).length
+    if (!c.isNight() && !foes) return
+    if (c.world.buildingAt(bot.entity.position, 0)) return
+    const homes = c.world.buildings().filter(b => b.made === 'Claude' && b.status === 'gotowy' && b.origin).map(b => U3(b.origin).offset(2, 1, 2))
+    const base = c.world.base()
+    const spot = homes.concat(base ? [base] : []).map(p => ({ p, d: p.distanceTo(bot.entity.position) })).filter(x => x.d < 64).sort((a, b) => a.d - b.d)[0]
+    if (spot) c.brain.add('goto', { pos: [spot.p.x, spot.p.y, spot.p.z], range: 1 }, { by: 'bot', for: 'ja', why: 'myślę w bezpiecznym miejscu', label: 'idę w bezpieczne miejsce, żeby pomyśleć' })
+  }
+
   async handle (item) {
     const c = this.c
     const cfg = this.getCfg()
+    try { this.safeSpot() } catch (e) {}
     const ai = this.aiConfig()
     const thread = item.thread || { player: item.player || (item.ev && item.ev.player) || null, history: [] }
     const ev = Object.assign({}, item.ev); delete ev.situation; delete ev.state; delete ev.recent; delete ev.seq; delete ev.source
