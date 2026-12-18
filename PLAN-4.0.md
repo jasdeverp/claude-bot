@@ -1,4 +1,4 @@
-# Plan: Claude Bot 4.0.0 – własny silnik
+# Plan: Craftmate 4.0.0 – własny silnik
 
 ## Zasada drogi 3.x → 4.0
 Jądro 3.0 zostaje takie, jakie jest. Wersje 3.x **ulepszają, przyspieszają i uczą** bota – bez przebudowy jądra
@@ -9,8 +9,9 @@ Statusy: ✅ wydane · następna (potwierdzona) · plan (planowane – może si�
 |---|---|---|
 | 3.0 | Nowe jądro (planer celów, kanały akcji, trasy), walka i obrona, mapa wiedzy, miejsca głosem, lekcje | ✅ |
 | 3.1 | **Bot uczy się w grze**: biblioteka umiejętności (udane plany → gotowe wzory dla modelu), lekcje z porażek, dziennik decyzji pod przyszły model; **Aplikacja 2.0**: motywy, ikony, animacje, nowe zakładki | ✅ |
-| 3.2 | **Craftmate**: nowa nazwa (zamiast „Claude Bot” – Claude to nazwa Anthropic), nowy wygląd, zakładki ułożone wg testu (quiz: 2/12 trafień → przebudowa), 8 motywów, języki PL/EN/DE/ES, nowy kreator | ✅ |
-| 3.3 | **Optymalizacja** (następna): profiler (ile ms zjada każdy moduł na tick), rzadsze i mniejsze skany świata, szybsze szukanie bloków, mniej zbędnej pracy | plan |
+| 3.2 | **Craftmate**: nowa nazwa (Claude to nazwa Anthropic), nowy wygląd, zakładki ułożone wg testu (quiz: 2/12 trafień → przebudowa), 8 motywów, języki PL/EN/DE/ES, nowy kreator | ✅ |
+| 3.2.1 | Koniec starej nazwy (sama przenosi ustawienia i dane), nowa ikona, ładny instalator .dmg, więcej personalizacji, nowy podgląd | ✅ |
+| 3.3 | **Optymalizacja** (następna – szczegóły w [PLAN-3.3.md](PLAN-3.3.md)): pomiary każdego modułu, jeden wspólny tick, szybsze szukanie bloków, rzadsze skany, cele liczbowe | następna |
 | 3.4 | **Niezawodność**: test na prawdziwym serwerze przy każdym wydaniu (GitHub Actions), przycisk „Zgłoś problem” (dziennik + zdarzenia + zdjęcie) | plan |
 | 3.5 | **Windows** (instalator .exe, te same aktualizacje), potem Linux | plan |
 | 3.6 | **Instinct++**: mały własny model tylko do grania – douczony na dzienniku decyzji (udane próby), w ustawieniach „Pobierz dodatkowy model” (eksperymentalny); test A/B z Mindcraftem (MIT) | plan |
@@ -20,7 +21,7 @@ Statusy: ✅ wydane · następna (potwierdzona) · plan (planowane – może si�
 - **Umiejętności:** każdy plan z prostych czynności, który się udał, zapisuje się jako „cel → kroki”. Model dostaje
   najczęstsze jako wzory, więc podobne rzeczy robi szybciej i rzadziej się myli. Lista w panelu („Czego się nauczył”).
 - **Lekcje:** każda porażka (bez przerwań) to lekcja „co → dlaczego”; model ich nie powtarza.
-- **Dziennik decyzji:** `claude-pamiec/nauka/decyzje.jsonl` – sytuacja → odpowiedź → wynik. To paliwo dla Instinct++:
+- **Dziennik decyzji:** `pamiec/nauka/decyzje.jsonl` – sytuacja → odpowiedź → wynik. To paliwo dla Instinct++:
   trening na udanych próbach (zostają tylko te, które zadziałały), potem kolejne rundy w grze.
 
 ## Pomysły (zbierane)

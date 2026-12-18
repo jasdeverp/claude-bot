@@ -1,7 +1,7 @@
-CLAUDE BOT 2 – aplikacja na Maca (Apple Silicon)
+CRAFTMATE 2 – aplikacja na Maca (Apple Silicon)
 
 INSTALACJA (Terminal)
-  cd ~/Downloads/"Claude Bot-darwin-arm64"
+  cd ~/Downloads/"Craftmate-darwin-arm64"
   xattr -cr .
   ./Zainstaluj.command
 Ustawienia z wersji 1.x zostają.
@@ -23,7 +23,7 @@ CO NOWEGO W 2.0
 - Aktualizacje-poprawki (mały plik zamiast całej aplikacji) i tryb dewelopera (zakładka Aplikacja).
 
 APLIKACJA CLAUDE JAKO MYŚLENIE (bez klucza API)
-Model AI → Aplikacja Claude → kroki z przyciskami (folder ~/ClaudeBotBridge, umiejętność, komenda).
+Model AI → Aplikacja Claude → kroki z przyciskami (folder ~/CraftmateBridge, umiejętność, komenda).
 
-Dane bota (pamięć światów, konta): ~/Library/Application Support/Claude Bot/
-Folder-most (mapy, raporty sesji, wtyczki, kod w trybie dewelopera): ~/ClaudeBotBridge
+Dane bota (pamięć światów, konta): ~/Library/Application Support/Craftmate/
+Folder-most (mapy, raporty sesji, wtyczki, kod w trybie dewelopera): ~/CraftmateBridge

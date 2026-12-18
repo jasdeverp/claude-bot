@@ -1,5 +1,5 @@
 'use strict'
-// STEROWNIK BOTA dla aplikacji (zastępuje bot.js + Claude Bot.bat ze starego projektu).
+// STEROWNIK BOTA dla aplikacji (zastępuje bot.js + Craftmate.bat ze starego projektu).
 // Łączy z serwerem (IP albo domena, offline albo konto Microsoft), składa rdzeń v2 (core.js), obsługuje folder-most
 // dla Claude'a z aplikacji i wbudowanego myśliciela (Ollama/API). W trybie „auto” sam dołącza, gdy właściciel
 // wejdzie na serwer, i wychodzi minutę po nim.

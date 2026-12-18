@@ -3,19 +3,16 @@
 #   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
-rodzaj: aktualizacja
+rodzaj: poprawka
 
-# Co nowego – Craftmate 3.2 (dawniej Claude Bot)
-- Nowa nazwa: Craftmate (Claude to nazwa Anthropic). Domyślna nazwa bota w grze: Craftmate (Twoja zapisana zostaje)
-- Zakładki ułożone od nowa po teście (quiz: tylko 2/12 rzeczy było tam, gdzie ich szukałeś):
-  - Bot: kim jest (nazwa, właściciel, imiona), charakter (własne instrukcje, notatka na dziś), czat, praca, obrona
-  - Model AI: tylko „kto i jak myśli” (dostawca, myślenie, kiedy używać modelu, zapasowy) – już nie miesza się z Botem
-  - Serwer: adres, LAN, wersja + uprawnienia (tryb kreatywny i komendy)
-  - Nowa zakładka Podgląd: strona „co widzi AI”, odświeżanie, port
-  - Aplikacja: kanał aktualizacji (main / jasdeverp, domyślnie main), konto Minecraft bota, jądro 3.0, zgłoszenia
-  - Alfa: eksperymenty, tryb dewelopera, droga do 4.0
-  - Panel: przycisk „Zgłoś błąd”, jaśniejsze „Wyślij wiadomość w grze (napisze ją bot)”
-- Języki: polski, angielski, niemiecki, hiszpański (Wygląd → Język; domyślnie jak system). Bot w grze mówi na razie po polsku
-- Motywy: 8 – Jak system, Jasny, Ciemny, Głębia (dawniej Północ), Las, Ocean, Piasek, Grafit
-- Nowy kreator: ikona przy każdym kroku, pasek postępu, jaśniejsze instrukcje (świat LAN vs serwer, jak zacząć)
-- Droga do 4.0 ze statusami: wydane / następna / planowane (plan może się zmienić); następna: 3.3 optymalizacja + ładny .dmg
+# Co nowego – Craftmate 3.2.1
+- Koniec starej nazwy: aplikacja nazywa się Craftmate.app (sama zmienia nazwę przy pierwszym starcie)
+  - ustawienia, dane i pamięć bota przenoszą się same; folder-most to teraz ~/CraftmateBridge (stara nazwa działa jako skrót)
+  - klucze API trzeba wpisać raz jeszcze (pęk kluczy macOS przypisuje je do nazwy aplikacji)
+  - w aplikacji Claude: Bot → „Zapisz umiejętność do Pobranych” i dodaj ją ponownie, potem podłącz folder ~/CraftmateBridge
+- Nowa ikona (sześcian z trawą i iskrą) – także w oknie, podglądzie i instalatorze
+- Ładny instalator .dmg: tło ze strzałką, okno dokładnie w rozmiarze tła, ostre na ekranach Retina
+- Więcej personalizacji (Wygląd → Układ): rozmiar tekstu, gęstość, zaokrąglenia, styl kart (płaskie / z cieniem / szkło),
+  własny kolor akcentu, wąski pasek boczny, pasek w kolorze akcentu, „Przywróć domyślny wygląd”
+- Podgląd „Co widzi AI” w nowym stylu: ten sam motyw, kolor i zaokrąglenia co aplikacja
+- Plan 3.3 (optymalizacja) rozpisany w PLAN-3.3.md; droga do 4.0 zaktualizowana

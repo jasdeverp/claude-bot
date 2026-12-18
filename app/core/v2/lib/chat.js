@@ -1,6 +1,6 @@
 // CZAT — jeden głos <Claude>. Wszystko, co bot mówi (on sam i Sonnet), idzie jedną kolejką:
 // max 1 wiadomość na ~1,8 s (za szybko = kick „chat_validation_failed”), bez dubli, bez słów o „mózgach”.
-// Zapamiętuje ostatnią rozmowę (claude-pamiec/rozmowa.json), żeby Sonnet miał kontekst.
+// Zapamiętuje ostatnią rozmowę (pamiec/rozmowa.json), żeby Sonnet miał kontekst.
 'use strict'
 const fs = require('fs')
 const path = require('path')

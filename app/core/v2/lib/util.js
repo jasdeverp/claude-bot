@@ -12,7 +12,7 @@ U.bus.setMaxListeners(50)
 let OWNER = { name: '', guess: null }
 
 /**
- * dirs.bridge: folder mostu dla Claude'a z aplikacji (inbox/outbox/events, widok, zdjęcia) – ~/ClaudeBotBridge
+ * dirs.bridge: folder mostu dla Claude'a z aplikacji (inbox/outbox/events, widok, zdjęcia) – ~/CraftmateBridge
  * dirs.memory: pamięć świata tego serwera (osobna dla każdego serwera)
  */
 U.init = (bridge, dirs) => {
@@ -24,7 +24,7 @@ U.init = (bridge, dirs) => {
   U.EVENTS = path.join(U.BOTDIR, 'events.jsonl')
   U.STATUS = path.join(U.BOTDIR, 'status.json')
   U.LOGF = path.join(U.BOTDIR, 'bot-log.txt')
-  U.MEM = dirs.memory || path.join(bridge, 'claude-pamiec')
+  U.MEM = dirs.memory || path.join(bridge, 'pamiec')
   for (const d of [U.BOTDIR, U.INBOX, U.OUTBOX, U.MEM]) fs.mkdirSync(d, { recursive: true })
 }
 

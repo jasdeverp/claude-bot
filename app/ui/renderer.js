@@ -24,33 +24,54 @@ document.addEventListener('keydown', (e) => {
 })
 
 // ---------- WYGLĄD: motyw, akcent, animacje (zapis w ustawieniach aplikacji, widać od razu) ----------
-const ACCENTS = { claude: ['#d97757', '#c4643f'], grass: ['#4caf50', '#3b8f3f'], diamond: ['#2bb3c0', '#1f949f'], lapis: ['#3f6fd8', '#2f59b8'], amethyst: ['#9b59d0', '#7f43b3'], redstone: ['#e0443e', '#bf302b'], gold: ['#d9a520', '#b8890f'] }
+const ACCENTS = { copper: ['#d97757', '#c4643f'], grass: ['#4caf50', '#3b8f3f'], diamond: ['#2bb3c0', '#1f949f'], lapis: ['#3f6fd8', '#2f59b8'], amethyst: ['#9b59d0', '#7f43b3'], redstone: ['#e0443e', '#bf302b'], gold: ['#d9a520', '#b8890f'] }
+const LOOK_DEF = { lang: 'auto', theme: 'auto', accent: 'copper', accentColor: '#d97757', motion: true, scale: 'm', density: 'normal', corners: 'normal', surface: 'soft', slimSide: false, tintSide: false }
+const SCALE = { s: 0.92, m: 1, l: 1.1, xl: 1.22 }
+const darker = (hex) => { const n = parseInt(hex.slice(1), 16); const f = (v) => Math.max(0, Math.round(v * 0.85)); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(v => f(v).toString(16).padStart(2, '0')).join('') }
 function applyLook (app) {
-  app = app || {}
+  app = { ...LOOK_DEF, ...(app || {}) }
+  if (app.accent === 'claude') app.accent = 'copper' // stara nazwa akcentu (przed Craftmate)
   const root = document.documentElement
-  root.dataset.theme = app.theme || 'auto'
-  const a = ACCENTS[app.accent] || ACCENTS.claude
+  root.dataset.theme = app.theme
+  const own = /^#[0-9a-f]{6}$/i.test(app.accentColor || '') ? app.accentColor : '#d97757'
+  const a = app.accent === 'custom' ? [own, darker(own)] : (ACCENTS[app.accent] || ACCENTS.copper)
   root.style.setProperty('--accent', a[0]); root.style.setProperty('--accent-2', a[1])
+  const sw = $('acc-custom-sw'); if (sw && app.accent === 'custom') sw.style.setProperty('--sw', own)
   root.classList.toggle('no-motion', app.motion === false)
+  root.style.zoom = SCALE[app.scale] || 1
+  root.dataset.density = app.density; root.dataset.corners = app.corners; root.dataset.surface = app.surface
+  root.classList.toggle('slim-side', !!app.slimSide); root.classList.toggle('tint-side', !!app.tintSide)
   const sys = (navigator.language || 'pl').slice(0, 2)
-  const lang = !app.lang || app.lang === 'auto' ? (['pl', 'en', 'de', 'es'].includes(sys) ? sys : 'pl') : app.lang
+  const lang = app.lang === 'auto' ? (['pl', 'en', 'de', 'es'].includes(sys) ? sys : 'pl') : app.lang
   if (window.i18n) window.i18n.set(lang)
 }
+const RADIOS = ['lang', 'theme', 'accent', 'scale', 'density', 'corners', 'surface']
+const radio = (n) => (document.querySelector(`input[name=${n}]:checked`) || {}).value
 function fillLook (app) {
-  app = app || {}
-  const th = document.querySelector(`input[name=theme][value="${app.theme || 'auto'}"]`); if (th) th.checked = true
-  const ac = document.querySelector(`input[name=accent][value="${app.accent || 'claude'}"]`); if (ac) ac.checked = true
-  $('motion').checked = app.motion !== false
-  const lg = document.querySelector(`input[name=lang][value="${app.lang || 'auto'}"]`); if (lg) lg.checked = true
+  app = { ...LOOK_DEF, ...(app || {}) }
+  if (app.accent === 'claude') app.accent = 'copper'
+  for (const n of RADIOS) { const el = document.querySelector(`input[name=${n}][value="${app[n]}"]`); if (el) el.checked = true }
+  $('motion').checked = app.motion !== false; $('slimSide').checked = !!app.slimSide; $('tintSide').checked = !!app.tintSide
+  $('accentColor').value = app.accentColor || '#d97757'
+}
+function readLook () {
+  const look = { motion: $('motion').checked, slimSide: $('slimSide').checked, tintSide: $('tintSide').checked, accentColor: $('accentColor').value }
+  for (const n of RADIOS) look[n] = radio(n) || LOOK_DEF[n]
+  return look
 }
 async function saveLook () {
-  const look = { lang: (document.querySelector('input[name=lang]:checked') || {}).value || 'auto', theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'auto', accent: (document.querySelector('input[name=accent]:checked') || {}).value || 'claude', motion: $('motion').checked }
+  const look = readLook()
   applyLook(look)
   S = { ...S, app: { ...S.app, ...look } }
   await claude.saveSettings(S); S = await claude.getSettings()
 }
-document.querySelectorAll('input[name=theme], input[name=accent], input[name=lang]').forEach(i => i.addEventListener('change', saveLook))
-$('motion').addEventListener('change', saveLook)
+document.querySelectorAll(RADIOS.map(n => `input[name=${n}]`).join(',')).forEach(i => i.addEventListener('change', saveLook))
+for (const id of ['motion', 'slimSide', 'tintSide']) $(id).addEventListener('change', saveLook)
+$('accentColor').addEventListener('input', () => { const c = document.querySelector('input[name=accent][value=custom]'); c.checked = true; applyLook(readLook()) })
+$('accentColor').addEventListener('change', saveLook)
+// tęczowe kółko = własny kolor: otwiera systemowy wybór koloru
+document.querySelector('.acc-custom').addEventListener('click', () => { const i = $('accentColor'); try { i.showPicker() } catch (e) { i.click() } })
+$('look-reset').addEventListener('click', async () => { fillLook({ ...LOOK_DEF, lang: radio('lang') }); await saveLook() })
 
 // ---------- DROGA DO 4.0 (odliczanie: menu + Alfa) ----------
 async function showRoad () {
@@ -119,8 +140,8 @@ function fill () {
   $('apiKey-openai').value = keys.openai || ''
   $('model-anthropic').value = models.anthropic || 'claude-haiku-5-5'
   $('model-openai').value = models.openai || 'gpt-4o-mini'
-  $('bridge-path').textContent = ai.bridgeDir || '~/ClaudeBotBridge'
-  $('dev-path').textContent = (ai.bridgeDir || '~/ClaudeBotBridge') + '/kod'
+  $('bridge-path').textContent = ai.bridgeDir || '~/CraftmateBridge'
+  $('dev-path').textContent = (ai.bridgeDir || '~/CraftmateBridge') + '/kod'
   $('aiEnabled').checked = ai.enabled !== false; $('maxRounds').value = ai.maxRounds || 6
   const th = ai.thinking || {}
   $('think-on').checked = !!th.enabled; $('think-level').value = th.level || 'medium'
@@ -178,7 +199,7 @@ function collect () {
       ...S.behavior, noPrefixOwner: chk('noPrefixOwner'), ignorePlayers: list('ignorePlayers'),
       whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), replant: chk('replant'), selfDefense: chk('selfDefense'), itemMessages: chk('itemMessages'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
     },
-    app: { ...S.app, lang: (document.querySelector('input[name=lang]:checked') || {}).value || S.app.lang, theme: (document.querySelector('input[name=theme]:checked') || {}).value || S.app.theme, accent: (document.querySelector('input[name=accent]:checked') || {}).value || S.app.accent, motion: $('motion').checked, updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007, viewRefreshMs: num('viewRefreshMs') || 3000 }
+    app: { ...S.app, ...readLook(), updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007, viewRefreshMs: num('viewRefreshMs') || 3000 }
   }
 }
 
@@ -397,7 +418,7 @@ async function fullUpdate (el) {
   if (!r.ok) { if (el) el.textContent = '✗ ' + r.error; if (r.old) claude.openUrl(bannerUrl) }
 }
 function needsReinstall (r) {
-  bannerUrl = r.url || 'https://github.com/' + (S && S.app.updateRepo || 'piotrekkulik2014-byte/claude-bot') + '/releases/latest'
+  bannerUrl = r.url || 'https://github.com/' + (S && S.app.updateRepo || 'piotrekkulik2014-byte/craftmate') + '/releases/latest'
   $('update-banner-ver').textContent = r.version ? `(jest ${r.version}${canFull ? ' – wymaga ponownego uruchomienia aplikacji' : ''})` : ''
   $('update-banner-btn').textContent = canFull ? releaseKind(codeVersion, r.version).button.replace('Dodaj poprawkę', 'Zaktualizuj') : 'Pobierz nową wersję'
   $('update-banner').classList.remove('hidden')
@@ -432,7 +453,7 @@ $('btn-update-apply').onclick = async () => {
 }
 $('btn-dev-open').onclick = () => claude.invoke('dev:open')
 // formularze zgłoszeń na GitHubie: wersja i system wpisują się same (pola formularza po id)
-const ghRepo = () => (S && S.app.updateRepo) || 'piotrekkulik2014-byte/claude-bot'
+const ghRepo = () => (S && S.app.updateRepo) || 'piotrekkulik2014-byte/craftmate'
 const OS = /Mac/i.test(navigator.platform) ? 'macOS' : /Win/i.test(navigator.platform) ? 'Windows' : 'Linux'
 document.querySelectorAll('.gh-form').forEach(b => { b.onclick = () => { const q = new URLSearchParams({ template: b.dataset.form }); if (b.dataset.form === '1-blad.yml') { q.set('wersja', codeVersion || ''); q.set('system', OS) } claude.openUrl(`https://github.com/${ghRepo()}/issues/new?${q}`) } })
 $('btn-gh-issues').onclick = () => claude.openUrl(`https://github.com/${ghRepo()}/issues`)

@@ -1,5 +1,5 @@
 'use strict'
-// LOGIKA APLIKACJI (ładowana z „kodu”: paczka, poprawka albo ~/ClaudeBotBridge/kod w trybie dewelopera).
+// LOGIKA APLIKACJI (ładowana z „kodu”: paczka, poprawka albo ~/CraftmateBridge/kod w trybie dewelopera).
 // Rejestruje kanały okna i trzyma sterownik bota. Powłoka (main.js) może ją wyładować i wczytać nową wersję
 // bez zamykania aplikacji – tak działają poprawki i tryb dewelopera.
 const path = require('path')
@@ -15,7 +15,7 @@ function setup (env) {
   const handle = (ch, fn) => { channels.push(ch); ipcMain.handle(ch, fn) }
 
   // repozytorium aktualizacji wpisane na stałe (starsze ustawienia mogły mieć puste pole)
-  if (!S().app.updateRepo) env.saveSettings({ ...S(), app: { ...S().app, updateRepo: 'piotrekkulik2014-byte/claude-bot' } })
+  if (!S().app.updateRepo) env.saveSettings({ ...S(), app: { ...S().app, updateRepo: 'piotrekkulik2014-byte/craftmate' } })
   if (S().ai && S().ai.provider === 'chatgpt-app') env.saveSettings({ ...S(), ai: { ...S().ai, provider: 'ollama', model: (S().ai.models || {}).ollama || S().ai.model } }) // tryb ChatGPT był tylko na kanale Jasia
   // 3.0.0: nowe jądro włączone raz przy aktualizacji (planer celów, kanały akcji, trasy jądra 3.0); w Alfie da się wyłączyć
   if (!(S().lab || {}).v3) env.saveSettings({ ...S(), lab: { ...(S().lab || {}), v3: true, goals29: true, channels29: true, kernel30: true } })
@@ -101,7 +101,7 @@ function setup (env) {
   handle('lab:info', () => ({ catalog: require('./defaults').LAB, lab: S().lab }))
   handle('update:check', () => env.updates.check(true))
   // pełna aktualizacja przez restart (powłoka 2.8.3+); starsza aplikacja → UI odsyła do aktualizatora z GitHuba
-  handle('update:full', () => env.updates.full ? env.updates.full() : { ok: false, old: true, error: 'ta instalacja nie umie się sama podmienić – pobierz Zaktualizuj-Claude-Bot.command z GitHuba' })
+  handle('update:full', () => env.updates.full ? env.updates.full() : { ok: false, old: true, error: 'ta instalacja nie umie się sama podmienić – pobierz Zaktualizuj-Craftmate.command z GitHuba' })
   // kanał aktualizacji (stara powłoka aplikacji nie zna kanałów → UI prosi o pełną wersję)
   handle('update:channels', () => env.updates.channels ? env.updates.channels() : null)
   handle('update:apply', () => env.updates.apply())

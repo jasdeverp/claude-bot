@@ -1,5 +1,5 @@
 'use strict'
-// Domyślne ustawienia (aplikacja zapisuje własne w ~/Library/Application Support/Claude Bot/settings.json).
+// Domyślne ustawienia (aplikacja zapisuje własne w ~/Library/Application Support/Craftmate/settings.json).
 module.exports = () => ({
   server: { host: '', port: 25565, version: 'auto', lan: false },   // host: IP albo domena; lan: szukaj otwartego świata LAN (port sam)
   bot: { username: 'Craftmate', owner: '', obeyOthers: true, auth: 'offline', aliases: [] }, // auth: offline | microsoft
@@ -9,7 +9,7 @@ module.exports = () => ({
     ollamaUrl: 'http://localhost:11434',
     baseUrl: 'https://api.openai.com/v1',
     apiKey: '',
-    bridgeDir: '~/ClaudeBotBridge',
+    bridgeDir: '~/CraftmateBridge',
     model: 'gemma4:12b',
     maxRounds: 6,
     temperature: 0.3,
@@ -32,7 +32,7 @@ module.exports = () => ({
   },
   // Alfa: eksperymenty włączane niezależnie w aplikacji.
   lab: { v3: true, ollamaTools: false, pvp2: false, build2: false, instinct2: false, commands: false, goals29: true, channels29: true, kernel30: true }, // 3.0: nowe jądro (planer, kanały, trasy) domyślnie włączone
-  app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, viewRefreshMs: 3000, lang: 'auto', theme: 'auto', accent: 'claude', motion: true, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/claude-bot', updateChannel: 'main' }
+  app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, viewRefreshMs: 3000, lang: 'auto', theme: 'auto', accent: 'copper', accentColor: '#d97757', motion: true, scale: 'm', density: 'normal', corners: 'normal', surface: 'soft', slimSide: false, tintSide: false, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/craftmate', updateChannel: 'main' }
 })
 
 // Katalog przełączników w zakładce Alfa + droga do 4.0 (odliczanie w aplikacji; pełny plan: PLAN-4.0.md)
@@ -42,7 +42,8 @@ module.exports.LAB = {
     { v: '3.0', what: 'Nowe jądro: planer celów, kanały akcji, trasy; walka, obrona, mapa wiedzy, miejsca głosem', status: 'done' },
     { v: '3.1', what: 'Bot uczy się w grze (umiejętności, lekcje, dziennik decyzji) + pierwszy nowy wygląd', status: 'done' },
     { v: '3.2', what: 'Craftmate: nowa nazwa, nowy wygląd, zakładki ułożone wg testu, motywy, języki (PL/EN/DE/ES), nowy kreator', status: 'done' },
-    { v: '3.3', what: 'Optymalizacja: pomiary, szybsze skany i ruch, mniej zbędnej pracy; ładny instalator .dmg', status: 'next' },
+    { v: '3.2.1', what: 'Koniec starej nazwy, nowa ikona, ładny instalator .dmg, więcej personalizacji, nowy podgląd', status: 'done' },
+    { v: '3.3', what: 'Optymalizacja: pomiary każdego modułu, jeden wspólny tick, szybsze szukanie bloków, rzadsze skany (cel: −40% CPU)', status: 'next' },
     { v: '3.4', what: 'Niezawodność: test na prawdziwym serwerze przy każdym wydaniu, przycisk „Zgłoś problem” z dziennikiem', status: 'planned' },
     { v: '3.5', what: 'Wersja na Windowsa (potem Linux)', status: 'planned' },
     { v: '3.6', what: 'Instinct++: własny mały model do grania (z dziennika decyzji), „Pobierz dodatkowy model”', status: 'planned' },

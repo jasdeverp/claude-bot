@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-cb.py — most Claude'a (czat w aplikacji Claude) do bota w aplikacji Claude Bot (Mac). Wgrywa go aplikacja.
+cb.py — most Claude'a (czat w aplikacji Claude) do bota w aplikacji Craftmate (Mac). Wgrywa go aplikacja.
 
   cb.py wait [s]                       czekaj na zdarzenia dla Ciebie (jedna kolejka; max ~170 s na wywołanie)
   cb.py bot state                      co bot robi, po co, dla kogo + sytuacja (HP, pozycja, wrogowie, ekwipunek)
@@ -14,12 +14,12 @@ cb.py — most Claude'a (czat w aplikacji Claude) do bota w aplikacji Claude Bot
   cb.py bot send '{"op":...}'          dowolna operacja (lista: cb.py bot send '{"op":"?"}')
   cb.py bot view [top|side] [owner|bot|base|x,y,z] [r]     obrazek PNG świata (otwórz plik jak obrazek)
   cb.py events [n] [--all]             ostatnie zdarzenia bota
-  cb.py report [godziny]               raport sesji do ClaudeBotBridge/sesje/
+  cb.py report [godziny]               raport sesji do CraftmateBridge/sesje/
   cb.py status                         stan bota z pliku (bez pytania bota)
   cb.py dev                            tryb dewelopera: gdzie jest kod i co się przeładowuje
   cb.py stop-listening                 wyłącz wskaźnik „Claude słucha”
 
-Folder mostu: $CLAUDE_BRIDGE albo ~/mnt/ClaudeBotBridge, ~/ClaudeBotBridge.
+Folder mostu: $CLAUDE_BRIDGE albo ~/mnt/CraftmateBridge, ~/CraftmateBridge.
 """
 import glob
 import json
@@ -36,11 +36,11 @@ def bridge_dir():
     env = os.environ.get("CLAUDE_BRIDGE")
     if env:
         return env
-    for p in ("~/mnt/ClaudeBotBridge", "~/ClaudeBotBridge"):
+    for p in ("~/mnt/CraftmateBridge", "~/CraftmateBridge", "~/mnt/ClaudeBotBridge", "~/ClaudeBotBridge"):  # stara nazwa = skrót
         p = os.path.expanduser(p)
         if os.path.isdir(os.path.join(p, "bot")):
             return p
-    sys.exit("Nie znalazłem folderu ClaudeBotBridge – podłącz go do czatu (+ → Dodaj folder) i uruchom bota w aplikacji Claude Bot")
+    sys.exit("Nie znalazłem folderu CraftmateBridge – podłącz go do czatu (+ → Dodaj folder) i uruchom bota w aplikacji Craftmate")
 
 
 B = bridge_dir()

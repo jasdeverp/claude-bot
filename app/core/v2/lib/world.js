@@ -1,4 +1,4 @@
-// MODEL ŚWIATA — jedna baza wiedzy bota (zapis w claude-bridge/claude-pamiec/):
+// MODEL ŚWIATA — jedna baza wiedzy bota (zapis w claude-bridge/pamiec/):
 //  • bloki bez patrzenia: każdy widziany chunk zapisany na dysku (chunki/<wymiar>/<cx>_<cz>.bin) z datą widzenia;
 //    blockAt() = na żywo, gdy chunk załadowany; inaczej z pamięci (z polem seen — przed oparciem się sprawdź na żywo)
 //  • dziennik zmian: co bot postawił/zniszczył (kto, kiedy, po co) — na stałe; zmiany innych — ostatnie 3000

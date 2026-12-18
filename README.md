@@ -1,7 +1,7 @@
-# Craftmate (dawniej Claude Bot)
+# Craftmate
 
 Myślący bot-gracz do Minecrafta (Java, testowany na 26.1.2) jako aplikacja na Maca.
-Następca projektu **Claude Loader**: ten sam mózg v2, ale zamiast moda i skryptów `.bat` jest jedna aplikacja,
+Następca wcześniejszego projektu (mod + skrypty): ten sam mózg v2, ale zamiast moda i skryptów `.bat` jest jedna aplikacja,
 która wchodzi na dowolny serwer albo świat LAN.
 
 ## Jak działa
@@ -23,13 +23,13 @@ która wchodzi na dowolny serwer albo świat LAN.
   automatyczne dołączanie, świat LAN (sam znajduje port), konto offline lub Microsoft.
 - **Aktualizacje-poprawki**: wydanie ma mały `poprawka.json` (sam kod); aplikacja pobiera tylko go i przeładowuje
   się bez reinstalacji. Pełna wersja tylko przy nowych bibliotekach.
-- **Tryb dewelopera**: kod aplikacji w `~/ClaudeBotBridge/kod` – Claude może go poprawiać w locie; zepsuty kod
+- **Tryb dewelopera**: kod aplikacji w `~/CraftmateBridge/kod` – Claude może go poprawiać w locie; zepsuty kod
   się nie uruchomi, aplikacja wraca do działającego.
 
 ## Pobieranie
-Zakładka **[Releases](../../releases)** → `Claude-Bot-mac-arm64.zip`, potem w Terminalu:
+Zakładka **[Releases](../../releases)** → `Craftmate-mac-arm64.zip`, potem w Terminalu:
 ```bash
-cd ~/Downloads/"Claude Bot-darwin-arm64"
+cd ~/Downloads/"Craftmate-darwin-arm64"
 xattr -cr .
 ./Zainstaluj.command
 ```
@@ -49,7 +49,7 @@ W zakładce **[Issues](../../issues/new/choose)** są formularze dla każdego: �
 - wtyczka – składnia, budowa i ostrzeżenia (sieć, programy, usuwanie plików) – **niczego nie uruchamia**,
 - błąd – czy jest nowsza wersja i ostatnie błędy z dziennika `bot-log.txt`.
 
-Schemat pobrany ze zgłoszenia: wrzuć do `~/ClaudeBotBridge/schematy` i w grze napisz „zbuduj NAZWA”. W aplikacji: **Aplikacja → Zgłoszenia na GitHubie**.
+Schemat pobrany ze zgłoszenia: wrzuć do `~/CraftmateBridge/schematy` i w grze napisz „zbuduj NAZWA”. W aplikacji: **Aplikacja → Zgłoszenia na GitHubie**.
 
 ## Współpracownicy (kanały)
 
@@ -61,7 +61,7 @@ npm ci
 npm test            # testy na sucho (udawany świat, bez serwera)
 npm start           # aplikacja (Electron)
 npm run bot         # sam bot bez okna (config.json)
-npm run pack:mac    # Claude Bot.app (Apple Silicon)
+npm run pack:mac    # Craftmate.app (Apple Silicon)
 npm run patch       # dist/poprawka.json
 ```
 Struktura: `app/main.js` + `app/shell/` (powłoka: ustawienia, okno, wybór kodu, aktualizacje) ·

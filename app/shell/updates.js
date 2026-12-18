@@ -14,7 +14,7 @@ function createUpdates (o) {
   // o: { patchDir, getSettings, current: () => ({version, kind}), reload: (why) => {}, notify: (msg) => {} }
   let last = null
   const baked = () => code.readJson(path.join(code.APP, 'update-repo.json')) || {}
-  const repo = () => (o.getSettings().app.updateRepo || baked().repo || 'piotrekkulik2014-byte/claude-bot').trim()
+  const repo = () => (o.getSettings().app.updateRepo || baked().repo || 'piotrekkulik2014-byte/craftmate').trim()
   const applied = new Map() // bezpiecznik: ta sama poprawka drugi raz w 10 min = pętla (kod jej nie używa) → stop
   // KANAŁY: '' = główny (Piotrek, wydanie „latest”), np. „jasdeverp” = wersje Jasia (stałe wydanie kanal-jasdeverp).
   // Domyślny = wbudowany przy budowaniu; w Alfie można wybrać inny (app.updateChannel: 'main' | 'jasdeverp' | brak = domyślny)
@@ -30,7 +30,7 @@ function createUpdates (o) {
     const ch = channel()
     const page = ch ? `https://github.com/${repo()}/releases/tag/kanal-${ch}` : `https://github.com/${repo()}/releases/latest`
     const file = ch ? `https://github.com/${repo()}/releases/download/kanal-${ch}/poprawka.json` : page + '/download/poprawka.json'
-    const r = await fetch(file, { headers: { 'User-Agent': 'ClaudeBot' } })
+    const r = await fetch(file, { headers: { 'User-Agent': 'Craftmate' } })
     if (r.status === 404) return { ok: false, error: 'nie ma jeszcze wydania z poprawką (GitHub buduje ok. 10 min) albo repozytorium jest prywatne' }
     if (!r.ok) throw new Error('GitHub: ' + r.status)
     const patch = await r.json()
@@ -87,11 +87,11 @@ function createUpdates (o) {
     if (!bundle) return { ok: false, error: 'pełna aktualizacja działa tylko w zainstalowanej aplikacji (nie w trybie „npm start”)' }
     try { fs.accessSync(path.dirname(bundle), fs.constants.W_OK) } catch (e) { return { ok: false, error: 'brak uprawnień do zapisu w ' + path.dirname(bundle) } }
     const ch = channel()
-    const url = ch ? `https://github.com/${repo()}/releases/download/kanal-${ch}/Claude-Bot-mac-arm64.zip` : `https://github.com/${repo()}/releases/latest/download/Claude-Bot-mac-arm64.zip`
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-bot-aktualizacja-'))
+    const url = ch ? `https://github.com/${repo()}/releases/download/kanal-${ch}/Craftmate-mac-arm64.zip` : `https://github.com/${repo()}/releases/latest/download/Craftmate-mac-arm64.zip`
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'craftmate-aktualizacja-'))
     try {
       o.notify && o.notify({ progress: 'Pobieram pełną wersję…' })
-      const r = await fetch(url, { headers: { 'User-Agent': 'ClaudeBot' } })
+      const r = await fetch(url, { headers: { 'User-Agent': 'Craftmate' } })
       if (!r.ok) throw new Error('GitHub: ' + r.status)
       fs.writeFileSync(path.join(tmp, 'a.zip'), Buffer.from(await r.arrayBuffer()))
       o.notify && o.notify({ progress: 'Rozpakowuję…' })
@@ -102,9 +102,10 @@ function createUpdates (o) {
       // skrypt czeka, aż aplikacja się zamknie, podmienia ją (z powrotem do starej przy błędzie), czyści, uruchamia
       const sh = path.join(tmp, 'zamien.sh')
       fs.writeFileSync(sh, `#!/bin/bash
-PID=${process.pid}; APP=${JSON.stringify(bundle)}; NEW=${JSON.stringify(app)}; TMP=${JSON.stringify(tmp)}; PATCH=${JSON.stringify(o.patchDir)}
+PID=${process.pid}; OLDAPP=${JSON.stringify(bundle)}; APP=${JSON.stringify(path.join(path.dirname(bundle), "Craftmate.app"))}; NEW=${JSON.stringify(app)}; TMP=${JSON.stringify(tmp)}; PATCH=${JSON.stringify(o.patchDir)}
 for i in $(seq 1 150); do kill -0 "$PID" 2>/dev/null || break; sleep 0.2; done
 rm -rf "$APP.stara"
+[ "$OLDAPP" != "$APP" ] && [ -d "$OLDAPP" ] && [ ! -d "$APP" ] && mv "$OLDAPP" "$APP"
 if mv "$APP" "$APP.stara" && /usr/bin/ditto "$NEW" "$APP"; then rm -rf "$APP.stara" "$PATCH"; else rm -rf "$APP"; mv "$APP.stara" "$APP"; fi
 /usr/bin/xattr -cr "$APP" 2>/dev/null; /usr/bin/codesign --force --deep --sign - "$APP" 2>/dev/null
 /usr/bin/open "$APP"

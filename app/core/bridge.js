@@ -1,5 +1,5 @@
 'use strict'
-// FOLDER-MOST do aplikacji Claude (~/ClaudeBotBridge):
+// FOLDER-MOST do aplikacji Claude (~/CraftmateBridge):
 //   bot/inbox → operacje od Claude'a (cb.py), bot/outbox ← odpowiedzi, bot/events.jsonl ← zdarzenia, bot/status.json
 //   listening – cb.py dotyka go co 10 s, gdy Claude słucha; cb.py – narzędzie Claude'a (wgrywa je aplikacja)
 //   widok/, zdjecia/, sesje/, wtyczki/, kod/ (tryb dewelopera)
@@ -7,7 +7,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 
-const dir = (ai) => String((ai && ai.bridgeDir) || path.join(os.homedir(), 'ClaudeBotBridge')).replace(/^~(?=$|\/)/, os.homedir())
+const dir = (ai) => String((ai && ai.bridgeDir) || path.join(os.homedir(), 'CraftmateBridge')).replace(/^~(?=$|\/)/, os.homedir())
 
 /** Utwórz folder i wgraj aktualne cb.py (zawsze z aplikacji, więc po aktualizacji też jest nowe). */
 function ensure (ai) {
@@ -72,6 +72,9 @@ function web (runner, U, o) {
   const clients = new Set()
   const recent = [] // ostatnie zdarzenia i rozmowy z AI dla nowo otwartej strony
   const mapCache = new Map() // ostatnio narysowane mapy (tryb|gdzie → png)
+  // wygląd strony = wygląd aplikacji (motyw i kolor akcentu z ustawień)
+  const ACC = { copper: '#d97757', claude: '#d97757', grass: '#4caf50', diamond: '#2bb3c0', lapis: '#3f6fd8', amethyst: '#9b59d0', redstone: '#e0443e', gold: '#d9a520' }
+  const look = () => { const a = (runner.getCfg?.().app) || {}; return { theme: a.theme || 'auto', accent: a.accent === 'custom' && /^#[0-9a-f]{6}$/i.test(a.accentColor || '') ? a.accentColor : (ACC[a.accent] || ACC.copper), corners: a.corners || 'normal' } }
   const refreshMs = () => Math.max(500, Math.min(5000, Number(runner.getCfg?.().app?.viewRefreshMs) || 3000))
   const push = (kind, data) => {
     const line = 'data: ' + JSON.stringify({ kind, data }) + '\n\n'
@@ -89,7 +92,7 @@ function web (runner, U, o) {
       if (url.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(fs.readFileSync(page)) }
       if (url.pathname === '/api/stan') {
         const c = runner.c
-        return json(res, Object.assign(runner.status(), { viewRefreshMs: refreshMs() }, c ? { situation: c.situation(), memory: c.world.summary(), recent_chat: c.chat.recent(12), session_note: (runner.getCfg().ai || {}).sessionNote || '' } : {}))
+        return json(res, Object.assign(runner.status(), { viewRefreshMs: refreshMs(), look: look() }, c ? { situation: c.situation(), memory: c.world.summary(), recent_chat: c.chat.recent(12), session_note: (runner.getCfg().ai || {}).sessionNote || '' } : {}))
       }
       if (url.pathname === '/api/mapa') {
         // rysowanie mapy zatrzymuje bota na czas rysowania (ten sam proces) – ten sam widok najwyżej tak często, jak ustawiono

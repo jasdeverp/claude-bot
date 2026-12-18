@@ -1,4 +1,4 @@
-# Plan: Claude Bot 3.0.0 – nowe jądro
+# Plan: Craftmate 3.0.0 – nowe jądro
 
 ## Numeracja wersji (zasada Piotrka)
 - **X.0.0** – duża aktualizacja: zmiana jądra albo sposobu działania (następna: **3.0.0**)
@@ -71,7 +71,7 @@ Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikie
 - ✅ **Polecany model lokalny**: po wybraniu „Lokalny (Ollama)” aplikacja rozpoznaje komputer (MacBook Air / MacBook Pro / Mac mini / Mac Studio, czip M1–M5, ilość RAM) i podpowiada model, który się zmieści i będzie płynny („Polecany dla Twojego Maca”), z przyciskiem „pobierz”. Na razie tylko Mac.
 - ✅ **Polecana opcja** w kreatorze i w zakładce Model AI – oznaczona „(polecane)”: na kanale Piotrka **Aplikacja Claude**, na kanale Jasia **Aplikacja ChatGPT** (gdy powstanie).
 
-- ✅ **Instalator .dmg dla nowych użytkowników**: w wydaniu plik `Claude-Bot.dmg` – otwierasz, przeciągasz Claude Bota do folderu Aplikacje i gotowe (zamiast zipa i komend w Terminalu). Budowany w GitHub Actions obok zipa (zip zostaje dla aktualizatora); na stronie wydania i w README „Pobierz Claude-Bot.dmg”.
+- ✅ **Instalator .dmg dla nowych użytkowników**: w wydaniu plik `Craftmate-mac-arm64.dmg` – otwierasz, przeciągasz Craftmate do folderu Aplikacje i gotowe (zamiast zipa i komend w Terminalu). Budowany w GitHub Actions obok zipa (zip zostaje dla aktualizatora); na stronie wydania i w README „Pobierz Craftmate-mac-arm64.dmg”.
 
 - ✅ **„Mapa” dla Ollamy (tylko dla Ollamy):** (3.0: też zdjęcia słowami) aplikacja = frontend, logika i funkcje = backend, model językowy = bot. Claude i ChatGPT same dobrze rozumieją funkcje, stan i dane, a mały lokalny model (Ollama) gubi się i robi anomalie. Dla Ollamy osobny pakiet instrukcji, tylko gdy wybrany jest dostawca `ollama`:
   - krótka, stała „mapa”: lista umiejętności z jednym przykładem użycia każdej, co zwraca każda czynność, typowe błędy i co wtedy zrobić;
@@ -83,7 +83,7 @@ Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikie
   - **proste polecenia bez modelu:** „zrób kilof”, „zbierz drewno”, „chodź” bot rozpoznaje sam i wykonuje od razu; model tylko do rzeczy, których bot nie zna – mniej miejsc, gdzie słaby model może się pomylić.
 
 ## Kanał Jasia (jasdeverp) – zadania dla niego
-- **Aplikacja ChatGPT jako myślenie bota**: ChatGPT ma przeanalizować, jak działa „Aplikacja Claude” (folder-most `~/ClaudeBotBridge`, skrypt `most.py`, pętla czekaj → odpowiedz, kod w `app/core/bridge.js` i `app/core/bridge/`) i zrobić odpowiednik dla aplikacji ChatGPT na Maca (ChatGPT Desktop) – jeśli ChatGPT Desktop umie czytać/pisać pliki albo uruchamiać polecenia w pętli. Najpierw sprawdzić, czy to w ogóle możliwe; jeśli nie – napisać dlaczego i co by było potrzebne.
+- **Aplikacja ChatGPT jako myślenie bota**: ChatGPT ma przeanalizować, jak działa „Aplikacja Claude” (folder-most `~/CraftmateBridge`, skrypt `most.py`, pętla czekaj → odpowiedz, kod w `app/core/bridge.js` i `app/core/bridge/`) i zrobić odpowiednik dla aplikacji ChatGPT na Maca (ChatGPT Desktop) – jeśli ChatGPT Desktop umie czytać/pisać pliki albo uruchamiać polecenia w pętli. Najpierw sprawdzić, czy to w ogóle możliwe; jeśli nie – napisać dlaczego i co by było potrzebne.
 - Tryb ChatGPT (Codex) był na kanale Jasia; w 2.9.0 (main) usunięty – umiał tylko podgląd i czat, nie sterował botem.
 - Numeracja: Jaś może przeskoczyć od razu na **3.0** (w WYDANIE.txt jednorazowo linijka `wersja: 3.0.0`), żeby numery kanałów szły równo z planem.
 
