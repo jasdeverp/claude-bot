@@ -4,32 +4,18 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 rodzaj: aktualizacja
-# 3.1.0 zawiera całe 3.0 (jeśli 3.0 nie było wysłane, i tak wychodzi od razu 3.1.0)
-wersja: 3.1.0
 
-# Co nowego – Claude Bot 3.1 (z całym 3.0)
-## 3.1 – bot uczy się w grze + Aplikacja 2.0
-- Uczenie w grze: każdy udany plan zostaje umiejętnością (cel → kroki) – model dostaje je jako gotowe wzory i z czasem robi podobne rzeczy szybciej i pewniej; razem z lekcjami z porażek; w panelu „Umie już”
-- Dziennik decyzji (claude-pamiec/nauka/decyzje.jsonl): sytuacja → odpowiedź → wynik – dane pod przyszły własny model Instinct++
-- Aplikacja 2.0: ikony zamiast emotek, menu w grupach (Gra / Ustawienia / Aplikacja) z przesuwającym się znacznikiem, nagłówki stron, płynne przejścia i animacje kart, skróty ⌘1–⌘8
-- Wygląd: motywy Jak system / Jasny / Ciemny / Północ, 7 kolorów akcentu (Claude, Trawa, Diament, Lapis, Ametyst, Redstone, Złoto), przełącznik animacji
-- Droga do 4.0: odliczanie w menu i pełna lista w Alfie (PLAN-4.0.md)
-## 3.0 – nowe jądro
-- Nowe jądro domyślnie włączone: planer celów (brak materiału, narzędzia, paliwa, drogi → sam rozwiązuje i wznawia), harmonogram akcji (je w marszu, tarcza przy budowie), krótkie trasy i wyjście na powierzchnię. Każde da się wyłączyć w Alfie
-- Walka: zawsze nosi siekierę i miecz (sam je robi, najpierw siekierę); na jednego wroga siekiera, na wroga z mieczem i na grupę miecz; ciosy krytyczne
-- Obrona przed graczami: pierwszy cios = „mógł to być przypadek”, drugi = broni się (ciebie nigdy nie zaatakuje); zabity jednym ciosem prosi o zwrot rzeczy, odmowa albo śmiech = atak. Przełącznik w Zachowaniu (wyłączony – odchodzi i ostrzega)
-- Mapa wiedzy: tabela broni (obrażenia, szybkość, wytrzymałość) i mobów (życie, ataki, jak walczyć) dla modelu AI
-- Miejsca głosem: „tu jest dom kowala”, „tu jest kuźnia w wiosce Gugunule”, „to dom Janka” – „idź do kuźni” bez pytania, gdy jedna; kilka → najpierw wioska, w której jesteś, potem 500 bloków, dopiero potem „które?”
-- Gotuje domyślnie: surowe mięso najpierw piecze, potem je
-- Z małym życiem najpierw się leczy, dopiero potem idzie sprzątać albo po drewno
-- Sprzątanie uczciwe: tylko swoje bloki, które dalej są takie, jak je postawił; status mówi, co i gdzie zabiera; tylko przy bazie
-- Mówi, co podniósł („+10 white wool do ekwipunku”) i dziękuje za rzeczy od gracza („O, dzięki, Piotrek!”)
-- Etap gry: „jak nam idzie” – dzień, co mamy, czego brakuje; raz dziennie podpowiada, gdy jesteśmy w tyle
-- Myśli w bezpiecznym miejscu: w nocy albo przy wrogach idzie do domu, kiedy model się zastanawia
-- Lekcje: pamięta, co się nie udało i dlaczego, i podaje to modelowi, żeby nie powtarzał błędów
-- Ollama: mapa umiejętności z przykładami i typowymi błędami; zamiast zdjęć opis słowami (co jest wokół i w którą stronę: woda, lawa, drzewa, rudy, urwiska, wrogowie, budowle)
-- Wyrównanie terenu pod dom: gdy nie ma płaskiego miejsca, wybiera teren z najmniejszą robotą (różnica do 3 bloków, drzewa do ścięcia), ścina drzewa, zbiera garby i zasypuje dołki od dna
-- Lepsza mapa: cieniowanie zboczy, głębia wody, obrysy domów (bota/gracza/wykrytych), baza, łóżka, skrzynie i zapisane miejsca, kółka dla graczy i potworów
-- Instalator .dmg jak w innych aplikacjach: tło ze strzałką „przeciągnij do Aplikacji”, ikony na swoich miejscach, ikona woluminu
-- „Spal dom Janka” / „podpal kuźnię” / „spal ten dom”: tylko właściciel, zawsze jedno „na pewno?”; sam robi krzesiwo, podpala w kilku miejscach i odsuwa się
-- Aplikacja: paski życia i głodu, karta „Etap gry i lekcje”, „polecane” przy Aplikacji Claude, przełączniki: sadzenie drzew, obrona przed graczami, meldunki o rzeczach; świeższy wygląd
+# Co nowego – Craftmate 3.2 (dawniej Claude Bot)
+- Nowa nazwa: Craftmate (Claude to nazwa Anthropic). Domyślna nazwa bota w grze: Craftmate (Twoja zapisana zostaje)
+- Zakładki ułożone od nowa po teście (quiz: tylko 2/12 rzeczy było tam, gdzie ich szukałeś):
+  - Bot: kim jest (nazwa, właściciel, imiona), charakter (własne instrukcje, notatka na dziś), czat, praca, obrona
+  - Model AI: tylko „kto i jak myśli” (dostawca, myślenie, kiedy używać modelu, zapasowy) – już nie miesza się z Botem
+  - Serwer: adres, LAN, wersja + uprawnienia (tryb kreatywny i komendy)
+  - Nowa zakładka Podgląd: strona „co widzi AI”, odświeżanie, port
+  - Aplikacja: kanał aktualizacji (main / jasdeverp, domyślnie main), konto Minecraft bota, jądro 3.0, zgłoszenia
+  - Alfa: eksperymenty, tryb dewelopera, droga do 4.0
+  - Panel: przycisk „Zgłoś błąd”, jaśniejsze „Wyślij wiadomość w grze (napisze ją bot)”
+- Języki: polski, angielski, niemiecki, hiszpański (Wygląd → Język; domyślnie jak system). Bot w grze mówi na razie po polsku
+- Motywy: 8 – Jak system, Jasny, Ciemny, Głębia (dawniej Północ), Las, Ocean, Piasek, Grafit
+- Nowy kreator: ikona przy każdym kroku, pasek postępu, jaśniejsze instrukcje (świat LAN vs serwer, jak zacząć)
+- Droga do 4.0 ze statusami: wydane / następna / planowane (plan może się zmienić); następna: 3.3 optymalizacja + ładny .dmg

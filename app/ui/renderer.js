@@ -32,35 +32,47 @@ function applyLook (app) {
   const a = ACCENTS[app.accent] || ACCENTS.claude
   root.style.setProperty('--accent', a[0]); root.style.setProperty('--accent-2', a[1])
   root.classList.toggle('no-motion', app.motion === false)
+  const sys = (navigator.language || 'pl').slice(0, 2)
+  const lang = !app.lang || app.lang === 'auto' ? (['pl', 'en', 'de', 'es'].includes(sys) ? sys : 'pl') : app.lang
+  if (window.i18n) window.i18n.set(lang)
 }
 function fillLook (app) {
   app = app || {}
   const th = document.querySelector(`input[name=theme][value="${app.theme || 'auto'}"]`); if (th) th.checked = true
   const ac = document.querySelector(`input[name=accent][value="${app.accent || 'claude'}"]`); if (ac) ac.checked = true
   $('motion').checked = app.motion !== false
+  const lg = document.querySelector(`input[name=lang][value="${app.lang || 'auto'}"]`); if (lg) lg.checked = true
 }
 async function saveLook () {
-  const look = { theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'auto', accent: (document.querySelector('input[name=accent]:checked') || {}).value || 'claude', motion: $('motion').checked }
+  const look = { lang: (document.querySelector('input[name=lang]:checked') || {}).value || 'auto', theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'auto', accent: (document.querySelector('input[name=accent]:checked') || {}).value || 'claude', motion: $('motion').checked }
   applyLook(look)
   S = { ...S, app: { ...S.app, ...look } }
   await claude.saveSettings(S); S = await claude.getSettings()
 }
-document.querySelectorAll('input[name=theme], input[name=accent]').forEach(i => i.addEventListener('change', saveLook))
+document.querySelectorAll('input[name=theme], input[name=accent], input[name=lang]').forEach(i => i.addEventListener('change', saveLook))
 $('motion').addEventListener('change', saveLook)
 
 // ---------- DROGA DO 4.0 (odliczanie: menu + Alfa) ----------
 async function showRoad () {
   try {
     const r = await claude.invoke('lab:info'); const road = r.catalog && r.catalog.roadmap; if (!road) return
-    const steps = road.steps; const done = steps.filter(x => x.done).length
-    const left = steps.filter(x => !x.done && x.v !== road.target).length
+    const steps = road.steps.map(x => ({ ...x, status: x.status || (x.done ? 'done' : 'planned') }))
+    const done = steps.filter(x => x.status === 'done').length
+    const left = steps.filter(x => x.status !== 'done' && x.v !== road.target).length
     const pct = Math.round(done * 100 / steps.length)
-    $('road-left').textContent = left ? `Do ${road.target.replace(/\.0$/, '')}: ${left} ${left === 1 ? 'wersja' : left < 5 ? 'wersje' : 'wersji'}` : `${road.target} tuż-tuż!`
+    const wersje = (n) => n === 1 ? 'wersja' : n < 5 ? 'wersje' : 'wersji'
+    $('road-left').textContent = left ? `Do ${road.target.replace(/\.0\.0$/, '.0')}: ${left} ${wersje(left)}` : `${road.target} tuż-tuż!`
     $('road-bar').style.width = pct + '%'; $('road-big').style.width = pct + '%'
-    $('road-count').textContent = `${done}/${steps.length} · zostało ${left} ${left === 1 ? 'wersja' : left < 5 ? 'wersje' : 'wersji'} do ${road.target}`
+    $('road-count').textContent = `${done}/${steps.length} · zostało ${left} ${wersje(left)} · plan może się zmienić`
     const ol = $('road-steps'); ol.innerHTML = ''
-    const next = steps.find(x => !x.done)
-    for (const st of steps) { const li = document.createElement('li'); li.className = st.done ? 'done' : st === next ? 'next' : ''; const b = document.createElement('b'); b.textContent = st.v; const sp = document.createElement('span'); sp.textContent = st.what; li.append(b, sp); ol.appendChild(li) }
+    const ST = { done: 'wydane', next: 'następna', planned: 'planowane' }
+    for (const st of steps) {
+      const li = document.createElement('li'); li.className = st.status
+      const b = document.createElement('b'); b.textContent = st.v
+      const sp = document.createElement('span'); sp.textContent = st.what
+      const tag = document.createElement('span'); tag.className = 'st'; tag.textContent = ST[st.status] || st.status
+      li.append(b, sp, tag); ol.appendChild(li)
+    }
   } catch (e) {}
 }
 $('road-mini').onclick = () => showTab('lab')
@@ -128,9 +140,9 @@ function fill () {
   $('checkpointEvery').value = behavior.checkpointEvery || 1
   $('auto-join').checked = !!app.autoJoin
   $('updateRepo').value = app.updateRepo || ''
-  $('updateChannel').value = app.updateChannel || 'auto'
+  $('updateChannel').value = app.updateChannel === 'jasdeverp' ? 'jasdeverp' : 'main' // „domyślny” usunięty – domyślnie main
   showChannels()
-  applyLook(app); fillLook(app); showRoad()
+  applyLook(app); fillLook(app); showRoad(); fillLab()
   $('autoUpdate').checked = app.autoUpdate !== false
   $('devMode').checked = !!app.devMode
   $('viewRefreshMs').value = String(app.viewRefreshMs || 3000)
@@ -166,7 +178,7 @@ function collect () {
       ...S.behavior, noPrefixOwner: chk('noPrefixOwner'), ignorePlayers: list('ignorePlayers'),
       whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), replant: chk('replant'), selfDefense: chk('selfDefense'), itemMessages: chk('itemMessages'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
     },
-    app: { ...S.app, theme: (document.querySelector('input[name=theme]:checked') || {}).value || S.app.theme, accent: (document.querySelector('input[name=accent]:checked') || {}).value || S.app.accent, motion: $('motion').checked, updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007, viewRefreshMs: num('viewRefreshMs') || 3000 }
+    app: { ...S.app, lang: (document.querySelector('input[name=lang]:checked') || {}).value || S.app.lang, theme: (document.querySelector('input[name=theme]:checked') || {}).value || S.app.theme, accent: (document.querySelector('input[name=accent]:checked') || {}).value || S.app.accent, motion: $('motion').checked, updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007, viewRefreshMs: num('viewRefreshMs') || 3000 }
   }
 }
 
@@ -179,9 +191,10 @@ async function save (resultEl) {
   if (resultEl) { $(resultEl).textContent = msg; setTimeout(() => { $(resultEl).textContent = '' }, 6000) } else addLog(msg)
 }
 $('btn-save-model').onclick = () => save('test-result')
-$('btn-save-server').onclick = () => save('ping-result')
+$('btn-save-server').onclick = () => saveLab('ping-result')
+$('btn-save-preview').onclick = () => save('preview-result')
 $('btn-save-behavior').onclick = () => save('behavior-result')
-$('btn-save-app').onclick = () => save('app-result')
+$('btn-save-app').onclick = () => saveLab('app-result')
 $('auto-join').onchange = () => save()
 $('devMode').onchange = () => save('app-result')
 
@@ -250,7 +263,7 @@ document.querySelectorAll('[data-url]').forEach(b => { b.onclick = () => claude.
 document.querySelectorAll('[data-copy-from]').forEach(b => {
   b.onclick = async () => { await claude.copy($(b.dataset.copyFrom).textContent); const t = b.textContent; b.textContent = 'Skopiowano ✓'; setTimeout(() => { b.textContent = t }, 1500) }
 })
-$('note-form').onsubmit = async (e) => { e.preventDefault(); await save(); $('note-saved').textContent = 'zapisano – działa od następnej rozmowy'; setTimeout(() => { $('note-saved').textContent = '' }, 4000) }
+if ($('note-form')) $('note-form').onsubmit = async (e) => { e.preventDefault(); await save(); $('note-saved').textContent = 'zapisano – działa od następnej rozmowy'; setTimeout(() => { $('note-saved').textContent = '' }, 4000) }
 
 function updateAiCard () {
   const names = { ollama: 'Lokalny (Ollama)', 'claude-app': 'Aplikacja Claude', anthropic: 'Claude API', openai: 'API OpenAI' }
@@ -393,7 +406,7 @@ $('update-banner-btn').onclick = () => fullUpdate($('update-banner-ver'))
 const KIND = { bundle: 'zainstalowany', patch: 'zaktualizowany', dev: 'TRYB DEWELOPERA' }
 function showCode (c) {
   $('side-ver').textContent = c.version
-  $('code-version').textContent = 'Claude Bot ' + c.version
+  $('code-version').textContent = 'Craftmate ' + c.version
   $('code-detail').textContent = `wersja z GitHuba · aplikacja (biblioteki): ${c.appVersion || '—'} · kod: ${KIND[c.kind] || c.kind}`
   codeVersion = c.version; canFull = !!c.fullUpdate
 }
@@ -429,8 +442,10 @@ $('btn-bridge-files').onclick = () => claude.invoke('bridge:open')
 let LAB = null
 async function fillLab () {
   const r = await claude.invoke('lab:info'); LAB = r.catalog; const lab = r.lab || {}
-  const ex = $('lab-exps'); ex.innerHTML = ''
+  for (const id of ['lab-exps', 'core-exps', 'server-exps']) if ($(id)) $(id).innerHTML = ''
   for (const e of LAB.experiments) {
+    // każdy przełącznik w swojej zakładce: jądro → Aplikacja, komendy na serwerze → Serwer, reszta → Alfa
+    const ex = $(e.group === 'core' ? 'core-exps' : e.group === 'server' ? 'server-exps' : 'lab-exps') || $('lab-exps')
     const wrap = document.createElement('div'); wrap.className = 'guide'
     const l = document.createElement('label'); l.className = 'switch'
     const i = document.createElement('input'); i.type = 'checkbox'; i.id = 'lab-' + e.id; i.checked = lab[e.id] === true
@@ -441,31 +456,34 @@ async function fillLab () {
   }
 }
 function collectLab () {
-  const lab = {}
-  for (const e of LAB.experiments) lab[e.id] = $('lab-' + e.id).checked
+  if (!LAB) return S.lab || {}
+  const lab = { ...(S.lab || {}) }
+  for (const e of LAB.experiments) if ($('lab-' + e.id)) lab[e.id] = $('lab-' + e.id).checked
   return lab
 }
-$('btn-save-lab').onclick = async () => {
-  const chBefore = (S.app || {}).updateChannel || 'auto'
-  S = { ...collect(), lab: collectLab() }; await claude.saveSettings(S); S = await claude.getSettings(); $('lab-result').textContent = 'Zapisano – działa od razu, bez ponownego łączenia.'; setTimeout(() => { $('lab-result').textContent = '' }, 5000)
-  if ((S.app.updateChannel || 'auto') !== chBefore) { // zmiana kanału → od razu pobierz wersję z nowego kanału
-    showChannels(); $('lab-result').textContent = 'Kanał zmieniony – sprawdzam aktualizacje…'
+// zapis ustawień + przełączników (Serwer, Aplikacja, Alfa); zmiana kanału → od razu wersja z nowego kanału
+async function saveLab (out) {
+  out = out || 'lab-result'
+  const chBefore = (S.app || {}).updateChannel === 'jasdeverp' ? 'jasdeverp' : 'main'
+  S = { ...collect(), lab: collectLab() }; await claude.saveSettings(S); S = await claude.getSettings(); updateAiCard()
+  $(out).textContent = 'Zapisano – działa od razu.'; setTimeout(() => { $(out).textContent = '' }, 5000)
+  if ((S.app.updateChannel === 'jasdeverp' ? 'jasdeverp' : 'main') !== chBefore) {
+    showChannels(); $(out).textContent = 'Kanał zmieniony – sprawdzam aktualizacje…'
     const r = await claude.invoke('update:check')
-    if (r && r.patch) { $('lab-result').textContent = `Pobieram ${r.version} z kanału ${chName(r.channel)}…`; await claude.invoke('update:apply') } else if (r && r.full) needsReinstall(r); else $('lab-result').textContent = r && r.ok ? `Na kanale ${chName(r.channel)} masz już najnowszą wersję.` : 'Aktualizacja: ' + ((r && r.error) || 'błąd')
+    if (r && r.patch) { $(out).textContent = `Pobieram ${r.version} z kanału ${chName(r.channel)}…`; await claude.invoke('update:apply') } else if (r && r.full) needsReinstall(r); else $(out).textContent = r && r.ok ? `Na kanale ${chName(r.channel)} masz już najnowszą wersję.` : 'Aktualizacja: ' + ((r && r.error) || 'błąd')
   }
 }
+$('btn-save-lab').onclick = () => saveLab('lab-result')
 // kanał aktualizacji: nazwa dla człowieka + co jest domyślne i co teraz działa
-const chName = (c) => !c ? 'Piotrek (główny)' : c === 'jasdeverp' ? 'Jaś (jasdeverp)' : c
+const chName = (c) => !c ? 'main' : c
 async function showChannels () {
   const c = await claude.invoke('update:channels').catch(() => null)
-  const opt = document.querySelector('#updateChannel option[value="auto"]')
-  if (!c) { if (opt) opt.textContent = 'Domyślny'; $('channel-info').textContent = 'Wybór kanału zadziała po pobraniu pełnej wersji aplikacji (2.8.2+).'; return }
-  if (opt) opt.textContent = `Domyślny – ${chName(c.default)}`
-  $('channel-info').textContent = `Domyślny kanał tej aplikacji: ${chName(c.default)} · wybrany: ${chName(c.chosen)} · teraz działa kod z kanału: ${chName(c.running)}`
+  if (!c) { $('channel-info').textContent = 'Wybór kanału zadziała po pobraniu pełnej wersji aplikacji (2.8.2+).'; return }
+  $('channel-info').textContent = `Teraz działa kod z kanału: ${chName(c.running)}`
 }
 $('btn-lab-report').onclick = async () => {
   const lab = collectLab(); const on = LAB.experiments.filter(e => lab[e.id]).map(e => e.name)
-  const txt = `Raport z testu Alfa – Claude Bot ${$('side-ver').textContent}\nWłączone eksperymenty: ${on.join(', ') || 'żadne'}\n\nCo działało:\n- \n\nCo nie działało (co bot robił, gdzie stał):\n- \n\nCzy gotowe do pełnego wydania? tak / nie`
+  const txt = `Raport z testu Alfa – Craftmate ${$('side-ver').textContent}\nWłączone eksperymenty: ${on.join(', ') || 'żadne'}\n\nCo działało:\n- \n\nCo nie działało (co bot robił, gdzie stał):\n- \n\nCzy gotowe do pełnego wydania? tak / nie`
   await claude.copy(txt); $('lab-result').textContent = 'Skopiowano – uzupełnij i wklej mi w czacie.'
 }
 document.querySelector('nav button[data-tab="lab"]').addEventListener('click', fillLab)
@@ -515,7 +533,7 @@ $('msa-close').onclick = () => $('msa').classList.remove('show')
 let step = 1
 function showStep () {
   document.querySelectorAll('.wiz-step').forEach(s => s.classList.toggle('show', Number(s.dataset.step) === step))
-  $('wiz-step-label').textContent = `Krok ${step} z 4`
+  $('wiz-step-label').textContent = `Krok ${step} z 4`; $('wiz-bar').style.width = (step * 25) + '%'
   $('w-back').style.visibility = step === 1 ? 'hidden' : 'visible'
   $('w-next').textContent = step === 4 ? 'Zakończ' : 'Dalej'
   $('w-err').textContent = ''

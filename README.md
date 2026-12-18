@@ -1,4 +1,4 @@
-# ✳ Claude Bot 2
+# Craftmate (dawniej Claude Bot)
 
 Myślący bot-gracz do Minecrafta (Java, testowany na 26.1.2) jako aplikacja na Maca.
 Następca projektu **Claude Loader**: ten sam mózg v2, ale zamiast moda i skryptów `.bat` jest jedna aplikacja,
@@ -68,3 +68,5 @@ Struktura: `app/main.js` + `app/shell/` (powłoka: ustawienia, okno, wybór kodu
 `app/core/` (sterownik, myśliciel, most, modele) · `app/core/v2/lib` (rdzeń bota) · `app/core/v2/plugins` (wtyczki) · `app/ui` (okno).
 
 Licencja: MIT.
+
+> Craftmate nie jest oficjalnym produktem Minecraft. Nie jest zatwierdzony przez Mojang ani Microsoft ani z nimi powiązany.

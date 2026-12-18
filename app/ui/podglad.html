@@ -2,7 +2,7 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
-<title>Co widzi AI – Claude Bot</title>
+<title>Co widzi AI – Craftmate</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg: #121214; --card: #1c1c20; --line: #2c2c32; --text: #e8e8ec; --mute: #9a9aa6; --acc: #e8875a; --ok: #4cc38a; --bad: #e5534b; --warn: #e5b84b; }
@@ -64,7 +64,7 @@ async function stan () {
     refreshMs = Math.max(500, Math.min(5000, Number(s.viewRefreshMs) || 3000))
     const m = s.mind || {}
     $('head').textContent = `${s.state} · świat: ${s.world || '—'} · myślenie: ${m.claudeListening ? 'Claude z aplikacji' : m.thinker ? s.mind.provider : 'tylko proste polecenia'}${m.thinking ? ' (myśli…)' : ''}`
-    if (s.code) $('ver').textContent = 'Claude Bot ' + s.code.version + (s.code.kind === 'patch' ? ' (poprawka)' : s.code.kind === 'dev' ? ' (tryb dewelopera)' : '')
+    if (s.code) $('ver').textContent = 'Craftmate ' + s.code.version + (s.code.kind === 'patch' ? ' (poprawka)' : s.code.kind === 'dev' ? ' (tryb dewelopera)' : '')
     if (s.lab) { const on = ['pvp2', 'build2', 'instinct2', 'commands'].filter(k => s.lab[k]).map(k => ({ pvp2: 'nowe PvP', build2: 'nowe budowanie', instinct2: 'nowe instynkty', commands: 'komendy' })[k]); $('ver').textContent += on.length ? ' · 🧪 ' + on.join(', ') : '' }
     const channels = $('action-channels')
     channels.hidden = !s.channels

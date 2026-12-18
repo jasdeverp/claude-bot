@@ -3,23 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
-<title>Claude Bot</title>
+<title>Craftmate</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="drag"></div>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></symbol><symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/></symbol><symbol id="i-brain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3h0a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3Z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3h0a3 3 0 0 1-3-3"/></symbol><symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol><symbol id="i-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.6 0-.9-.6-1.4-.6-2.2 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4c0-4.7-4-8.6-9-8.6Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></symbol><symbol id="i-app" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/><circle cx="6.5" cy="6.5" r=".6"/><circle cx="9" cy="6.5" r=".6"/></symbol><symbol id="i-flask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.5 9.2A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.8L14 9V3"/><path d="M7.5 15h9"/></symbol><symbol id="i-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 11-11"/><path d="m14 4 1 2 2 1-2 1-1 2-1-2-2-1 2-1Z"/><path d="m19 11 .6 1.2 1.2.6-1.2.6L19 15l-.6-1.2-1.2-.6 1.2-.6Z"/></symbol><symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol><symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></symbol><symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/></symbol><symbol id="i-brain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3h0a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3Z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3h0a3 3 0 0 1-3-3"/></symbol><symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol><symbol id="i-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.6 0-.9-.6-1.4-.6-2.2 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4c0-4.7-4-8.6-9-8.6Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></symbol><symbol id="i-app" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/><circle cx="6.5" cy="6.5" r=".6"/><circle cx="9" cy="6.5" r=".6"/></symbol><symbol id="i-flask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.5 9.2A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.8L14 9V3"/><path d="M7.5 15h9"/></symbol><symbol id="i-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 11-11"/><path d="m14 4 1 2 2 1-2 1-1 2-1-2-2-1 2-1Z"/><path d="m19 11 .6 1.2 1.2.6-1.2.6L19 15l-.6-1.2-1.2-.6 1.2-.6Z"/></symbol><symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol><symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 4h6"/><circle cx="9" cy="14" r="1.3"/><circle cx="15" cy="14" r="1.3"/><path d="M2 13v3M22 13v3"/></symbol><symbol id="i-bug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="13" rx="5"/><path d="M9 7a3 3 0 0 1 6 0M3 13h4M17 13h4M4 19l3-2M20 19l-3-2M4 8l3 2M20 8l-3 2"/></symbol><symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></symbol></svg>
 <aside>
-  <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/><circle cx="18.5" cy="18.5" r="2"/></svg></div><div><b>Claude Bot <span id="side-ver" class="muted"></span></b><small id="side-state">offline</small></div></div>
+  <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/><circle cx="18.5" cy="18.5" r="2"/></svg></div><div><b>Craftmate <span id="side-ver" class="muted"></span></b><small id="side-state">offline</small></div></div>
   <nav>
     <span class="nav-ind" aria-hidden="true"></span>
     <div class="nav-group">Gra</div>
     <button data-tab="panel" class="active"><svg class="ic"><use href="#i-home"/></svg><span>Panel</span></button>
     <button data-tab="tasks"><svg class="ic"><use href="#i-list"/></svg><span>Lista zadań</span></button>
+    <button data-tab="preview"><svg class="ic"><use href="#i-eye"/></svg><span>Podgląd</span></button>
     <div class="nav-group">Ustawienia</div>
+    <button data-tab="behavior"><svg class="ic"><use href="#i-bot"/></svg><span>Bot</span></button>
     <button data-tab="model"><svg class="ic"><use href="#i-brain"/></svg><span>Model AI</span></button>
-    <button data-tab="server"><svg class="ic"><use href="#i-globe"/></svg><span>Serwer i gracz</span></button>
-    <button data-tab="behavior"><svg class="ic"><use href="#i-sliders"/></svg><span>Zachowanie</span></button>
+    <button data-tab="server"><svg class="ic"><use href="#i-globe"/></svg><span>Serwer</span></button>
     <div class="nav-group">Aplikacja</div>
     <button data-tab="look"><svg class="ic"><use href="#i-palette"/></svg><span>Wygląd</span></button>
     <button data-tab="appinfo"><svg class="ic"><use href="#i-app"/></svg><span>Aplikacja</span></button>
@@ -36,7 +37,7 @@
   <div id="update-banner" class="banner hidden"><span>⚠️ Nie wszystko zostało zaktualizowane <span id="update-banner-ver" class="muted"></span></span><button class="primary" id="update-banner-btn">Pobierz nową wersję</button></div>
   <!-- PANEL -->
   <section id="tab-panel" class="tab active">
-    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-home"/></svg></div><div><h1>Panel</h1><p class="muted">Co robi bot, jak się czuje i czego się uczy</p></div></header>
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-home"/></svg></div><div><h1>Panel</h1><p class="muted">Co robi bot, jak się czuje i czego się uczy</p></div><button type="button" class="gh-form head-btn" data-form="1-blad.yml"><svg class="ic"><use href="#i-bug"/></svg> Zgłoś błąd</button></header>
     <div class="cards">
       <div class="card">
         <div class="card-title">Bot</div>
@@ -95,13 +96,8 @@
     </div>
 
     <div class="card wide">
-      <div class="card-title">Notatka sesji – doklejana do każdej rozmowy z modelem <span class="muted right" id="note-saved"></span></div>
-      <form id="note-form" class="row"><input id="sessionNote" placeholder="np. Dziś budujemy bazę na wzgórzu przy jeziorze, oszczędzaj żelazo" maxlength="400"><button>Zapisz</button></form>
-    </div>
-
-    <div class="card wide">
-      <div class="card-title">Napisz na czacie jako bot</div>
-      <form id="say-form" class="row"><input id="say-input" placeholder="np. Cześć wszystkim!" maxlength="240"><button class="primary">Wyślij</button></form>
+      <div class="card-title">Wyślij wiadomość w grze (napisze ją bot)</div>
+      <form id="say-form" class="row"><input id="say-input" placeholder="np. Cześć wszystkim! – pojawi się na czacie serwera od bota" maxlength="240"><button class="primary">Wyślij</button></form>
     </div>
 
     <div class="card wide grow">
@@ -116,6 +112,19 @@
     <p class="muted">Bot bierze punkty z listy, gdy nie ma innych zadań (co ok. 2 min). Proste polecenia robi sam, resztę planuje model. W grze: „dodaj do listy: …”, „lista”, „zrobione 3”.</p>
     <form id="task-form" class="row"><input id="task-input" placeholder="np. zbuduj duży dom ze świerku" maxlength="300"><button class="primary">Dodaj</button></form>
     <ul id="task-list"></ul>
+  </section>
+
+  <!-- PODGLĄD -->
+  <section id="tab-preview" class="tab">
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-eye"/></svg></div><div><h1>Podgląd</h1><p class="muted">Strona w przeglądarce: co widzi i myśli bot – na żywo</p></div></header>
+    <div class="form show">
+      <h3>Podgląd „co widzi AI”</h3>
+      <label class="switch"><input type="checkbox" id="webView"><span></span> Strona w przeglądarce (tylko na tym komputerze): stan, sytuacja, pamięć, mapa na żywo, zdarzenia i dokładna rozmowa z modelem</label>
+      <label>Odświeżanie mapy <select id="viewRefreshMs"><option value="500">0,5 s</option><option value="1000">1 s</option><option value="3000">3 s</option><option value="5000">5 s</option></select></label>
+      <label>Port <input id="viewPort" type="number" min="1024" max="65535"></label>
+      <div class="row"><button type="button" id="btn-aiview">Otwórz podgląd</button><span class="muted">http://localhost:<span id="viewPort-show">3007</span></span></div>
+    </div>
+    <div class="row"><button class="primary" id="btn-save-preview">Zapisz</button><span class="muted" id="preview-result"></span></div>
   </section>
 
   <!-- MODEL -->
@@ -168,8 +177,10 @@
       <label>Poziom <select id="think-level"><option value="low">niski – szybko</option><option value="medium">średni</option><option value="high">wysoki – najdokładniej</option></select></label>
       <p class="muted">Ollama: tylko modele z myśleniem (np. qwen3, gpt-oss, deepseek-r1). Claude API: rozszerzone myślenie. Aplikacja Claude myśli zawsze.</p>
 
-      <h3>Własne instrukcje (charakter bota)</h3>
-      <textarea id="customPrompt" rows="4" placeholder="np. Mów jak pirat. Zawsze pytaj, zanim zetniesz drzewo przy bazie. Lubisz budować z kamienia."></textarea>
+
+      <h3>Kiedy używać modelu</h3>
+      <label class="switch"><input type="checkbox" id="aiEnabled"><span></span> Używaj modelu AI (bez niego działają tylko gotowe polecenia)</label>
+      <label>Maksymalnie rund myślenia na wiadomość <input id="maxRounds" type="number" min="1" max="10"></label>
 
       <h3>Model zapasowy</h3>
       <label class="switch"><input type="checkbox" id="fb-on"><span></span> Gdy główny model zawiedzie, użyj zapasowego</label>
@@ -182,7 +193,7 @@
 
   <!-- SERWER -->
   <section id="tab-server" class="tab">
-    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-globe"/></svg></div><div><h1>Serwer i gracz</h1><p class="muted">Gdzie gra i kto jest właścicielem</p></div></header>
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-globe"/></svg></div><div><h1>Serwer</h1><p class="muted">Gdzie bot gra i co może na serwerze</p></div></header>
     <div class="form show">
       <label class="switch"><input type="checkbox" id="lan"><span></span> Świat w sieci LAN (Esc → Otwórz w sieci LAN) – bot sam znajdzie świat i jego port</label>
       <div class="row" id="lan-row"><button type="button" id="btn-lan">Szukaj światów LAN</button><span class="muted" id="lan-result"></span></div>
@@ -192,8 +203,19 @@
       <label>Port <input id="port" type="number" placeholder="25565"></label>
       </div>
       <label>Wersja Minecrafta <select id="version"><option value="auto">automatycznie (wykryj z serwera)</option><option value="26.1.2">26.1.2</option><option value="26.1">26.1</option><option value="1.21.11">1.21.11</option><option value="1.21.8">1.21.8</option><option value="1.21.4">1.21.4</option><option value="1.21.1">1.21.1</option><option value="1.20.6">1.20.6</option><option value="1.20.4">1.20.4</option><option value="1.20.1">1.20.1</option><option value="1.19.4">1.19.4</option><option value="1.18.2">1.18.2</option><option value="1.16.5">1.16.5</option><option value="1.12.2">1.12.2</option><option value="1.8.9">1.8.9</option></select></label>
-      <label>Konto bota <select id="auth"><option value="offline">bez konta – serwer własny / w sieci domowej (online-mode=false)</option><option value="microsoft">konto Microsoft – serwery publiczne (bot potrzebuje własnego konta Minecraft)</option></select></label>
-      <p class="muted" id="auth-note">Na publicznych serwerach boty bywają zakazane – sprawdź regulamin, żeby nie dostać bana.</p>
+    </div>
+    <div class="form show section">
+      <h3>Uprawnienia na serwerze</h3>
+      <div id="server-exps"></div>
+    </div>
+    <div class="row"><button class="primary" id="btn-save-server">Zapisz</button><button id="btn-ping2">Sprawdź serwer</button><span id="ping-result" class="muted"></span></div>
+  </section>
+
+  <!-- ZACHOWANIE -->
+  <section id="tab-behavior" class="tab">
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-bot"/></svg></div><div><h1>Bot</h1><p class="muted">Kim jest, jak rozmawia, co robi sam i jak się broni</p></div></header>
+    <div class="form show">
+      <h3>Kim jest</h3>
       <label>Nazwa bota w grze <input id="username" maxlength="16"></label>
       <label>Twój nick (właściciel) <input id="owner" maxlength="16"></label>
       <label class="switch"><input type="checkbox" id="obeyOthers"><span></span> Pozwól innym graczom prosić bota o pomoc</label>
@@ -201,14 +223,9 @@
       <p class="muted">Bot reaguje na swoją nazwę i te imiona w dowolnym miejscu zdania („hej Klaudek, zbierz drewno”, „chodź Claude”), na „!” na początku i na szept /msg.</p>
       <label class="switch"><input type="checkbox" id="noPrefixOwner"><span></span> Rozmawiam z botem „tak o” – moje wiadomości bez imienia też są do niego</label>
       <label>Ignoruj tych graczy/boty (po przecinku) <input id="ignorePlayers" placeholder="np. Pomocnik, InnyBot"></label>
-    </div>
-    <div class="row"><button class="primary" id="btn-save-server">Zapisz</button><button id="btn-ping2">Sprawdź serwer</button><span id="ping-result" class="muted"></span></div>
-  </section>
-
-  <!-- ZACHOWANIE -->
-  <section id="tab-behavior" class="tab">
-    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-sliders"/></svg></div><div><h1>Zachowanie</h1><p class="muted">Jak bot rozmawia, pracuje i się broni</p></div></header>
-    <div class="form show">
+      <h3>Charakter</h3>
+      <label>Własne instrukcje (np. „mów jak pirat”) <textarea id="customPrompt" rows="4" placeholder="np. Mów jak pirat. Zawsze pytaj, zanim zetniesz drzewo przy bazie. Lubisz budować z kamienia."></textarea></label>
+      <label>Notatka na dziś – bot pamięta ją przez całą sesję <input id="sessionNote" placeholder="np. Dziś budujemy bazę na wzgórzu przy jeziorze, oszczędzaj żelazo" maxlength="400"></label>
       <h3>Czat</h3>
       <label class="switch"><input type="checkbox" id="whisper"><span></span> Odpowiadaj szeptem (/msg) temu, kto pisał – inni nie widzą spamu</label>
       <label class="switch"><input type="checkbox" id="alertsPublic"><span></span> Ostrzeżenia i tak na czat publiczny</label>
@@ -216,19 +233,17 @@
       <h3>Praca</h3>
       <label class="switch"><input type="checkbox" id="idleWork"><span></span> Bez zadań robi coś pożytecznego (lista, chleb, farma, skrzynia, dom, drewno)</label>
       <label class="switch"><input type="checkbox" id="replant"><span></span> Sadzi drzewa w miejsce ściętych</label>
-      <label class="switch"><input type="checkbox" id="selfDefense"><span></span> Broni się przed graczami (pierwszy cios to „przypadek”, ciebie nigdy nie zaatakuje); wyłączone – odchodzi i ostrzega</label>
       <label class="switch"><input type="checkbox" id="itemMessages"><span></span> Mówi, co podniósł („+10 białej wełny”) i dziękuje za rzeczy od gracza</label>
       <label>Wraca bliżej ciebie, gdy odejdzie dalej niż (bloków) <input id="leashFar" type="number" min="20" max="500"></label>
       <label>Przy budowie zapisuj postęp co tyle bloków (1 = każdy blok: najdokładniej, trochę wolniej) <input id="checkpointEvery" type="number" min="1" max="20"></label>
-      <h3>Myślenie</h3>
-      <label class="switch"><input type="checkbox" id="aiEnabled"><span></span> Używaj modelu AI (bez niego działają tylko gotowe polecenia)</label>
-      <label>Maksymalnie rund myślenia na wiadomość <input id="maxRounds" type="number" min="1" max="10"></label>
+      <h3>Obrona</h3>
+      <label class="switch"><input type="checkbox" id="selfDefense"><span></span> Broni się przed graczami (pierwszy cios to „przypadek”, ciebie nigdy nie zaatakuje); wyłączone – odchodzi i ostrzega</label>
       <p class="muted">Bot zawsze: słucha właściciela, sam z siebie nie niszczy budowli, nie kopie dziur ani pod siebie, nigdy nie atakuje graczy bez wyraźnego polecenia, przed dużym zniszczeniem pyta „na pewno?”. Zgody na takie rzeczy daje tylko właściciel.</p>
     </div>
     <div class="row"><button class="primary" id="btn-save-behavior">Zapisz</button><span class="muted" id="behavior-result"></span></div>
   </section>
   <section id="tab-lab" class="tab">
-    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-flask"/></svg></div><div><h1>Alfa</h1><p class="muted">Eksperymenty, kanał aktualizacji i droga do 4.0</p></div></header>
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-flask"/></svg></div><div><h1>Alfa</h1><p class="muted">Eksperymenty, tryb dewelopera i droga do 4.0</p></div></header>
     <div class="card wide">
       <div class="card-title">Droga do 4.0 <span class="muted right" id="road-count"></span></div>
       <div class="road-big"><i id="road-big"></i></div>
@@ -237,10 +252,16 @@
     <div class="form show section">
       <h3>Eksperymenty</h3>
       <div id="lab-exps"></div>
-      <h3>Kanał aktualizacji</h3>
-      <p class="muted">Skąd aplikacja bierze aktualizacje. Wersje Jasia (jasdeverp) są testowe – mają swoje numery 1.x i mogą działać inaczej. Po zmianie kliknij „Zapisz”, a aplikacja sama pobierze wersję z wybranego kanału.</p>
-      <label>Kanał <select id="updateChannel"><option value="auto">Domyślny</option><option value="main">Piotrek – główny (2.x)</option><option value="jasdeverp">Jaś – jasdeverp (testowe 1.x)</option></select></label>
-      <div class="muted" id="channel-info">—</div>
+      <h3>Tryb dewelopera (szybkie poprawki)</h3>
+      <label class="switch"><input type="checkbox" id="devMode"><span></span> Wczytuj kod z <code id="dev-path">~/ClaudeBotBridge/kod</code> – Claude może go poprawiać w locie</label>
+      <ol class="steps">
+        <li>Włącz przełącznik – aplikacja skopiuje tam swój kod i zacznie go używać.</li>
+        <li>W aplikacji Claude (czat z podłączonym folderem <code>ClaudeBotBridge</code>) opisz, co poprawić, np.:
+          <div class="copyline"><code id="dev-cmd">/most-bota-minecraft Tryb dewelopera: popraw tak, żeby bot …</code><button type="button" class="copy" data-copy-from="dev-cmd">Kopiuj</button></div></li>
+        <li>Zmiany działają od razu: rdzeń bota przeładuje się, gdy bot nic nie robi; okno odświeży się samo.</li>
+        <li>Coś się zepsuło? Wyłącz tryb – wrócisz do kodu z aplikacji. Zepsuty kod nie uruchomi się: aplikacja sama wróci do działającego.</li>
+      </ol>
+      <div class="row"><button id="btn-dev-open">Pokaż folder z kodem</button></div>
     </div>
     <div class="row"><button class="primary" id="btn-save-lab">Zapisz (działa od razu)</button><button id="btn-lab-report">Kopiuj raport z testu</button><span class="muted" id="lab-result"></span></div>
   </section>
@@ -249,12 +270,27 @@
   <section id="tab-look" class="tab">
     <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-palette"/></svg></div><div><h1>Wygląd</h1><p class="muted">Motyw, kolor akcentu i animacje – zmiany widać od razu</p></div></header>
     <div class="card wide">
+      <div class="card-title">Język</div>
+      <div class="langs" id="langs">
+        <label><input type="radio" name="lang" value="auto"><span>Jak system</span></label>
+        <label><input type="radio" name="lang" value="pl"><span>Polski</span></label>
+        <label><input type="radio" name="lang" value="en"><span>English</span></label>
+        <label><input type="radio" name="lang" value="de"><span>Deutsch</span></label>
+        <label><input type="radio" name="lang" value="es"><span>Español</span></label>
+      </div>
+      <p class="muted">Język aplikacji. Bot w grze na razie mówi po polsku.</p>
+    </div>
+    <div class="card wide">
       <div class="card-title">Motyw</div>
       <div class="themes" id="themes">
         <label class="theme-opt"><input type="radio" name="theme" value="auto"><span class="th th-auto"></span><b>Jak system</b></label>
         <label class="theme-opt"><input type="radio" name="theme" value="light"><span class="th th-light"></span><b>Jasny</b></label>
         <label class="theme-opt"><input type="radio" name="theme" value="dark"><span class="th th-dark"></span><b>Ciemny</b></label>
-        <label class="theme-opt"><input type="radio" name="theme" value="midnight"><span class="th th-midnight"></span><b>Północ</b></label>
+        <label class="theme-opt"><input type="radio" name="theme" value="midnight"><span class="th th-midnight"></span><b>Głębia</b></label>
+        <label class="theme-opt"><input type="radio" name="theme" value="forest"><span class="th th-forest"></span><b>Las</b></label>
+        <label class="theme-opt"><input type="radio" name="theme" value="ocean"><span class="th th-ocean"></span><b>Ocean</b></label>
+        <label class="theme-opt"><input type="radio" name="theme" value="sand"><span class="th th-sand"></span><b>Piasek</b></label>
+        <label class="theme-opt"><input type="radio" name="theme" value="graphite"><span class="th th-graphite"></span><b>Grafit</b></label>
       </div>
     </div>
     <div class="card wide">
@@ -277,7 +313,7 @@
 
   <!-- APLIKACJA: aktualizacje i tryb dewelopera -->
   <section id="tab-appinfo" class="tab">
-    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-app"/></svg></div><div><h1>Aplikacja</h1><p class="muted">Wersja, aktualizacje, podgląd i tryb dewelopera</p></div></header>
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-app"/></svg></div><div><h1>Aplikacja</h1><p class="muted">Wersja, aktualizacje, konto bota, jądro i zgłoszenia</p></div></header>
     <div class="card wide">
       <div class="card-title">Wersja</div>
       <div class="big small-big" id="code-version">—</div>
@@ -289,21 +325,16 @@
       <label>Repozytorium na GitHubie <input id="updateRepo" placeholder="np. twojnick/claude-bot"></label>
       <label class="switch"><input type="checkbox" id="autoUpdate"><span></span> Sprawdzaj i instaluj poprawki przy starcie</label>
       <div class="row"><button id="btn-update-check">Sprawdź teraz</button><button class="primary hidden" id="btn-update-apply">Dodaj poprawkę</button><span class="muted" id="update-result"></span></div>
-      <h3>Podgląd „co widzi AI”</h3>
-      <label class="switch"><input type="checkbox" id="webView"><span></span> Strona w przeglądarce (tylko na tym komputerze): stan, sytuacja, pamięć, mapa na żywo, zdarzenia i dokładna rozmowa z modelem</label>
-      <label>Odświeżanie mapy <select id="viewRefreshMs"><option value="500">0,5 s</option><option value="1000">1 s</option><option value="3000">3 s</option><option value="5000">5 s</option></select></label>
-      <label>Port <input id="viewPort" type="number" min="1024" max="65535"></label>
-      <div class="row"><button type="button" id="btn-aiview">Otwórz podgląd</button><span class="muted">http://localhost:<span id="viewPort-show">3007</span></span></div>
-      <h3>Tryb dewelopera (szybkie poprawki)</h3>
-      <label class="switch"><input type="checkbox" id="devMode"><span></span> Wczytuj kod z <code id="dev-path">~/ClaudeBotBridge/kod</code> – Claude może go poprawiać w locie</label>
-      <ol class="steps">
-        <li>Włącz przełącznik – aplikacja skopiuje tam swój kod i zacznie go używać.</li>
-        <li>W aplikacji Claude (czat z podłączonym folderem <code>ClaudeBotBridge</code>) opisz, co poprawić, np.:
-          <div class="copyline"><code id="dev-cmd">/most-bota-minecraft Tryb dewelopera: popraw tak, żeby bot …</code><button type="button" class="copy" data-copy-from="dev-cmd">Kopiuj</button></div></li>
-        <li>Zmiany działają od razu: rdzeń bota przeładuje się, gdy bot nic nie robi; okno odświeży się samo.</li>
-        <li>Coś się zepsuło? Wyłącz tryb – wrócisz do kodu z aplikacji. Zepsuty kod nie uruchomi się: aplikacja sama wróci do działającego.</li>
-      </ol>
-      <div class="row"><button id="btn-dev-open">Pokaż folder z kodem</button></div>
+      <h3>Kanał aktualizacji</h3>
+      <p class="muted"><b>main</b> – wydania główne (domyślnie). <b>jasdeverp</b> – wersje testowe kolegi, mogą działać inaczej. Po zmianie kliknij „Zapisz” – aplikacja sama pobierze wersję z wybranego kanału.</p>
+      <label>Kanał <select id="updateChannel"><option value="main">main</option><option value="jasdeverp">jasdeverp</option></select></label>
+      <div class="muted" id="channel-info">—</div>
+      <h3>Konto Minecraft bota</h3>
+      <label>Konto bota <select id="auth"><option value="offline">bez konta – serwer własny / w sieci domowej (online-mode=false)</option><option value="microsoft">konto Microsoft – serwery publiczne (bot potrzebuje własnego konta Minecraft)</option></select></label>
+      <p class="muted" id="auth-note">Na publicznych serwerach boty bywają zakazane – sprawdź regulamin, żeby nie dostać bana.</p>
+      <h3>Jądro 3.0</h3>
+      <p class="muted">Części nowego jądra – domyślnie włączone. Wyłącz, jeśli coś działa gorzej, i zgłoś błąd.</p>
+      <div id="core-exps"></div>
       <h3>Zgłoszenia na GitHubie (publiczne)</h3>
       <p class="muted">Każdy z kontem GitHub może zgłosić błąd, pomysł, podzielić się schematem budowli albo wtyczką i dołączyć pliki. Automat sprawdza przysłane pliki i odpisuje (niczego nie uruchamia). Nie wysyłaj kluczy API ani haseł.</p>
       <div class="row"><button type="button" class="gh-form" data-form="1-blad.yml">🐞 Zgłoś błąd</button><button type="button" class="gh-form" data-form="2-pomysl.yml">💡 Pomysł</button><button type="button" class="gh-form" data-form="3-schemat.yml">🏠 Wyślij schemat</button><button type="button" class="gh-form" data-form="4-wtyczka.yml">🧩 Wtyczka</button></div>
@@ -315,17 +346,19 @@
 <!-- KREATOR PIERWSZEGO URUCHOMIENIA -->
 <div id="wizard" class="overlay">
   <div class="wiz">
-    <div class="wiz-head"><div class="logo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/><circle cx="18.5" cy="18.5" r="2"/></svg></div><div><b>Konfiguracja Claude Bota</b><small id="wiz-step-label">Krok 1 z 4</small></div></div>
+    <div class="wiz-head"><div class="logo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/><circle cx="18.5" cy="18.5" r="2"/></svg></div><div><b>Witaj w Craftmate</b><div class="wiz-progress"><i id="wiz-bar"></i></div><small id="wiz-step-label">Krok 1 z 4</small></div></div>
 
     <div class="wiz-step" data-step="1">
-      <h2>Kim jesteś?</h2>
+<div class="wiz-art"><svg class="ic"><use href="#i-bot"/></svg></div>      <h2>Kim jesteś?</h2>
+      <p class="muted">Craftmate to bot-gracz w Minecrafcie: rozmawia, buduje, zbiera, walczy i uczy się w trakcie gry. Słucha tylko właściciela – czyli Ciebie.</p>
       <label>Twój nick w Minecrafcie <input id="w-owner" maxlength="16" placeholder="dokładnie taki jak w grze"></label>
-      <label>Jak ma się nazywać bot <input id="w-username" maxlength="16" value="Claude"></label>
-      <p class="muted">Bot słucha Cię także bez imienia; inni gracze wołają go po nazwie, np. „Claude, zbierz drewno”.</p>
+      <label>Jak ma się nazywać bot <input id="w-username" maxlength="16" value="Craftmate"></label>
+      <p class="muted">Bot słucha Cię także bez imienia; inni gracze wołają go po nazwie, np. „Craftmate, zbierz drewno”.</p>
     </div>
 
     <div class="wiz-step" data-step="2">
-      <h2>Na jaki serwer?</h2>
+<div class="wiz-art"><svg class="ic"><use href="#i-globe"/></svg></div>      <h2>Gdzie gramy?</h2>
+      <ol class="mini-steps"><li><b>Świat jednoosobowy:</b> w grze Esc → „Otwórz w sieci LAN” i zaznacz pole niżej – bot sam znajdzie świat.</li><li><b>Serwer:</b> wpisz adres taki sam jak w Minecrafcie (Tryb wieloosobowy → adres serwera).</li></ol>
       <label class="switch"><input type="checkbox" id="w-lan"><span></span> Mój świat otwarty w sieci LAN (bez serwera)</label>
       <label>Adres <input id="w-host" placeholder="np. 192.168.1.23 albo mojserwer.pl"></label>
       <label>Port <input id="w-port" type="number" value="25565"></label>
@@ -335,7 +368,8 @@
     </div>
 
     <div class="wiz-step" data-step="3">
-      <h2>Mózg bota</h2>
+<div class="wiz-art"><svg class="ic"><use href="#i-brain"/></svg></div>      <h2>Kto będzie myślał za bota?</h2>
+      <p class="muted">Proste polecenia („chodź”, „zbierz drewno”) bot robi sam. Model AI jest do rozmowy i trudniejszych rzeczy.</p>
       <label class="prov"><input type="radio" name="w-provider" value="ollama" checked><div><b>Lokalny (Ollama)</b><small>za darmo, offline – potrzebna aplikacja Ollama</small></div></label>
       <div class="row" id="w-ollama"><select id="w-ollama-model"></select><button type="button" id="w-refresh">Odśwież</button>
         <span class="hidden" id="w-ollama-rec"><span id="w-ollama-rec-text"></span> <button type="button" id="w-ollama-rec-pull">Pobierz model</button></span>
@@ -346,9 +380,9 @@
     </div>
 
     <div class="wiz-step" data-step="4">
-      <h2>Gotowe!</h2>
+<div class="wiz-art"><svg class="ic"><use href="#i-flag"/></svg></div>      <h2>Gotowe! Jak zacząć</h2>
+      <ol class="mini-steps"><li>Wejdź do gry – bot dołączy sam po kilku sekundach.</li><li>Napisz na czacie <code>chodź</code>, <code>zbierz drewno</code> albo <code>zbuduj dom</code>.</li><li>Lista poleceń: <code id="w-hint">pomoc</code>. Wszystko zmienisz potem w ustawieniach.</li></ol>
       <label class="switch"><input type="checkbox" id="w-auto" checked><span></span> Bot dołącza sam, gdy wejdę na serwer</label>
-      <p>W grze napisz <code id="w-hint">Claude, pomoc</code>, żeby zobaczyć polecenia. Wszystko zmienisz później w ustawieniach.</p>
     </div>
 
     <div class="wiz-foot"><button type="button" id="w-back">Wstecz</button><span class="muted" id="w-err"></span><button type="button" class="primary" id="w-next">Dalej</button></div>
@@ -364,6 +398,7 @@
     <div class="row"><button class="primary" id="msa-open">Otwórz stronę</button><button id="msa-close">Zamknij</button></div>
   </div>
 </div>
+<script src="i18n.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

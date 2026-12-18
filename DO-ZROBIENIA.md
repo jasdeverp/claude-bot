@@ -18,6 +18,14 @@ Zrobione w 2.1.0 (12.12): punkty 1–5 poniżej (testy: t11-tools.js, t10-runner
    nie obsługuje 26.1), zdarzenia na bieżąco oraz ostatnie pytanie do modelu i jego odpowiedź (prompt + JSON).
    Zrobić przez rozbudowę istniejących części (widok.js, status w runner.js, zdarzenia z U.bus), nie osobny program.
 
+## Lista z 18.12
+1. **Instalator .dmg – wygląd jeszcze nie idealny** (3.1.0, test Piotrka): ikony stoją w dobrych miejscach i okno
+   ma stały rozmiar, ale **tło ze strzałką i napisami się nie pokazuje** – okno jest ciemne i puste, a okno jest
+   większe niż tło. Sprawdzić: czy appdmg wkleja tło (.background, @2x → TIFF) tak, jak czyta je Finder na
+   nowym macOS; rozmiar okna = rozmiar tła (660×420 pt); czy ciemny motyw systemu czegoś nie zasłania.
+   W razie potrzeby zrobić .dmg innym sposobem (np. create-dmg albo własny .DS_Store). Cel: wygląd jak w innych
+   aplikacjach – tło, strzałka „przeciągnij do Aplikacji”, ładne ikony.
+
 ## Zasady pracy (Piotrek)
 - Patrz na problem całościowo: „napraw A” = napraw PRZYCZYNĘ, żeby znikł każdy błąd z tej samej przyczyny,
   także taki, który objawia się inaczej – nie pojedynczy przypadek.

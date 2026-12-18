@@ -2,7 +2,7 @@
 // Domyślne ustawienia (aplikacja zapisuje własne w ~/Library/Application Support/Claude Bot/settings.json).
 module.exports = () => ({
   server: { host: '', port: 25565, version: 'auto', lan: false },   // host: IP albo domena; lan: szukaj otwartego świata LAN (port sam)
-  bot: { username: 'Claude', owner: '', obeyOthers: true, auth: 'offline', aliases: [] }, // auth: offline | microsoft
+  bot: { username: 'Craftmate', owner: '', obeyOthers: true, auth: 'offline', aliases: [] }, // auth: offline | microsoft
   ai: {
     enabled: true,
     provider: 'ollama',          // ollama | openai | anthropic | claude-app (Claude w czacie przez folder-most)
@@ -32,27 +32,29 @@ module.exports = () => ({
   },
   // Alfa: eksperymenty włączane niezależnie w aplikacji.
   lab: { v3: true, ollamaTools: false, pvp2: false, build2: false, instinct2: false, commands: false, goals29: true, channels29: true, kernel30: true }, // 3.0: nowe jądro (planer, kanały, trasy) domyślnie włączone
-  app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, viewRefreshMs: 3000, theme: 'auto', accent: 'claude', motion: true, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/claude-bot', updateChannel: 'auto' }
+  app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, viewRefreshMs: 3000, lang: 'auto', theme: 'auto', accent: 'claude', motion: true, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/claude-bot', updateChannel: 'main' }
 })
 
 // Katalog przełączników w zakładce Alfa + droga do 4.0 (odliczanie w aplikacji; pełny plan: PLAN-4.0.md)
 module.exports.LAB = {
+  // status: done (wydane) · next (następna – potwierdzona) · planned (planowane – może się zmienić)
   roadmap: { target: '4.0.0', steps: [
-    { v: '3.0', what: 'Nowe jądro: planer celów, kanały akcji, trasy; walka, obrona, mapa wiedzy, miejsca głosem', done: true },
-    { v: '3.1', what: 'Bot uczy się w grze (umiejętności, lekcje, dziennik decyzji) + Aplikacja 2.0 (motywy, ikony, animacje)', done: true },
-    { v: '3.2', what: 'Optymalizacja: pomiary, szybsze skany i ruch, mniej zbędnej pracy (bez zmian jądra)', done: false },
-    { v: '3.3', what: 'Niezawodność: test na prawdziwym serwerze przy każdym wydaniu, przycisk „Zgłoś problem”', done: false },
-    { v: '3.4', what: 'Wersja na Windowsa (potem Linux)', done: false },
-    { v: '3.5', what: 'Instinct++: własny mały model do grania (z dziennika decyzji), „Pobierz dodatkowy model”', done: false },
-    { v: '4.0.0', what: 'Własny silnik (Cubemind/Mindwalker) – nowe wersje Minecrafta bez czekania na Mineflayera', done: false }
+    { v: '3.0', what: 'Nowe jądro: planer celów, kanały akcji, trasy; walka, obrona, mapa wiedzy, miejsca głosem', status: 'done' },
+    { v: '3.1', what: 'Bot uczy się w grze (umiejętności, lekcje, dziennik decyzji) + pierwszy nowy wygląd', status: 'done' },
+    { v: '3.2', what: 'Craftmate: nowa nazwa, nowy wygląd, zakładki ułożone wg testu, motywy, języki (PL/EN/DE/ES), nowy kreator', status: 'done' },
+    { v: '3.3', what: 'Optymalizacja: pomiary, szybsze skany i ruch, mniej zbędnej pracy; ładny instalator .dmg', status: 'next' },
+    { v: '3.4', what: 'Niezawodność: test na prawdziwym serwerze przy każdym wydaniu, przycisk „Zgłoś problem” z dziennikiem', status: 'planned' },
+    { v: '3.5', what: 'Wersja na Windowsa (potem Linux)', status: 'planned' },
+    { v: '3.6', what: 'Instinct++: własny mały model do grania (z dziennika decyzji), „Pobierz dodatkowy model”', status: 'planned' },
+    { v: '4.0.0', what: 'Własny silnik – nowe wersje Minecrafta bez czekania na Mineflayera', status: 'planned' }
   ] },
   experiments: [
     { id: 'ollamaTools', name: 'Narzędzia modelu Ollama', desc: 'Ollama może przekazać botowi wywołania craftingu, ruchu i kopania jako funkcje. Zgodność zależy od wybranego modelu.', howto: 'Wybierz model Qwen3 i poproś o kilka pochodni. Sprawdź operację craft w podglądzie myślenia.' },
-    { id: 'kernel30', name: 'Jądro 3.0: krótkie trasy i wyjście na powierzchnię (domyślnie wł.)', desc: 'Wyznacza krótkie trasy z wejściem i zejściem o blok. Jeśli zgubi drogę pod ziemią, może wykopać schody na powierzchnię.',
+    { group: 'core', id: 'kernel30', name: 'Jądro 3.0: krótkie trasy i wyjście na powierzchnię (domyślnie wł.)', desc: 'Wyznacza krótkie trasy z wejściem i zejściem o blok. Jeśli zgubi drogę pod ziemią, może wykopać schody na powierzchnię.',
       howto: 'Wskaż cel za stopniem albo niską rampą. Zablokuj przejście podczas marszu i sprawdź, czy bot wyznaczy je ponownie.' },
-    { id: 'goals29', name: 'Planer celów (domyślnie wł.)', desc: 'Po rozpoznaniu braku materiału, narzędzia, jedzenia, paliwa, podparcia lub drogi próbuje rozwiązać brak i wznawia ten sam krok. Zatrzymuje powtarzające się próby.',
+    { group: 'core', id: 'goals29', name: 'Planer celów (domyślnie wł.)', desc: 'Po rozpoznaniu braku materiału, narzędzia, jedzenia, paliwa, podparcia lub drogi próbuje rozwiązać brak i wznawia ten sam krok. Zatrzymuje powtarzające się próby.',
       howto: 'Zleć plan ze sprawdzeniem materiału, którego bot nie ma, i kolejnym krokiem. Sprawdź, czy zdobędzie materiał przed wznowieniem.' },
-    { id: 'channels29', name: 'Harmonogram akcji: je w marszu, tarcza (domyślnie wł.)', desc: 'Rozdziela nogi, ręce, patrzenie i czat. Niezależne akcje mogą działać naraz, a akcje używające tego samego kanału czekają na siebie. Odruch ma pierwszeństwo.',
+    { group: 'core', id: 'channels29', name: 'Harmonogram akcji: je w marszu, tarcza (domyślnie wł.)', desc: 'Rozdziela nogi, ręce, patrzenie i czat. Niezależne akcje mogą działać naraz, a akcje używające tego samego kanału czekają na siebie. Odruch ma pierwszeństwo.',
       howto: 'Poproś o marsz z meldunkiem na czacie albo wskaż odległy cel głodnemu botowi z chlebem w ekwipunku. Sprawdź stan kanałów w podglądzie.' },
     { id: 'pvp2', name: 'Nowe PvP (walka z potworami)', desc: 'Łuk z wyprzedzeniem celu na dystans (creepery i szkielety z daleka), wybór celu po zagrożeniu (kto bije ciebie, creeper obok, łucznicy), odwrót, gdy wrogów jest za dużo jak na jego sprzęt. Graczy nadal nie atakuje.',
       howto: 'Daj botowi łuk i strzały, wieczorem stań przy nim i poczekaj na potwory. Patrz, czy strzela do creeperów z daleka i czy wybiera groźniejszy cel.' },
@@ -60,7 +62,7 @@ module.exports.LAB = {
       howto: 'Napisz „zbuduj duży dom” na nierównym terenie. Sprawdź dobrany styl, fundament i uzupełnianie braków.' },
     { id: 'instinct2', name: 'Nowe instynkty', desc: 'Gdy grupa odcina odwrót i jest wolne miejsce nad głową, może zbudować słup do obrony; płonąc biegnie do wody obok; spadając z wysokości z wiadrem wody – ląduje w wodzie (MLG) i zabiera ją z powrotem.',
       howto: 'Noc na otwartym terenie z kilkoma zombie wokół (bot ma bloki ziemi/bruku); skok z wysokości z wiadrem wody w ekwipunku.' },
-    { id: 'commands', name: 'Tryb kreatywny i komendy', desc: 'W trybie kreatywnym bierze bloki prosto z ekwipunku kreatywnego (nie zbiera materiałów). Gdy ma uprawnienia do komend (OP), buduje dom komendami /fill i /setblock – w kilka sekund, a potem sprawdza każdy blok i poprawia braki. Właściciel może też kazać mu użyć komendy (np. /summon, /time). Tylko na Twoim świecie: inni gracze komend przez bota nie wydają.',
+    { group: 'server', id: 'commands', name: 'Tryb kreatywny i komendy', desc: 'W trybie kreatywnym bierze bloki prosto z ekwipunku kreatywnego (nie zbiera materiałów). Gdy ma uprawnienia do komend (OP), buduje dom komendami /fill i /setblock – w kilka sekund, a potem sprawdza każdy blok i poprawia braki. Właściciel może też kazać mu użyć komendy (np. /summon, /time). Tylko na Twoim świecie: inni gracze komend przez bota nie wydają.',
       howto: 'Świat w trybie kreatywnym z kodami: /gamemode creative ' + '<nick bota> i /op <nick bota> (w LAN: „Zezwól na kody”). Napisz „zbuduj duży dom” i patrz, jak szybko stawia i czy niczego nie brakuje.' }
   ]
 }

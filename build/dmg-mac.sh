@@ -16,7 +16,7 @@ rm -f "$image"
 
 cat > "$temp_dir/spec.json" <<JSON
 {
-  "title": "Claude Bot",
+  "title": "Craftmate",
   "icon": "$root/build/icon.icns",
   "background": "$root/build/dmg/background.png",
   "icon-size": 128,

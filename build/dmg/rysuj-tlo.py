@@ -10,7 +10,7 @@ def draw(scale, out):
         c.set_source(rg); c.arc(x, y, r, 0, 2*math.pi); c.fill()
     # tytuł
     c.select_font_face('DejaVu Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); c.set_font_size(24)
-    t = 'Claude Bot'; e = c.text_extents(t); c.set_source_rgb(.16, .14, .13); c.move_to(W/2 - e[4]/2, 58); c.show_text(t)
+    t = 'Craftmate'; e = c.text_extents(t); c.set_source_rgb(.16, .14, .13); c.move_to(W/2 - e[4]/2, 58); c.show_text(t)
     c.select_font_face('DejaVu Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); c.set_font_size(13.5)
     t = 'Przeciągnij ikonę do folderu Aplikacje'; e = c.text_extents(t); c.set_source_rgb(.42, .38, .36); c.move_to(W/2 - e[4]/2, 84); c.show_text(t)
     # strzałka między ikonami (ikony: x=175 i x=485, y=205)

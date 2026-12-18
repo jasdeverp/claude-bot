@@ -191,3 +191,33 @@ button:active { transform: scale(.97); }
 .accents label { cursor: pointer; }
 .accents span { display: block; width: 32px; height: 32px; border-radius: 50%; background: var(--sw); border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--line); transition: transform var(--dur) var(--ease), box-shadow var(--dur); }
 .accents input:checked + span { transform: scale(1.12); box-shadow: 0 0 0 2px var(--sw); }
+
+/* motywy 3.2 */
+:root[data-theme="forest"] { --bg: #101a14; --side: #132019; --card: #172a1f; --text: #e5f0e8; --muted: #8fa898; --line: #24402f; color-scheme: dark; }
+:root[data-theme="ocean"] { --bg: #0b1620; --side: #0e1c29; --card: #122433; --text: #e3eef7; --muted: #8aa1b5; --line: #1f3a52; color-scheme: dark; }
+:root[data-theme="sand"] { --bg: #f6f0e4; --side: #ede4d2; --card: #fffaf0; --text: #2b241a; --muted: #7d6f5a; --line: #ddd0b8; color-scheme: light; }
+:root[data-theme="graphite"] { --bg: #000000; --side: #0a0a0a; --card: #121212; --text: #f2f2f2; --muted: #8e8e93; --line: #262626; color-scheme: dark; }
+.th-forest { background: #101a14 } .th-forest::before { background: #132019 } .th-forest::after { background: #24402f }
+.th-ocean { background: #0b1620 } .th-ocean::before { background: #0e1c29 } .th-ocean::after { background: #1f3a52 }
+.th-sand { background: #f6f0e4 } .th-sand::before { background: #ede4d2 } .th-sand::after { background: #fffaf0; box-shadow: 0 0 0 1px #ddd0b8 }
+.th-graphite { background: #000 } .th-graphite::before { background: #0a0a0a } .th-graphite::after { background: #262626 }
+.themes { grid-template-columns: repeat(4, minmax(0, 150px)); }
+/* kreator: obrazek kroku, pasek postępu, krótkie kroki */
+.wiz-head > div:last-child { flex: 1; }
+.wiz-progress { height: 4px; border-radius: 2px; background: var(--line); margin: 6px 0 2px; overflow: hidden; }
+.wiz-progress i { display: block; height: 100%; width: 25%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .4s var(--ease); }
+.wiz-art { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; color: var(--accent); background: var(--accent-soft); margin-top: 4px; }
+.wiz-art .ic { width: 34px; height: 34px; }
+.wiz-step.show { animation: cardIn .35s var(--ease) both; }
+.mini-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
+/* nagłówek z przyciskiem */
+header.page .head-btn { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+header.page .head-btn .ic { width: 15px; height: 15px; }
+.road-steps li .st { margin-left: auto; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; padding: 2px 7px; border-radius: 5px; background: var(--line); color: var(--muted); white-space: nowrap; }
+.road-steps li.done .st { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.road-steps li.next .st { background: var(--accent); color: #fff; }
+
+.langs { display: flex; gap: 8px; flex-wrap: wrap; }
+.langs input { display: none; }
+.langs span { display: inline-block; padding: 7px 14px; border-radius: 9px; border: 1px solid var(--line); cursor: pointer; transition: all var(--dur) var(--ease); }
+.langs input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
