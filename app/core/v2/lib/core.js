@@ -9,7 +9,7 @@ const { createPolicy } = require('./policy')
 const { createActions } = require('./actions')
 const { createBrain, createChannels, BODY } = require('./brain')
 const { createInstinct } = require('./instinct')
-const { createChat } = require('./chat')
+const { createChat, parseChat } = require('./chat')
 const { createCommands } = require('./commands')
 const { createCombat } = require('./combat')
 const { JOBS, PRIM } = require('./jobs')
@@ -224,8 +224,8 @@ function createCore (bot, store, o) {
   // auto-jedzenie poza walką (bez osobnej biblioteki: zadanie „jem” przez mózg)
   // lawa: szybciej niż tick mózgu
   bot.on('physicsTick', () => { const f = bot.blockAt(bot.entity.position); if (f && f.name === 'lava') c.brain.kick() })
-  bot.on('chat', (username, message) => onChat(c, username, message, false))
-  bot.on('whisper', (username, message) => onChat(c, username, message, true))
+  // rozmowa rozpoznana po typie wiadomości (wynik komend i komunikaty serwera to nie pytania do bota)
+  bot.on('message', (msg, position, sender) => { const m = parseChat(bot, msg, position, sender); if (m) onChat(c, m.username, m.text, m.direct) })
   c.onChat = (u, m, d) => onChat(c, u, m, d)
   bot.on('physicsTick', () => {
     if (bot.isAlive !== false && bot.health > 0) lastCarried = { items: c.act.carriedInventory(), t: Date.now() }

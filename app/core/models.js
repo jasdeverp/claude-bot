@@ -163,6 +163,7 @@ async function post (url, headers, body, signal) {
   try {
     res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal })
   } catch (e) {
+    if (signal?.aborted) { const err = new Error('przerwano'); err.name = 'AbortError'; throw err }
     throw new Error(`nie mogę połączyć się z ${new URL(url).host} – sprawdź adres i czy usługa działa`)
   }
   if (!res.ok) throw new Error(`${new URL(url).host}: ${res.status} ${(await res.text()).slice(0, 200)}`)
@@ -181,47 +182,64 @@ function anthropicBody (ai, system, messages) {
   return body
 }
 
+// model zostaje w pamięci 30 min (domyślnie Ollama wyrzuca go po 5 min i każde pytanie po przerwie czeka na wczytanie)
+const KEEP = '30m'
 function ollamaChat (ai, messages, extra, signal) {
-  const body = { model: ai.model, messages, stream: false, options: { temperature: ai.temperature ?? 0.3 }, ...extra }
+  const body = { model: ai.model, messages, stream: false, keep_alive: KEEP, options: { temperature: ai.temperature ?? 0.3 }, ...extra }
   if (ai.thinking?.enabled) body.think = ai.thinking.level === 'medium' ? true : ai.thinking.level
   const base = (ai.ollamaUrl || OLLAMA_DEFAULT).replace(/\/$/, '')
   return ensureOllama(base).then(() => post(base + '/api/chat', {}, body, signal))
 }
 
-async function tryToolCall (ai, messages) {
+/** wczytaj model do pamięci zawczasu (bot wszedł do gry) – pierwsze pytanie nie czeka na wczytanie */
+const warmed = {}
+async function warmUp (ai) {
+  if (!ai || ai.provider !== 'ollama' || !ai.model) return false
+  const base = baseOf(ai.ollamaUrl); const key = base + '|' + ai.model
+  if (Date.now() - (warmed[key] || 0) < 20 * 60000) return true
+  warmed[key] = Date.now()
+  try { if (!(await ensureOllama(base)).ok) return false; await post(base + '/api/generate', {}, { model: ai.model, keep_alive: KEEP }, AbortSignal.timeout(180000)); return true } catch (e) { warmed[key] = 0; return false }
+}
+
+async function tryToolCall (ai, messages, signal) {
   const base = (ai.ollamaUrl || OLLAMA_DEFAULT).replace(/\/$/, '')
   try {
     const { capabilities } = await post(base + '/api/show', {}, { model: ai.model }, AbortSignal.timeout(3000))
     if (!capabilities?.includes('tools')) return null
     const conversation = messages.concat({ role: 'user', content: 'Use the available functions for crafting, movement or digging when suitable. Keep all other replies in the requested JSON format.' })
-    const { message } = await ollamaChat(ai, conversation, { tools: OLLAMA_TOOLS }, AbortSignal.timeout(120000))
-    if (!Array.isArray(message?.tool_calls) || !message.tool_calls.length || message.tool_calls.length > 6) return null
-    const ops = message.tool_calls.map(toolOperation)
-    return ops.every(Boolean) ? { say: '', ops, done: true } : null
-  } catch {
+    const { message } = await ollamaChat(ai, conversation, { tools: OLLAMA_TOOLS }, signal ? AbortSignal.any([signal, AbortSignal.timeout(120000)]) : AbortSignal.timeout(120000))
+    if (Array.isArray(message?.tool_calls) && message.tool_calls.length && message.tool_calls.length <= 6) {
+      const ops = message.tool_calls.map(toolOperation)
+      if (ops.every(Boolean)) return { say: '', ops, done: true }
+    }
+    // bez wywołań funkcji: odpowiedź modelu i tak jest gotowa – użyj jej zamiast pytać drugi raz (to podwajało czas)
+    try { const r = extractJson(message?.content || ''); if (typeof r?.say === 'string' && Array.isArray(r.ops)) return r } catch (e) {}
+    return null
+  } catch (e) {
+    if (signal?.aborted) throw e
     return null
   }
 }
 
 const PROVIDERS = {
-  async ollama (ai, messages, schema) {
-    const data = await ollamaChat(ai, messages, { format: schema || 'json' })
+  async ollama (ai, messages, schema, signal) {
+    const data = await ollamaChat(ai, messages, { format: schema || 'json' }, signal)
     return data.message.content
   },
-  async openai (ai, messages) {
+  async openai (ai, messages, schema, signal) {
     const base = (ai.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '')
     const body = { model: ai.model, messages, response_format: { type: 'json_object' } }
     if (ai.thinking && ai.thinking.enabled) body.reasoning_effort = ai.thinking.level || 'medium' // modele rozumujące
     else body.temperature = ai.temperature ?? 0.3
-    const data = await post(`${base}/chat/completions`, ai.apiKey ? { Authorization: `Bearer ${ai.apiKey}` } : {}, body)
+    const data = await post(`${base}/chat/completions`, ai.apiKey ? { Authorization: `Bearer ${ai.apiKey}` } : {}, body, signal)
     return data.choices[0].message.content
   },
-  async anthropic (ai, messages) {
+  async anthropic (ai, messages, schema, signal) {
     const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n')
     const rest = messages.filter(m => m.role !== 'system')
     const data = await post('https://api.anthropic.com/v1/messages',
       { 'x-api-key': ai.apiKey || '', 'anthropic-version': '2023-06-01' },
-      anthropicBody(ai, system, rest))
+      anthropicBody(ai, system, rest), signal)
     return (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('')
   }
 }
@@ -229,14 +247,14 @@ const PROVIDERS = {
 // Główny model, a gdy zawiedzie (brak połączenia, limit, przekroczony czas) – model zapasowy.
 async function ask (cfg, messages) {
   if (cfg.ai.provider === 'ollama' && cfg.ollamaTools) {
-    const reply = await tryToolCall(cfg.ai, messages)
+    const reply = await tryToolCall(cfg.ai, messages, cfg.signal)
     if (reply) return reply
   }
   try {
-    return await askOne(cfg.ai, messages, cfg.ollamaSchema)
+    return await askOne(cfg.ai, messages, cfg.ollamaSchema, cfg.signal)
   } catch (e) {
     const fb = cfg.ai.fallback
-    if (!fb || !fb.enabled || !fb.provider) throw e
+    if (cfg.signal?.aborted || !fb || !fb.enabled || !fb.provider) throw e
     const ai = { ...cfg.ai, ...fb, apiKey: fb.apiKey || '', fallback: null }
     try { return await askOne(ai, messages, cfg.ollamaSchema) } catch (e2) {
       throw new Error(`${e.message} (zapasowy: ${e2.message})`)
@@ -244,14 +262,14 @@ async function ask (cfg, messages) {
   }
 }
 
-async function askOne (ai, messages, ollamaSchema) {
+async function askOne (ai, messages, ollamaSchema, signal) {
   const name = ai.provider || 'ollama'
   const provider = PROVIDERS[name]
   if (!provider) throw new Error(`nieznany dostawca modelu: ${name}`)
   const schema = name === 'ollama' ? ollamaSchema : null
   let conversation = messages.slice()
   for (let attempt = 0; attempt < 2; attempt++) {
-    const text = await provider(ai, conversation, schema)
+    const text = await provider(ai, conversation, schema, signal)
     try {
       const reply = extractJson(text)
       if (schema && (typeof reply?.say !== 'string' || typeof reply.done !== 'boolean' || !Array.isArray(reply.ops) ||
@@ -296,4 +314,4 @@ async function ready (ai) {
   return { ok: true }
 }
 
-module.exports = { ask, askOne, testModel, extractJson, PROVIDERS, ready, localModelRecommendation, pullRecommendedModel, ensureOllama, stopOllama, findOllama, pullModel, pullProgress, cancelPull, listModels }
+module.exports = { ask, askOne, testModel, extractJson, PROVIDERS, ready, localModelRecommendation, pullRecommendedModel, ensureOllama, stopOllama, warmUp, findOllama, pullModel, pullProgress, cancelPull, listModels }

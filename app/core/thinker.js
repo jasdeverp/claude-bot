@@ -150,6 +150,8 @@ class Thinker {
     this.problems = [] // ostatnie problemy – wykrywanie kręcenia się w kółko
     this.onEvent = (ev) => this.consider(ev)
     U.bus.on('event', this.onEvent)
+    // model lokalny: wczytaj go od razu, gdy bot wchodzi do gry (pierwsze pytanie nie czeka kilkunastu sekund na wczytanie)
+    try { const ai = this.aiConfig(); if (this.active() && ai.provider === 'ollama') models.warmUp(ai).then(ok => ok && U.log('Model ' + ai.model + ' gotowy w pamięci')) } catch (e) {}
   }
 
   /** Wbudowany myśliciel działa, gdy wybrano model lokalny/API, albo gdy Claude z aplikacji nie słucha, a jest model zapasowy. */
@@ -193,10 +195,16 @@ class Thinker {
     return this.problems.filter(p => p.key === key).length >= 3
   }
 
+  // PIERWSZEŃSTWO ROZMOWY: pytanie gracza idzie przed sprawy w tle (porażki zadań, lista, wyniki), a jeśli model akurat
+  // myśli o czymś w tle – przerywamy to (Ollama przestaje liczyć) i od razu zajmujemy się pytaniem.
   push (item) {
     item.t = Date.now()
-    if (this.queue.length >= 5) this.queue.shift()
-    this.queue.push(item)
+    if (item.kind === 'chat') {
+      const at = this.queue.findIndex(x => x.kind !== 'chat')
+      this.queue.splice(at < 0 ? this.queue.length : at, 0, item)
+      if (this.busy && this.current && this.current.kind !== 'chat' && this.ctl) this.ctl.abort()
+    } else this.queue.push(item)
+    while (this.queue.length > 6) { const i = this.queue.map(x => x.kind).lastIndexOf('think'); this.queue.splice(i >= 0 ? i : this.queue.findIndex(x => x.kind !== 'chat'), 1) }
     this.pump()
   }
 
@@ -205,11 +213,12 @@ class Thinker {
     const item = this.queue.shift()
     if (!item) return
     if (Date.now() - item.t > 120000) return this.pump() // za stare
-    this.busy = true
-    try { await this.handle(item) } catch (e) {
+    this.busy = true; this.current = item; this.ctl = new AbortController()
+    try { await this.handle(item, this.ctl.signal) } catch (e) {
+      if (e.name === 'AbortError' || this.ctl.signal.aborted) { this.U.log('myśliciel: przerwałem sprawę w tle – gracz pyta'); return }
       this.U.log('myśliciel: ' + e.message)
       if (item.kind === 'chat') this.c.chat.say('Nie mogę teraz pomyśleć (' + e.message.slice(0, 80) + ').', { to: item.player })
-    } finally { this.busy = false; setTimeout(() => this.pump(), 50) }
+    } finally { this.busy = false; this.current = null; this.ctl = null; setTimeout(() => this.pump(), 50) }
   }
 
   context () {
@@ -254,7 +263,7 @@ class Thinker {
     if (spot) c.brain.add('goto', { pos: [spot.p.x, spot.p.y, spot.p.z], range: 1 }, { by: 'bot', for: 'ja', why: 'myślę w bezpiecznym miejscu', label: 'idę w bezpieczne miejsce, żeby pomyśleć' })
   }
 
-  async handle (item) {
+  async handle (item, signal) {
     const c = this.c
     const cfg = this.getCfg()
     try { this.safeSpot() } catch (e) {}
@@ -275,9 +284,10 @@ class Thinker {
     ]
     const max = Math.max(1, Math.min(cfg.ai.maxRounds || 6, 10))
     for (let round = 0; round < max; round++) {
-      if (c.dead) return
+      if (c.dead || signal?.aborted) return
+      if (round > 0 && item.kind !== 'chat' && this.queue.some(x => x.kind === 'chat')) return // gracz czeka – sprawa w tle poczeka
       const t0 = Date.now()
-      const r = await models.ask({ ai, ollamaSchema: OLLAMA_REPLY, ollamaTools: round === 0 && this.U.flag('ollamaTools') }, messages)
+      const r = await models.ask({ ai, signal, ollamaSchema: OLLAMA_REPLY, ollamaTools: round === 0 && this.U.flag('ollamaTools') }, messages)
       // podgląd „co widzi AI”: dokładnie to, co poszło do modelu, i co odpowiedział (tylko w pamięci, nie na dysk)
       this.U.bus.emit('ai', { t: Date.now(), source: 'model', model: ai.provider + ' / ' + (ai.model || ''), round: round + 1, ms: Date.now() - t0, system: messages[0].content, messages: messages.slice(1).map(m => ({ role: m.role, content: String(m.content).slice(0, 8000) })), reply: r })
       messages.push({ role: 'assistant', content: JSON.stringify(r) })

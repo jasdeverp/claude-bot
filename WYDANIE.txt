@@ -4,9 +4,19 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 rodzaj: poprawka
-wersja: 3.2.3
+wersja: 3.2.4
 
-# Co nowego – Craftmate 3.2.3
+# Co nowego – Craftmate 3.2.4
+- Komendy i ich wynik nie są już brane za pytania do bota: wiadomości rozpoznawane po typie od serwera
+  (czat, szept), a nie po tekście – „[Piotrek: Set the time to 1000]”, „Gave 64 [Stone]…”, /say, /me, śmierci itp. bot pomija
+- Szybsze odpowiedzi modelu lokalnego:
+  - pytanie gracza ma pierwszeństwo przed sprawami w tle i przerywa myślenie w tle (wcześniej czekało w kolejce)
+  - z „Narzędziami modelu Ollama” model był pytany dwa razy o to samo – teraz raz
+  - model zostaje w pamięci 30 min (wcześniej Ollama wyrzucała go po 5 min) i wczytuje się od razu, gdy bot wchodzi do gry
+- Rozłączenia: log mówi po ludzku, dlaczego serwer wyrzucił bota („Dlaczego: …”)
+- Na liście DO-ZROBIENIA: wolny podgląd na localhoście (do 3.3) i rozłączenia (czekam na powód z logu)
+
+# Wcześniej – Craftmate 3.2.3
 - Ollama bez włączania: Craftmate sam uruchamia Ollamę w tle, gdy jest potrzebna (wystarczy, że jest zainstalowana),
   i zamyka ją razem z aplikacją; jeśli jej nie ma – mówi wprost, że trzeba ją zainstalować z ollama.com
 - Model Ollamy można wpisać ręcznie (dowolna nazwa z ollama.com, np. llama3.2:3b) albo wybrać z listy:

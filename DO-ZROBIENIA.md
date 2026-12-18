@@ -26,6 +26,14 @@ Zrobione w 2.1.0 (12.12): punkty 1–5 poniżej (testy: t11-tools.js, t10-runner
    W razie potrzeby zrobić .dmg innym sposobem (np. create-dmg albo własny .DS_Store). Cel: wygląd jak w innych
    aplikacjach – tło, strzałka „przeciągnij do Aplikacji”, ładne ikony.
 
+2. **Podgląd na localhoście ładuje się bardzo wolno** (zgłoszone po 3.2.3 – na razie tylko zapisane).
+   Podejrzana przyczyna: mapa rysuje się w tym samym procesie co bot (widok.js → PNG przez dysk) przy każdym
+   odświeżeniu, a /api/stan liczy za każdym razem podsumowanie pamięci świata. Pomysł: rysowanie w osobnym
+   wątku (worker) + pamięć kafelków terenu, PNG w pamięci zamiast przez plik, /api/stan z pamięci podręcznej.
+   To też może przycinać bota (te same milisekundy) – część planu 3.3 (optymalizacja).
+3. **Bot czasem się rozłącza** – od 3.2.4 log pokazuje „Dlaczego: …” (powód po ludzku). Następnym razem
+   przepisać tę linijkę (albo „Rozłączono: …”) i naprawić konkretną przyczynę.
+
 ## Zasady pracy (Piotrek)
 - Patrz na problem całościowo: „napraw A” = napraw PRZYCZYNĘ, żeby znikł każdy błąd z tej samej przyczyny,
   także taki, który objawia się inaczej – nie pojedynczy przypadek.

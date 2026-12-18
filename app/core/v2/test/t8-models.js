@@ -82,7 +82,7 @@ function fake (reply) { const calls = []; global.fetch = async (url, o) => { cal
     assert.deepStrictEqual(calls[1].body.tools.map(t => t.function.name), ['craft', 'goto', 'dig'])
     calls = stub('cmd')
     assert.deepStrictEqual((await models.ask({ ai, ollamaTools: true }, messages)).ops, [])
-    assert.strictEqual(calls[2].body.format, 'json')
+    assert.strictEqual(calls.length, 2, 'zakazana funkcja → zwykła odpowiedź z tej samej rozmowy, bez drugiego pytania')
     calls = stub('craft')
     await models.ask({ ai }, messages)
     assert.strictEqual(calls.length, 1)
@@ -122,6 +122,30 @@ function fake (reply) { const calls = []; global.fetch = async (url, o) => { cal
     const miss = await models.ready({ provider: 'ollama', model: 'llama9' }); assert(!miss.ok && /llama9.*pobierz/.test(miss.why))
     global.fetch = async () => { throw new Error('ECONNREFUSED') }
     const off = await models.ready({ provider: 'ollama', model: 'gemma4:12b', ollamaUrl: 'http://192.168.1.50:11434' }); assert(!off.ok && /nie odpowiada/.test(off.why))
+    global.fetch = real
+  })
+  await T('3.2.4: pytanie gracza przed sprawami w tle i przerywa myślenie w tle; model bez wywołań funkcji = jedno pytanie', async () => {
+    const { Thinker } = require('../../thinker')
+    const me = { queue: [{ kind: 'think' }, { kind: 'todo' }], busy: true, current: { kind: 'job_done' }, ctl: new AbortController(), pump () {} }
+    Thinker.prototype.push.call(me, { kind: 'chat', ev: { text: 'co masz?' } })
+    assert.deepStrictEqual(me.queue.map(x => x.kind), ['chat', 'think', 'todo'])
+    assert(me.ctl.signal.aborted, 'myślenie w tle przerwane')
+    const me2 = { queue: [], busy: true, current: { kind: 'chat' }, ctl: new AbortController(), pump () {} }
+    Thinker.prototype.push.call(me2, { kind: 'chat' })
+    assert(!me2.ctl.signal.aborted, 'rozmowy nie przerywamy')
+    // narzędzia Ollamy: brak wywołań funkcji → bierzemy zwykłą odpowiedź, bez drugiego pytania
+    const real = global.fetch; let chats = 0
+    global.fetch = async (url, o) => {
+      if (url.endsWith('/api/version')) return { ok: true }
+      if (url.endsWith('/api/show')) return { ok: true, json: async () => ({ capabilities: ['tools'] }) }
+      chats++; return { ok: true, json: async () => ({ message: { content: '{"say":"Mam 5 chleba","ops":[],"done":true}' } }) }
+    }
+    const r = await models.ask({ ai: { provider: 'ollama', model: 'qwen3:4b' }, ollamaTools: true, ollamaSchema: null }, [{ role: 'user', content: 'co masz?' }])
+    assert.strictEqual(r.say, 'Mam 5 chleba'); assert.strictEqual(chats, 1, 'jedno pytanie do modelu, nie dwa')
+    // keep_alive: model zostaje w pamięci
+    let body = null; global.fetch = async (url, o) => url.endsWith('/api/version') ? { ok: true } : (body = JSON.parse(o.body), { ok: true, json: async () => ({ message: { content: '{"say":"","ops":[],"done":true}' } }) })
+    await models.ask({ ai: { provider: 'ollama', model: 'x' } }, [{ role: 'user', content: 'u' }])
+    assert.strictEqual(body.keep_alive, '30m')
     global.fetch = real
   })
   console.log(`\n${ok} testów OK`)

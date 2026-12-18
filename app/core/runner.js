@@ -12,6 +12,7 @@ const mc = require('minecraft-protocol')
 const { pathfinder } = require('mineflayer-pathfinder')
 const armorManager = require('mineflayer-armor-manager')
 const U = require('./v2/lib/util')
+const { parseChat } = require('./v2/lib/chat')
 const { createStore, migrateV1 } = require('./v2/lib/store')
 const { createCore } = require('./v2/lib/core')
 const bridge = require('./bridge')
@@ -20,6 +21,22 @@ const models = require('./models')
 const lan = require('./lan')
 
 const OWNER_GONE_MS = 60000
+/** powód wyrzucenia po ludzku (żeby było wiadomo, co naprawiać) */
+function explainKick (text) {
+  const t = String(text)
+  const R = [
+    [/disconnect\.timeout|timed out/i, 'serwer nie dostał odpowiedzi od bota na czas – aplikacja była zajęta albo internet się zaciął'],
+    [/chat_validation|chat validation/i, 'serwer odrzucił podpis wiadomości czatu (za szybko albo po komendzie) – czat zwalnia na 2 min'],
+    [/disconnect\.spam|spamming/i, 'za dużo wiadomości lub komend naraz (ochrona przed spamem)'],
+    [/idling|idle/i, 'bot za długo stał bez ruchu (serwer wyrzuca nieaktywnych)'],
+    [/duplicate_login|logged in from another location/i, 'ktoś wszedł na serwer na tym samym koncie co bot'],
+    [/server_shutdown|server closed|restart/i, 'serwer się wyłączył albo restartuje'],
+    [/flying/i, 'serwer uznał ruch bota za latanie (allow-flight=false)'],
+    [/banned|whitelist|not white-listed/i, 'bot nie ma wstępu na serwer (whitelist albo ban)']
+  ]
+  const hit = R.find(([re]) => re.test(t))
+  return hit ? hit[1] : ''
+}
 
 async function pingServer (host, port) {
   try {
@@ -284,11 +301,15 @@ class BotRunner extends EventEmitter {
       }, OWNER_GONE_MS)
     })
     bot.on('playerJoined', (p) => { if (p.username === this.getCfg().bot.owner) clearTimeout(this._ownerGoneTimer) })
-    bot.on('chat', (username, message) => { if (username !== bot.username) this.emit('chat', { username, message }) })
-    bot.on('whisper', (username, message) => this.emit('chat', { username, message: '(szept) ' + message }))
+    bot.on('message', (msg, position, sender) => {
+      const m = parseChat(bot, msg, position, sender)
+      if (m && m.username !== bot.username) this.emit('chat', { username: m.username, message: (m.direct ? '(szept) ' : '') + m.text })
+    })
     bot.on('kicked', (reason) => {
       const text = typeof reason === 'string' ? reason : JSON.stringify(reason)
       U.log('Wyrzucony: ' + text); U.emit('bot_kicked', { reason: text })
+      const why = explainKick(text); if (why) U.log('Dlaczego: ' + why)
+      this.lastKick = { t: Date.now(), reason: text, why }
       if (this.c) this.c.chat.onKick(text)
       if (/verify|authenticat|premium|Failed to log in/i.test(text) && !microsoft) U.log(cfg.server.lan ? 'Świat LAN wpuszcza tylko konta Minecraft (online-mode). Bot potrzebuje „Konta bota: Microsoft” albo w grze moda, który otwiera LAN bez weryfikacji kont.' : 'Ten serwer wymaga konta Minecraft. Ustaw „Konto bota: Microsoft” (bot potrzebuje własnego, kupionego konta).')
       if (/outdated|version|incompatible/i.test(text)) U.log('Niezgodna wersja – ustaw wersję „automatycznie” albo taką jak na serwerze.')
@@ -362,4 +383,4 @@ class BotRunner extends EventEmitter {
   }
 }
 
-module.exports = { BotRunner, pingServer, worldKey }
+module.exports = { explainKick, BotRunner, pingServer, worldKey }

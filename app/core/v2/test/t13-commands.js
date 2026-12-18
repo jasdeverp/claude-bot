@@ -195,6 +195,27 @@ c.chat.cmdGap = 1
     const K = store.get('umiejetnosci', () => ({ list: [] })).list
     const sk = K.find(x => x.key === 'powitanie gracza'); assert(sk && sk.uses === 2 && sk.steps.length === 2, JSON.stringify(K))
   })
+  await T('3.2.4: wynik komendy i komunikaty serwera to nie wiadomości gracza (rozpoznanie po typie, nie po tekście)', async () => {
+    const { parseChat } = require('../lib/chat')
+    const ChatMessage = require('prismarine-chat')('1.20.4')
+    const b = { players: { Piotrek: { username: 'Piotrek', uuid: 'u-1' }, Craftmate: { username: 'Craftmate', uuid: 'u-2' } } }
+    const M = (j) => ChatMessage.fromNotch(JSON.stringify(j))
+    const tr = (key, ...w) => M({ translate: key, with: w.map(x => typeof x === 'string' ? { text: x } : x) })
+    // prawdziwa rozmowa
+    assert.deepStrictEqual(parseChat(b, tr('chat.type.text', 'Piotrek', 'zbuduj dom'), 'chat', 'u-1'), { username: 'Piotrek', text: 'zbuduj dom', direct: false })
+    assert.deepStrictEqual(parseChat(b, tr('commands.message.display.incoming', 'Piotrek', 'co masz'), 'chat', 'u-1'), { username: 'Piotrek', text: 'co masz', direct: true })
+    assert.strictEqual(parseChat(b, M({ text: '<Piotrek> hej' }), 'system', null).text, 'hej', 'serwer z wtyczką czatu (zwykły tekst)')
+    // to NIE są pytania: wynik komend (też komend bota), ogłoszenia, /me, śmierci
+    assert.strictEqual(parseChat(b, tr('chat.type.admin', 'Piotrek', tr('commands.time.set', '1000')), 'system', null), null)
+    assert.strictEqual(parseChat(b, M({ text: '[Piotrek: Set the time to 1000]' }), 'system', null), null, 'admin jako zwykły tekst')
+    assert.strictEqual(parseChat(b, tr('commands.give.success.single', '64', '[Stone]', 'Craftmate'), 'system', null), null)
+    assert.strictEqual(parseChat(b, tr('commands.gamemode.success.self', 'Creative Mode'), 'system', null), null)
+    assert.strictEqual(parseChat(b, tr('chat.type.announcement', 'Piotrek', 'hej'), 'chat', 'u-1'), null, '/say')
+    assert.strictEqual(parseChat(b, tr('chat.type.emote', 'Piotrek', 'macha'), 'chat', 'u-1'), null, '/me')
+    assert.strictEqual(parseChat(b, tr('death.attack.mob', 'Piotrek', 'Zombie'), 'system', null), null)
+    assert.strictEqual(parseChat(b, M({ text: 'Piotrek: nie ma takiego gracza' }), 'game_info', null), null, 'pasek nad hotbarem')
+    assert.strictEqual(parseChat(b, M({ text: 'Obcy: hej' }), 'system', null), null, 'tylko gracze z listy')
+  })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)
 })()
