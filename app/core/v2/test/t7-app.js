@@ -117,6 +117,21 @@ const wh = () => bot._whispers || []
     require('mineflayer'); assert.strictEqual(require('../lib/patches').applied.size, 5)
   })
 
+  await T('3.2.5: „słyszę, myślę” przychodzi zawsze, gdy pytanie idzie do AI – inna wiadomość bota go nie kasuje', async () => {
+    const real = c.chat.aiListening; c.chat.aiListening = () => true
+    const n = said().length
+    bot.emit('chat', 'Piotrek', 'jak myślisz, gdzie postawić wieżę?'); await sleep(100)
+    c.chat.say('+3 drewno'); await sleep(1900)
+    const got = said().slice(n).concat(wh().slice(-3).map(x => x[1]))
+    assert(got.some(t => /Słyszę – myślę, zaraz ci odpowiem/.test(t)), JSON.stringify(got))
+    // gdy AI odpowie w porę – nie ma „słyszę”
+    const m = said().length
+    bot.emit('chat', 'Piotrek', 'a jaki kolor dachu?'); await sleep(100)
+    c.chat.say('Czerwony!', { from: 'sonnet' }); await sleep(1900)
+    assert(!said().slice(m).some(t => /Słyszę/.test(t)), JSON.stringify(said().slice(m)))
+    c.chat.aiListening = real
+  })
+
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop()
   setTimeout(() => process.exit(process.exitCode || 0), 100)

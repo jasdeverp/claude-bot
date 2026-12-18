@@ -304,9 +304,13 @@ function onChat (c, username, message, direct) {
   try { r = c.commands.handle(a.text || 'co robisz') } finally { c._asker = null }
   U.emit('chat', { player: username, owner: a.isOwner, whisper: !!direct, text: a.text, raw: text, handled: r.handled, reply: r.reply, state: c.brain.brief(), recent: c.chat.recent(8), situation: situation(c) })
   // STATUS (2.7): wiadomość poszła do AI – jeśli w 1,5 s nic nie odpowie, krótko „słyszę, myślę”, żeby było wiadomo, że dotarło
+  // Liczy się tylko ODPOWIEDŹ myślenia – wcześniej każda inna wiadomość bota (np. „+3 drewno”, „Zaczynam…”) w tej 1,5 s
+  // kasowała „słyszę”, więc często go nie było. Gdy myślenie trwa długo (Claude z aplikacji, wolny model) – po 25 s „jeszcze myślę”.
   if (!r.handled && c.chat.aiListening() && c.brain.statusOn && c.brain.statusOn()) {
     const t0 = Date.now()
-    setTimeout(() => { if (!c.dead && (c.chat.lastSayT || 0) < t0) c.chat.say('👂 Słyszę – zastanawiam się…', { to: username }) }, 1500)
+    const answered = () => c.dead || (c.chat.lastAiT || 0) >= t0
+    setTimeout(() => { if (!answered()) c.chat.say('👂 Słyszę – myślę, zaraz ci odpowiem…', { to: username }) }, 1500)
+    setTimeout(() => { if (!answered()) c.chat.say('⏳ Jeszcze myślę nad tym…', { to: username }) }, 25000)
   }
   if (!r.handled && !c.chat.aiListening() && Date.now() - (c._noAiMsg || 0) > 180000) {
     c._noAiMsg = Date.now()

@@ -4,9 +4,15 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 rodzaj: poprawka
-wersja: 3.2.5
+wersja: 3.2.6
 
-# Co nowego – Craftmate 3.2.5
+# Co nowego – Craftmate 3.2.6
+- „👂 Słyszę – myślę, zaraz ci odpowiem…” znowu przychodzi zawsze, gdy pytanie idzie do AI (wcześniej kasowała je
+  każda inna wiadomość bota w tej samej sekundzie, np. „+3 drewno”); gdy myślenie trwa dłużej niż 25 s – „⏳ Jeszcze myślę nad tym…”
+- Claude z aplikacji odpowiada szybciej: umiejętność most-bota-minecraft wysyła odpowiedź i dalsze słuchanie jednym krokiem
+  (zapisz ją ponownie: Model AI → Aplikacja Claude → „Zapisz umiejętność do Pobranych”)
+
+# Wcześniej – Craftmate 3.2.5
 - Pełne tłumaczenie interfejsu PL/EN/DE/ES – każda zakładka, kreator, okienka, komunikaty, błędy, dziennik, plan do 4.0,
   eksperymenty, pasek pobierania i strona podglądu w przeglądarce (ten sam język co aplikacja).
   Test pilnuje, żeby żaden nowy napis nie został bez tłumaczenia. Bot w grze dalej mówi po polsku.

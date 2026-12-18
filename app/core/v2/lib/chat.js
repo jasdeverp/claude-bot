@@ -66,6 +66,7 @@ function createChat (bot, store, opts) {
     for (const p of parts) { if (q.length >= 6) q.shift(); q.push({ text: p, to, key: (to ? to + '>' : '') + p }) }
     C.remember(to ? 'Claude → ' + to : 'Claude', parts.join(' '))
     C.lastSayT = Date.now()
+    if (o.from === 'sonnet') C.lastAiT = Date.now() // odpowiedź myślenia (model albo Claude z aplikacji)
     U.emit('bot_say', { text: parts.join(' '), from: o.from || 'bot', to })
     pump()
   }
