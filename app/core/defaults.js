@@ -32,11 +32,20 @@ module.exports = () => ({
   },
   // Alfa: eksperymenty włączane niezależnie w aplikacji.
   lab: { v3: true, ollamaTools: false, pvp2: false, build2: false, instinct2: false, commands: false, goals29: true, channels29: true, kernel30: true }, // 3.0: nowe jądro (planer, kanały, trasy) domyślnie włączone
-  app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, viewRefreshMs: 3000, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/claude-bot', updateChannel: 'auto' }
+  app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, viewRefreshMs: 3000, theme: 'auto', accent: 'claude', motion: true, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/claude-bot', updateChannel: 'auto' }
 })
 
-// Katalog przełączników w zakładce Alfa.
+// Katalog przełączników w zakładce Alfa + droga do 4.0 (odliczanie w aplikacji; pełny plan: PLAN-4.0.md)
 module.exports.LAB = {
+  roadmap: { target: '4.0.0', steps: [
+    { v: '3.0', what: 'Nowe jądro: planer celów, kanały akcji, trasy; walka, obrona, mapa wiedzy, miejsca głosem', done: true },
+    { v: '3.1', what: 'Bot uczy się w grze (umiejętności, lekcje, dziennik decyzji) + Aplikacja 2.0 (motywy, ikony, animacje)', done: true },
+    { v: '3.2', what: 'Optymalizacja: pomiary, szybsze skany i ruch, mniej zbędnej pracy (bez zmian jądra)', done: false },
+    { v: '3.3', what: 'Niezawodność: test na prawdziwym serwerze przy każdym wydaniu, przycisk „Zgłoś problem”', done: false },
+    { v: '3.4', what: 'Wersja na Windowsa (potem Linux)', done: false },
+    { v: '3.5', what: 'Instinct++: własny mały model do grania (z dziennika decyzji), „Pobierz dodatkowy model”', done: false },
+    { v: '4.0.0', what: 'Własny silnik (Cubemind/Mindwalker) – nowe wersje Minecrafta bez czekania na Mineflayera', done: false }
+  ] },
   experiments: [
     { id: 'ollamaTools', name: 'Narzędzia modelu Ollama', desc: 'Ollama może przekazać botowi wywołania craftingu, ruchu i kopania jako funkcje. Zgodność zależy od wybranego modelu.', howto: 'Wybierz model Qwen3 i poproś o kilka pochodni. Sprawdź operację craft w podglądzie myślenia.' },
     { id: 'kernel30', name: 'Jądro 3.0: krótkie trasy i wyjście na powierzchnię (domyślnie wł.)', desc: 'Wyznacza krótkie trasy z wejściem i zejściem o blok. Jeśli zgubi drogę pod ziemią, może wykopać schody na powierzchnię.',

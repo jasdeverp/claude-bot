@@ -186,6 +186,15 @@ c.chat.cmdGap = 1
       assert(site.y >= 64 && site.y <= 66, 'poziom podłogi: ' + site.y)
     } finally { c.world.placedAt = placedAt; for (const p of changed) bot.setBlock(p, 'air') }
   })
+  await T('3.1 uczenie w grze: udany plan modelu zostaje umiejętnością (×2 przy powtórce)', async () => {
+    const steps = [{ do: 'say', text: 'raz' }, { do: 'wait', ms: 10 }]
+    for (let i = 0; i < 2; i++) {
+      const j = c.brain.add('plan', { goal: 'Powitanie gracza', steps }, { by: 'sonnet', for: 'Piotrek' })
+      for (let k = 0; k < 60 && c.brain.jobs().some(x => x.id === j.id); k++) await sleep(50)
+    }
+    const K = store.get('umiejetnosci', () => ({ list: [] })).list
+    const sk = K.find(x => x.key === 'powitanie gracza'); assert(sk && sk.uses === 2 && sk.steps.length === 2, JSON.stringify(K))
+  })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)
 })()

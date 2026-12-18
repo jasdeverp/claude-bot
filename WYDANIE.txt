@@ -4,10 +4,17 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 rodzaj: aktualizacja
-# jeśli 3.0.0 nie było jeszcze wysłane – wyjdzie jako 3.0.0; jeśli już jest na GitHubie – jako 3.1.0
-wersja: 3.0.0
+# 3.1.0 zawiera całe 3.0 (jeśli 3.0 nie było wysłane, i tak wychodzi od razu 3.1.0)
+wersja: 3.1.0
 
-# Co nowego – Claude Bot 3.0 (nowe jądro)
+# Co nowego – Claude Bot 3.1 (z całym 3.0)
+## 3.1 – bot uczy się w grze + Aplikacja 2.0
+- Uczenie w grze: każdy udany plan zostaje umiejętnością (cel → kroki) – model dostaje je jako gotowe wzory i z czasem robi podobne rzeczy szybciej i pewniej; razem z lekcjami z porażek; w panelu „Umie już”
+- Dziennik decyzji (claude-pamiec/nauka/decyzje.jsonl): sytuacja → odpowiedź → wynik – dane pod przyszły własny model Instinct++
+- Aplikacja 2.0: ikony zamiast emotek, menu w grupach (Gra / Ustawienia / Aplikacja) z przesuwającym się znacznikiem, nagłówki stron, płynne przejścia i animacje kart, skróty ⌘1–⌘8
+- Wygląd: motywy Jak system / Jasny / Ciemny / Północ, 7 kolorów akcentu (Claude, Trawa, Diament, Lapis, Ametyst, Redstone, Złoto), przełącznik animacji
+- Droga do 4.0: odliczanie w menu i pełna lista w Alfie (PLAN-4.0.md)
+## 3.0 – nowe jądro
 - Nowe jądro domyślnie włączone: planer celów (brak materiału, narzędzia, paliwa, drogi → sam rozwiązuje i wznawia), harmonogram akcji (je w marszu, tarcza przy budowie), krótkie trasy i wyjście na powierzchnię. Każde da się wyłączyć w Alfie
 - Walka: zawsze nosi siekierę i miecz (sam je robi, najpierw siekierę); na jednego wroga siekiera, na wroga z mieczem i na grupę miecz; ciosy krytyczne
 - Obrona przed graczami: pierwszy cios = „mógł to być przypadek”, drugi = broni się (ciebie nigdy nie zaatakuje); zabity jednym ciosem prosi o zwrot rzeczy, odmowa albo śmiech = atak. Przełącznik w Zachowaniu (wyłączony – odchodzi i ostrzega)

@@ -128,6 +128,7 @@ class BotRunner extends EventEmitter {
       state: this.state, auto: this.auto, world: this._worldKey, todo,
       mind: Object.assign({ provider: cfg.ai.provider, claudeListening: st.listening, thinker: Thinker.activeFor(cfg.ai), thinking: !!(this.thinker && this.thinker.busy) }, this._modelState(cfg.ai)),
       dev: this.devMode, code: this.codeInfo, lab: cfg.lab || {},
+      learned: this.store ? (this.store.get('umiejetnosci', () => ({ list: [] })).list || []).slice().sort((a, b) => (b.uses - a.uses) || (b.t - a.t)).slice(0, 6).map(x => ({ goal: x.goal, uses: x.uses || 1 })) : [],
       lessons: this.store ? (this.store.get('lekcje', () => ({ list: [] })).list || []).slice(-6).reverse().map(x => ({ what: x.what, why: x.why, n: x.n || 1 })) : []
     }
     if (c && b && b.entity && this.state === 'online') {

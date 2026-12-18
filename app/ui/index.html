@@ -8,25 +8,35 @@
 </head>
 <body>
 <div class="drag"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></symbol><symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/></symbol><symbol id="i-brain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3h0a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3Z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3h0a3 3 0 0 1-3-3"/></symbol><symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol><symbol id="i-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.6 0-.9-.6-1.4-.6-2.2 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4c0-4.7-4-8.6-9-8.6Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></symbol><symbol id="i-app" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/><circle cx="6.5" cy="6.5" r=".6"/><circle cx="9" cy="6.5" r=".6"/></symbol><symbol id="i-flask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.5 9.2A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.8L14 9V3"/><path d="M7.5 15h9"/></symbol><symbol id="i-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 11-11"/><path d="m14 4 1 2 2 1-2 1-1 2-1-2-2-1 2-1Z"/><path d="m19 11 .6 1.2 1.2.6-1.2.6L19 15l-.6-1.2-1.2-.6 1.2-.6Z"/></symbol><symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol><symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></symbol></svg>
 <aside>
-  <div class="brand"><div class="logo">✳</div><div><b>Claude Bot <span id="side-ver" class="muted"></span></b><small id="side-state">offline</small></div></div>
+  <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/><circle cx="18.5" cy="18.5" r="2"/></svg></div><div><b>Claude Bot <span id="side-ver" class="muted"></span></b><small id="side-state">offline</small></div></div>
   <nav>
-    <button data-tab="panel" class="active">🏠 Panel</button>
-    <button data-tab="tasks">📋 Lista zadań</button>
-    <button data-tab="model">🧠 Model AI</button>
-    <button data-tab="server">🌍 Serwer i gracz</button>
-    <button data-tab="behavior">⚙️ Zachowanie</button>
-    <button data-tab="appinfo">🛠 Aplikacja</button>
-    <button data-tab="lab">🧪 Alfa</button>
+    <span class="nav-ind" aria-hidden="true"></span>
+    <div class="nav-group">Gra</div>
+    <button data-tab="panel" class="active"><svg class="ic"><use href="#i-home"/></svg><span>Panel</span></button>
+    <button data-tab="tasks"><svg class="ic"><use href="#i-list"/></svg><span>Lista zadań</span></button>
+    <div class="nav-group">Ustawienia</div>
+    <button data-tab="model"><svg class="ic"><use href="#i-brain"/></svg><span>Model AI</span></button>
+    <button data-tab="server"><svg class="ic"><use href="#i-globe"/></svg><span>Serwer i gracz</span></button>
+    <button data-tab="behavior"><svg class="ic"><use href="#i-sliders"/></svg><span>Zachowanie</span></button>
+    <div class="nav-group">Aplikacja</div>
+    <button data-tab="look"><svg class="ic"><use href="#i-palette"/></svg><span>Wygląd</span></button>
+    <button data-tab="appinfo"><svg class="ic"><use href="#i-app"/></svg><span>Aplikacja</span></button>
+    <button data-tab="lab"><svg class="ic"><use href="#i-flask"/></svg><span>Alfa</span></button>
   </nav>
-  <div class="side-foot"><button class="link" id="open-wizard">Kreator konfiguracji</button><br><button class="link" id="open-data">Folder danych bota</button></div>
+  <div class="side-foot">
+    <button class="road" id="road-mini" title="Droga do 4.0 – szczegóły w zakładce Alfa"><svg class="ic"><use href="#i-flag"/></svg><span><b id="road-left">Do 4.0</b><small><span class="road-bar"><i id="road-bar"></i></span></small></span></button>
+    <button class="link" id="open-wizard"><svg class="ic"><use href="#i-wand"/></svg> Kreator konfiguracji</button>
+    <button class="link" id="open-data"><svg class="ic"><use href="#i-folder"/></svg> Folder danych bota</button>
+  </div>
 </aside>
 
 <main>
   <div id="update-banner" class="banner hidden"><span>⚠️ Nie wszystko zostało zaktualizowane <span id="update-banner-ver" class="muted"></span></span><button class="primary" id="update-banner-btn">Pobierz nową wersję</button></div>
   <!-- PANEL -->
   <section id="tab-panel" class="tab active">
-    <h1>Panel</h1>
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-home"/></svg></div><div><h1>Panel</h1><p class="muted">Co robi bot, jak się czuje i czego się uczy</p></div></header>
     <div class="cards">
       <div class="card">
         <div class="card-title">Bot</div>
@@ -65,8 +75,11 @@
         <div class="row"><button id="btn-selftest">Autotest</button><span class="muted" id="selftest"></span></div>
       </div>
       <div class="card">
-        <div class="card-title">Etap gry i lekcje <button class="link right" id="btn-lessons-clear">zapomnij lekcje</button></div>
+        <div class="card-title">Etap gry i uczenie się <button class="link right" id="btn-lessons-clear">zapomnij lekcje</button></div>
         <div class="stage" id="stage">—</div>
+        <div class="sub">Umie już (udane plany)</div>
+        <ul class="mini" id="learned"></ul>
+        <div class="sub">Lekcje z porażek</div>
         <ul class="mini" id="lessons"></ul>
       </div>
       <div class="card">
@@ -99,7 +112,7 @@
 
   <!-- ZADANIA -->
   <section id="tab-tasks" class="tab">
-    <h1>Lista zadań</h1>
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-list"/></svg></div><div><h1>Lista zadań</h1><p class="muted">Rzeczy do zrobienia, gdy bot nie ma innej pracy</p></div></header>
     <p class="muted">Bot bierze punkty z listy, gdy nie ma innych zadań (co ok. 2 min). Proste polecenia robi sam, resztę planuje model. W grze: „dodaj do listy: …”, „lista”, „zrobione 3”.</p>
     <form id="task-form" class="row"><input id="task-input" placeholder="np. zbuduj duży dom ze świerku" maxlength="300"><button class="primary">Dodaj</button></form>
     <ul id="task-list"></ul>
@@ -107,7 +120,7 @@
 
   <!-- MODEL -->
   <section id="tab-model" class="tab">
-    <h1>Model AI</h1>
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-brain"/></svg></div><div><h1>Model AI</h1><p class="muted">Kto myśli za bota</p></div></header>
     <div class="providers">
       <label class="prov"><input type="radio" name="provider" value="ollama"><div><b>Lokalny (Ollama)</b><small>Gemma, Qwen, Llama… za darmo, offline</small></div></label>
       <label class="prov"><input type="radio" name="provider" value="claude-app"><div><b>Aplikacja Claude <span class="badge">polecane</span></b><small>Twoja subskrypcja, bez klucza API</small></div></label>
@@ -169,7 +182,7 @@
 
   <!-- SERWER -->
   <section id="tab-server" class="tab">
-    <h1>Serwer i gracz</h1>
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-globe"/></svg></div><div><h1>Serwer i gracz</h1><p class="muted">Gdzie gra i kto jest właścicielem</p></div></header>
     <div class="form show">
       <label class="switch"><input type="checkbox" id="lan"><span></span> Świat w sieci LAN (Esc → Otwórz w sieci LAN) – bot sam znajdzie świat i jego port</label>
       <div class="row" id="lan-row"><button type="button" id="btn-lan">Szukaj światów LAN</button><span class="muted" id="lan-result"></span></div>
@@ -194,7 +207,7 @@
 
   <!-- ZACHOWANIE -->
   <section id="tab-behavior" class="tab">
-    <h1>Zachowanie</h1>
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-sliders"/></svg></div><div><h1>Zachowanie</h1><p class="muted">Jak bot rozmawia, pracuje i się broni</p></div></header>
     <div class="form show">
       <h3>Czat</h3>
       <label class="switch"><input type="checkbox" id="whisper"><span></span> Odpowiadaj szeptem (/msg) temu, kto pisał – inni nie widzą spamu</label>
@@ -215,7 +228,12 @@
     <div class="row"><button class="primary" id="btn-save-behavior">Zapisz</button><span class="muted" id="behavior-result"></span></div>
   </section>
   <section id="tab-lab" class="tab">
-    <h1>Alfa 🧪</h1>
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-flask"/></svg></div><div><h1>Alfa</h1><p class="muted">Eksperymenty, kanał aktualizacji i droga do 4.0</p></div></header>
+    <div class="card wide">
+      <div class="card-title">Droga do 4.0 <span class="muted right" id="road-count"></span></div>
+      <div class="road-big"><i id="road-big"></i></div>
+      <ol class="road-steps" id="road-steps"></ol>
+    </div>
     <div class="form show section">
       <h3>Eksperymenty</h3>
       <div id="lab-exps"></div>
@@ -227,9 +245,39 @@
     <div class="row"><button class="primary" id="btn-save-lab">Zapisz (działa od razu)</button><button id="btn-lab-report">Kopiuj raport z testu</button><span class="muted" id="lab-result"></span></div>
   </section>
 
+  <!-- WYGLĄD -->
+  <section id="tab-look" class="tab">
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-palette"/></svg></div><div><h1>Wygląd</h1><p class="muted">Motyw, kolor akcentu i animacje – zmiany widać od razu</p></div></header>
+    <div class="card wide">
+      <div class="card-title">Motyw</div>
+      <div class="themes" id="themes">
+        <label class="theme-opt"><input type="radio" name="theme" value="auto"><span class="th th-auto"></span><b>Jak system</b></label>
+        <label class="theme-opt"><input type="radio" name="theme" value="light"><span class="th th-light"></span><b>Jasny</b></label>
+        <label class="theme-opt"><input type="radio" name="theme" value="dark"><span class="th th-dark"></span><b>Ciemny</b></label>
+        <label class="theme-opt"><input type="radio" name="theme" value="midnight"><span class="th th-midnight"></span><b>Północ</b></label>
+      </div>
+    </div>
+    <div class="card wide">
+      <div class="card-title">Kolor akcentu</div>
+      <div class="accents" id="accents">
+        <label title="Claude"><input type="radio" name="accent" value="claude"><span style="--sw:#d97757"></span></label>
+        <label title="Trawa"><input type="radio" name="accent" value="grass"><span style="--sw:#4caf50"></span></label>
+        <label title="Diament"><input type="radio" name="accent" value="diamond"><span style="--sw:#2bb3c0"></span></label>
+        <label title="Lapis"><input type="radio" name="accent" value="lapis"><span style="--sw:#3f6fd8"></span></label>
+        <label title="Ametyst"><input type="radio" name="accent" value="amethyst"><span style="--sw:#9b59d0"></span></label>
+        <label title="Redstone"><input type="radio" name="accent" value="redstone"><span style="--sw:#e0443e"></span></label>
+        <label title="Złoto"><input type="radio" name="accent" value="gold"><span style="--sw:#d9a520"></span></label>
+      </div>
+    </div>
+    <div class="card wide">
+      <div class="card-title">Ruch</div>
+      <label class="switch"><input type="checkbox" id="motion"><span></span> Animacje i płynne przejścia między zakładkami</label>
+    </div>
+  </section>
+
   <!-- APLIKACJA: aktualizacje i tryb dewelopera -->
   <section id="tab-appinfo" class="tab">
-    <h1>Aplikacja</h1>
+    <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-app"/></svg></div><div><h1>Aplikacja</h1><p class="muted">Wersja, aktualizacje, podgląd i tryb dewelopera</p></div></header>
     <div class="card wide">
       <div class="card-title">Wersja</div>
       <div class="big small-big" id="code-version">—</div>
@@ -267,7 +315,7 @@
 <!-- KREATOR PIERWSZEGO URUCHOMIENIA -->
 <div id="wizard" class="overlay">
   <div class="wiz">
-    <div class="wiz-head"><div class="logo">✳</div><div><b>Konfiguracja Claude Bota</b><small id="wiz-step-label">Krok 1 z 4</small></div></div>
+    <div class="wiz-head"><div class="logo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/><circle cx="18.5" cy="18.5" r="2"/></svg></div><div><b>Konfiguracja Claude Bota</b><small id="wiz-step-label">Krok 1 z 4</small></div></div>
 
     <div class="wiz-step" data-step="1">
       <h2>Kim jesteś?</h2>

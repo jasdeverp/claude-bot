@@ -146,6 +146,18 @@ function createBrain (ctx) {
     S.hist.push({ id: job.id, kind: job.kind, label: job.label, status, why: why || null, by: job.by, t: job.t, end: job.end })
     if (S.hist.length > 80) S.hist.splice(0, S.hist.length - 80)
     save()
+    // UCZENIE W GRZE: plan z prostych czynności, który się udał, zostaje jako umiejętność (cel → kroki). Model dostaje je
+    // potem jako gotowe przykłady, więc z każdą udaną rzeczą bot robi podobne szybciej i pewniej. Max 60, najczęstsze zostają.
+    if (status === 'gotowe' && job.kind === 'plan' && job.by !== 'bot' && Array.isArray(job.args?.steps) && job.args.goal) {
+      try {
+        const K = store.get('umiejetnosci', () => ({ list: [] }))
+        const key = String(job.args.goal).toLowerCase().replace(/[^\p{L}\d ]/gu, '').trim().slice(0, 80)
+        const old = K.list.find(x => x.key === key)
+        if (old) { old.uses = (old.uses || 1) + 1; old.t = Date.now(); old.steps = job.args.steps.slice(0, 24) } else K.list.push({ key, goal: String(job.args.goal).slice(0, 120), steps: job.args.steps.slice(0, 24), at: bot.entity ? U.arr(bot.entity.position) : null, uses: 1, t: Date.now() })
+        if (K.list.length > 60) { K.list.sort((a, b) => (b.uses - a.uses) || (b.t - a.t)); K.list.length = 60 }
+        store.mark('umiejetnosci')
+      } catch (e) { U.log('umiejętności: ' + e.message) }
+    }
     if (status !== 'anulowane' || job.kind === 'build') { try { ctx.afterJob && ctx.afterJob(job, status) } catch (e) { U.log('afterJob: ' + e.message) } }
     U.emit('job_done', { id: job.id, kind: job.kind, label: job.label, status, ok: status === 'gotowe', why: why || null, by: job.by, result: res ? strip(res) : undefined })
     if (B.cur && B.cur.job === job && !B.cur.done) { B.cur.sig.abort(status); move.stop() }

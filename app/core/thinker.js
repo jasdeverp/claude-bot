@@ -80,6 +80,23 @@ function lessons (c) {
   return L.length ? 'LESSONS (earlier failures – avoid repeating):\n' + L.map(x => `- ${x.what}: ${x.why}${x.n > 1 ? ' (×' + x.n + ')' : ''}`).join('\n') : ''
 }
 
+// UMIEJĘTNOŚCI nauczone w grze (udane plany) – gotowe wzory; pozycje były dla tamtego miejsca, trzeba je dopasować
+function skills (c) {
+  const K = c.store ? (c.store.get('umiejetnosci', () => ({ list: [] })).list || []) : []
+  const top = K.slice().sort((a, b) => (b.uses - a.uses) || (b.t - a.t)).slice(0, 6)
+  return top.length ? 'LEARNED SKILLS (plans that worked before – reuse the shape, adapt positions):\n' + top.map(x => `- "${x.goal}" (×${x.uses}): ${JSON.stringify(x.steps).slice(0, 400)}`).join('\n') : ''
+}
+// DZIENNIK DECYZJI: sytuacja (krótko) → odpowiedź modelu → czy się udało. Z tego kiedyś douczymy mały model (Instinct++).
+const fs = require('fs'); const path = require('path')
+function logDecision (c, entry) {
+  try {
+    const dir = path.join(require('./v2/lib/util').MEM || '.', 'nauka'); fs.mkdirSync(dir, { recursive: true })
+    const f = path.join(dir, 'decyzje.jsonl')
+    try { if (fs.statSync(f).size > 8 * 1024 * 1024) fs.renameSync(f, path.join(dir, 'decyzje-stare.jsonl')) } catch (e) {}
+    fs.appendFileSync(f, JSON.stringify(entry) + '\n')
+  } catch (e) {}
+}
+
 function systemPrompt (c, cfg) {
   const name = c.bot.username
   const owner = c.ownerName() || 'the owner'
@@ -120,6 +137,7 @@ RULES
 ${t.enabled ? THINK_HINT[t.level] || THINK_HINT.medium : ''}
 ${cfg.ai.provider === 'ollama' ? OLLAMA_EXAMPLES : '\nKNOWLEDGE\n' + require('./v2/lib/knowledge').describe()}
 ${lessons(c)}
+${skills(c)}
 ${cfg.ai.customPrompt ? 'Extra instructions from the owner:\n' + cfg.ai.customPrompt : ''}`
 }
 
@@ -281,6 +299,7 @@ class Thinker {
       thread.history.push({ role: 'user', content: intro }, { role: 'assistant', content: JSON.stringify({ say: r.say, ops: r.ops }) })
       if (thread.history.length > 12) thread.history.splice(0, thread.history.length - 12)
       const failed = results.some(x => !x.ok)
+      logDecision(c, { t: Date.now(), kind: item.kind, model: ai.provider + '/' + (ai.model || ''), state: (() => { try { return this.ollamaContext().slice(0, 1500) } catch (e) { return '' } })(), ask: String(intro || '').slice(0, 400), reply: { say: r.say, ops: r.ops }, ok: !failed, errors: results.filter(x => !x.ok).map(x => x.error).slice(0, 3) })
       if (r.done !== false && !instant && !failed) return
       // model powtarza to samo, co już się nie udało → pętla: przestań i powiedz, czego brakuje
       const sigR = JSON.stringify((Array.isArray(r.ops) ? r.ops : []).filter(Boolean).map(o => [o.op, o.do, o.kind, o.q])) + JSON.stringify(results.filter(x => !x.ok).map(x => x.error))

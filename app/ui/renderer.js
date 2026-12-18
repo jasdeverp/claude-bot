@@ -3,11 +3,67 @@
 const $ = (id) => document.getElementById(id)
 let S = null // ustawienia
 
-// ---------- zakładki ----------
-document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+// ---------- zakładki (2.0: przesuwający się znacznik, płynne wejście strony) ----------
+function moveIndicator (b) {
+  const ind = document.querySelector('.nav-ind'); if (!ind || !b) return
+  ind.style.height = b.offsetHeight + 'px'; ind.style.transform = `translateY(${b.offsetTop}px)`
+}
+function showTab (name) {
+  const b = document.querySelector(`nav button[data-tab="${name}"]`); if (!b) return
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b))
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab))
-}))
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name))
+  moveIndicator(b); document.querySelector('main').scrollTop = 0
+}
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)))
+window.addEventListener('resize', () => moveIndicator(document.querySelector('nav button.active')))
+requestAnimationFrame(() => moveIndicator(document.querySelector('nav button.active')))
+// skróty: ⌘1…⌘8 = kolejne zakładki
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || !/^[1-8]$/.test(e.key)) return
+  const b = document.querySelectorAll('nav button')[+e.key - 1]; if (b) { e.preventDefault(); showTab(b.dataset.tab) }
+})
+
+// ---------- WYGLĄD: motyw, akcent, animacje (zapis w ustawieniach aplikacji, widać od razu) ----------
+const ACCENTS = { claude: ['#d97757', '#c4643f'], grass: ['#4caf50', '#3b8f3f'], diamond: ['#2bb3c0', '#1f949f'], lapis: ['#3f6fd8', '#2f59b8'], amethyst: ['#9b59d0', '#7f43b3'], redstone: ['#e0443e', '#bf302b'], gold: ['#d9a520', '#b8890f'] }
+function applyLook (app) {
+  app = app || {}
+  const root = document.documentElement
+  root.dataset.theme = app.theme || 'auto'
+  const a = ACCENTS[app.accent] || ACCENTS.claude
+  root.style.setProperty('--accent', a[0]); root.style.setProperty('--accent-2', a[1])
+  root.classList.toggle('no-motion', app.motion === false)
+}
+function fillLook (app) {
+  app = app || {}
+  const th = document.querySelector(`input[name=theme][value="${app.theme || 'auto'}"]`); if (th) th.checked = true
+  const ac = document.querySelector(`input[name=accent][value="${app.accent || 'claude'}"]`); if (ac) ac.checked = true
+  $('motion').checked = app.motion !== false
+}
+async function saveLook () {
+  const look = { theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'auto', accent: (document.querySelector('input[name=accent]:checked') || {}).value || 'claude', motion: $('motion').checked }
+  applyLook(look)
+  S = { ...S, app: { ...S.app, ...look } }
+  await claude.saveSettings(S); S = await claude.getSettings()
+}
+document.querySelectorAll('input[name=theme], input[name=accent]').forEach(i => i.addEventListener('change', saveLook))
+$('motion').addEventListener('change', saveLook)
+
+// ---------- DROGA DO 4.0 (odliczanie: menu + Alfa) ----------
+async function showRoad () {
+  try {
+    const r = await claude.invoke('lab:info'); const road = r.catalog && r.catalog.roadmap; if (!road) return
+    const steps = road.steps; const done = steps.filter(x => x.done).length
+    const left = steps.filter(x => !x.done && x.v !== road.target).length
+    const pct = Math.round(done * 100 / steps.length)
+    $('road-left').textContent = left ? `Do ${road.target.replace(/\.0$/, '')}: ${left} ${left === 1 ? 'wersja' : left < 5 ? 'wersje' : 'wersji'}` : `${road.target} tuż-tuż!`
+    $('road-bar').style.width = pct + '%'; $('road-big').style.width = pct + '%'
+    $('road-count').textContent = `${done}/${steps.length} · zostało ${left} ${left === 1 ? 'wersja' : left < 5 ? 'wersje' : 'wersji'} do ${road.target}`
+    const ol = $('road-steps'); ol.innerHTML = ''
+    const next = steps.find(x => !x.done)
+    for (const st of steps) { const li = document.createElement('li'); li.className = st.done ? 'done' : st === next ? 'next' : ''; const b = document.createElement('b'); b.textContent = st.v; const sp = document.createElement('span'); sp.textContent = st.what; li.append(b, sp); ol.appendChild(li) }
+  } catch (e) {}
+}
+$('road-mini').onclick = () => showTab('lab')
 
 // ---------- dziennik ----------
 function addLog (text, cls = '') {
@@ -74,6 +130,7 @@ function fill () {
   $('updateRepo').value = app.updateRepo || ''
   $('updateChannel').value = app.updateChannel || 'auto'
   showChannels()
+  applyLook(app); fillLook(app); showRoad()
   $('autoUpdate').checked = app.autoUpdate !== false
   $('devMode').checked = !!app.devMode
   $('viewRefreshMs').value = String(app.viewRefreshMs || 3000)
@@ -109,7 +166,7 @@ function collect () {
       ...S.behavior, noPrefixOwner: chk('noPrefixOwner'), ignorePlayers: list('ignorePlayers'),
       whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), replant: chk('replant'), selfDefense: chk('selfDefense'), itemMessages: chk('itemMessages'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
     },
-    app: { ...S.app, updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007, viewRefreshMs: num('viewRefreshMs') || 3000 }
+    app: { ...S.app, theme: (document.querySelector('input[name=theme]:checked') || {}).value || S.app.theme, accent: (document.querySelector('input[name=accent]:checked') || {}).value || S.app.accent, motion: $('motion').checked, updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007, viewRefreshMs: num('viewRefreshMs') || 3000 }
   }
 }
 
@@ -254,6 +311,12 @@ claude.onStatus(s => {
   }
   $('stage').textContent = s.stage ? s.stage.text : online ? '—' : 'Etap gry pojawi się, gdy bot będzie w grze.'
   $('stage').classList.toggle('behind', !!(s.stage && s.stage.behind))
+  const kk = JSON.stringify(s.learned || [])
+  if (kk !== $('learned').dataset.k) {
+    $('learned').dataset.k = kk; $('learned').innerHTML = ''
+    if (!(s.learned || []).length) li($('learned'), 'Jeszcze nic – uczy się z każdego udanego planu.', 'muted')
+    for (const l of s.learned || []) li($('learned'), `${l.goal}${l.uses > 1 ? ' (×' + l.uses + ')' : ''}`)
+  }
   const lk = JSON.stringify(s.lessons || [])
   if (lk !== $('lessons').dataset.k) {
     $('lessons').dataset.k = lk; $('lessons').innerHTML = ''
