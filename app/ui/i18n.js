@@ -127,8 +127,8 @@ const T = [
   ['Twój nick (właściciel)', 'Your nickname (owner)', 'Dein Name (Besitzer)', 'Tu nick (propietario)'],
   ['Pozwól innym graczom prosić bota o pomoc', 'Let other players ask the bot for help', 'Andere Spieler dürfen den Bot um Hilfe bitten', 'Permitir que otros jugadores pidan ayuda al bot'],
   ['Inne imiona bota (po przecinku)', 'Other names for the bot (comma-separated)', 'Weitere Namen des Bots (mit Komma)', 'Otros nombres del bot (separados por comas)'],
-  ['np. Klaudek, bot, kolego', 'e.g. buddy, bot, mate', 'z. B. Kumpel, Bot, Freund', 'p. ej. colega, bot, amigo'],
-  ['Bot reaguje na swoją nazwę i te imiona w dowolnym miejscu zdania („hej Klaudek, zbierz drewno”, „chodź Claude”), na „!” na początku i na szept /msg.', 'The bot reacts to its name and these names anywhere in a sentence, to “!” at the start and to /msg whispers.', 'Der Bot reagiert auf seinen Namen und diese Namen irgendwo im Satz, auf „!“ am Anfang und auf /msg-Flüstern.', 'El bot reacciona a su nombre y a estos nombres en cualquier parte de la frase, a “!” al inicio y a los susurros /msg.'],
+  ['np. Crafti, bot, kolego', 'e.g. buddy, bot, mate', 'z. B. Kumpel, Bot, Freund', 'p. ej. colega, bot, amigo'],
+  ['Bot reaguje na swoją nazwę i te imiona w dowolnym miejscu zdania („hej Crafti, zbierz drewno”, „chodź Crafti”), na „!” na początku i na szept /msg.', 'The bot reacts to its name and these names anywhere in a sentence, to “!” at the start and to /msg whispers.', 'Der Bot reagiert auf seinen Namen und diese Namen irgendwo im Satz, auf „!“ am Anfang und auf /msg-Flüstern.', 'El bot reacciona a su nombre y a estos nombres en cualquier parte de la frase, a “!” al inicio y a los susurros /msg.'],
   ['Rozmawiam z botem „tak o” – moje wiadomości bez imienia też są do niego', 'I talk to the bot casually – my messages without its name are for it too', 'Ich spreche den Bot einfach so an – meine Nachrichten ohne Namen gelten auch ihm', 'Hablo con el bot sin más: mis mensajes sin su nombre también son para él'],
   ['Ignoruj tych graczy/boty (po przecinku)', 'Ignore these players/bots (comma-separated)', 'Diese Spieler/Bots ignorieren (mit Komma)', 'Ignorar estos jugadores/bots (separados por comas)'],
   ['np. Pomocnik, InnyBot', 'e.g. Helper, OtherBot', 'z. B. Helfer, AndererBot', 'p. ej. Ayudante, OtroBot'],
@@ -273,6 +273,9 @@ const T = [
   ['Pasek boczny w kolorze akcentu', 'Sidebar in accent colour', 'Seitenleiste in Akzentfarbe', 'Barra lateral del color de acento'],
   ['Przywróć domyślny wygląd', 'Reset appearance', 'Aussehen zurücksetzen', 'Restablecer apariencia'],
   ['Co widzi AI', 'What the AI sees', 'Was die KI sieht', 'Lo que ve la IA'],
+  ['Wszystko zapisane', 'All saved', 'Alles gespeichert', 'Todo guardado'],
+  ['Niezapisane zmiany – ⌘S', 'Unsaved changes – ⌘S', 'Ungespeicherte Änderungen – ⌘S', 'Cambios sin guardar – ⌘S'],
+  ['Co to robi i jak przetestować', 'What it does and how to test it', 'Was es macht und wie man es testet', 'Qué hace y cómo probarlo'],
 ]
 const LANGS = { pl: 0, en: 1, de: 2, es: 3 }
 const DICT = {}; for (const row of T) DICT[row[0]] = row

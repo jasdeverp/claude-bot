@@ -5,7 +5,16 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 rodzaj: poprawka
 
-# Co nowego – Craftmate 3.2.1
+# Co nowego – Craftmate 3.2.2
+- Nowe wnętrze zakładek ustawień (Bot, Model AI, Serwer, Podgląd, Aplikacja, Alfa):
+  - każda sekcja to osobna karta z nagłówkiem, jak w Ustawieniach systemowych macOS
+  - wiersze „nazwa po lewej, pole po prawej”, przełączniki równo przy prawej krawędzi, podpowiedzi w szarym pasku pod polami
+  - eksperymenty zwinięte: nazwa + przełącznik, opis i „jak przetestować” po kliknięciu
+- Pasek „Zapisz” przyklejony do dołu: pokazuje „Wszystko zapisane” albo „Niezapisane zmiany”; ⌘S zapisuje bieżącą zakładkę
+- Karty, zaokrąglenia, gęstość i styl „szkło” z Wyglądu działają też w ustawieniach
+- Przykładowe imię bota w podpowiedziach: „Crafti”
+
+# Wcześniej – Craftmate 3.2.1
 - Koniec starej nazwy: aplikacja nazywa się Craftmate.app (sama zmienia nazwę przy pierwszym starcie)
   - ustawienia, dane i pamięć bota przenoszą się same; folder-most to teraz ~/CraftmateBridge (stara nazwa działa jako skrót)
   - klucze API trzeba wpisać raz jeszcze (pęk kluczy macOS przypisuje je do nazwy aplikacji)

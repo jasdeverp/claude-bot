@@ -467,13 +467,15 @@ async function fillLab () {
   for (const e of LAB.experiments) {
     // każdy przełącznik w swojej zakładce: jądro → Aplikacja, komendy na serwerze → Serwer, reszta → Alfa
     const ex = $(e.group === 'core' ? 'core-exps' : e.group === 'server' ? 'server-exps' : 'lab-exps') || $('lab-exps')
-    const wrap = document.createElement('div'); wrap.className = 'guide'
-    const l = document.createElement('label'); l.className = 'switch'
+    const wrap = document.createElement('div'); wrap.className = 'exp'
+    const l = document.createElement('label'); l.className = 'switch field tg-row'
     const i = document.createElement('input'); i.type = 'checkbox'; i.id = 'lab-' + e.id; i.checked = lab[e.id] === true
-    const sp = document.createElement('span'); l.append(i, sp, document.createTextNode(' ' + e.name))
-    const p1 = document.createElement('p'); p1.className = 'muted'; p1.textContent = e.desc
-    const p2 = document.createElement('p'); p2.className = 'muted'; p2.textContent = 'Jak przetestować: ' + e.howto
-    wrap.append(l, p1, p2); ex.appendChild(wrap)
+    const name = document.createElement('em'); name.className = 'f-name'; name.textContent = e.name
+    l.append(i, document.createElement('span'), name)
+    const more = document.createElement('details'); const sum = document.createElement('summary'); sum.textContent = 'Co to robi i jak przetestować'
+    const p1 = document.createElement('p'); p1.textContent = e.desc
+    const p2 = document.createElement('p'); p2.textContent = 'Jak przetestować: ' + e.howto
+    more.append(sum, p1, p2); wrap.append(l, more); ex.appendChild(wrap)
   }
 }
 function collectLab () {
@@ -618,3 +620,18 @@ function openWizard () {
 })()
 
 $('btn-lessons-clear').onclick = async () => { await claude.invoke('lessons:clear'); $('lessons').dataset.k = ''; addLog('Lekcje wyczyszczone – bot zaczyna od nowa.') }
+
+// ---------- PASEK „ZAPISZ”: widać, czy w zakładce są niezapisane zmiany; ⌘S zapisuje bieżącą zakładkę ----------
+document.querySelectorAll('.tab > .savebar').forEach(bar => {
+  const tab = bar.closest('.tab'); const btn = bar.querySelector('button.primary')
+  const st = document.createElement('span'); st.className = 'save-state'; bar.append(st)
+  const show = (dirty) => { bar.classList.toggle('dirty', dirty); st.textContent = dirty ? 'Niezapisane zmiany – ⌘S' : 'Wszystko zapisane' }
+  show(false)
+  const mark = (e) => { if (!bar.contains(e.target) && e.target.matches('input, select, textarea')) show(true) }
+  tab.addEventListener('input', mark); tab.addEventListener('change', mark)
+  btn.addEventListener('click', () => show(false))
+})
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's') return
+  const btn = document.querySelector('.tab.active > .savebar button.primary'); if (btn) { e.preventDefault(); btn.click() }
+})
