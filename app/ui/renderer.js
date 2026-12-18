@@ -75,6 +75,7 @@ function fill () {
   showChannels()
   $('autoUpdate').checked = app.autoUpdate !== false
   $('devMode').checked = !!app.devMode
+  $('viewRefreshMs').value = String(app.viewRefreshMs || 3000)
   $('webView').checked = app.webView !== false; $('viewPort').value = app.viewPort || 3007; $('viewPort-show').textContent = app.viewPort || 3007
   showProvider(); showLan()
   refreshModels(models.ollama || ai.model)
@@ -107,7 +108,7 @@ function collect () {
       ...S.behavior, noPrefixOwner: chk('noPrefixOwner'), ignorePlayers: list('ignorePlayers'),
       whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
     },
-    app: { ...S.app, updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007 }
+    app: { ...S.app, updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007, viewRefreshMs: num('viewRefreshMs') || 3000 }
   }
 }
 
@@ -127,10 +128,36 @@ $('auto-join').onchange = () => save()
 $('devMode').onchange = () => save('app-result')
 
 // ---------- Ollama ----------
+function showOllamaRecommendation (id, r, url, reload) {
+  const rec = r.recommendation
+  $(id).classList.toggle('hidden', !rec)
+  if (!rec) return
+  const label = [rec.chip, rec.ramGiB + ' GB RAM'].filter(Boolean).join(', ')
+  $(id + '-text').textContent = 'Polecany dla Twojego Maca (' + label + ') – ' + rec.model
+  const button = $(id + '-pull')
+  button.hidden = (r.models || []).includes(rec.model)
+  button.disabled = !r.ok
+  button.onclick = async () => {
+    button.disabled = true
+    const status = $(id + '-status')
+    status.textContent = 'Pobieram ' + rec.model + '…'
+    try {
+      const result = await claude.invoke('ollama:pullRecommended', url)
+      status.textContent = result.ok ? 'Model pobrany.' : result.error
+      if (result.ok) await reload(result.model)
+    } catch (err) {
+      status.textContent = 'Pobieranie nie powiodło się. ' + err.message
+    } finally { button.disabled = false }
+  }
+}
+
 // wykrywanie modeli z Ollamy: lista do wyboru (też dla modelu zapasowego); gdy zapisanego modelu nie ma – pierwszy zainstalowany
 async function refreshModels (selected) {
   const sel = $('ollamaModel')
-  const r = await claude.ollamaModels(val('ollamaUrl'))
+  const url = val('ollamaUrl')
+  const r = await claude.ollamaModels(url)
+  if (url !== val('ollamaUrl')) return
+  showOllamaRecommendation('ollama-rec', r, url, refreshModels)
   const found = r.ok ? r.models : []
   sel.innerHTML = ''
   $('ollama-list').innerHTML = ''
@@ -142,9 +169,10 @@ async function refreshModels (selected) {
   for (const m of list) { const o = document.createElement('option'); o.value = o.textContent = m; sel.appendChild(o) }
   if (selected) sel.value = selected
   if (!r.ok) addLog(r.error, 'WARN')
-  else if (!found.length) addLog('Ollama działa, ale nie ma modeli – w Terminalu: ollama pull gemma4:12b', 'WARN')
+  else if (!found.length) addLog('Ollama działa, ale nie ma pobranych modeli.', 'WARN')
 }
 document.querySelector('nav button[data-tab="model"]').addEventListener('click', () => refreshModels($('ollamaModel').value))
+$('ollamaUrl').onchange = () => refreshModels($('ollamaModel').value)
 $('btn-refresh-models').onclick = () => refreshModels($('ollamaModel').value)
 
 // ---------- test modelu ----------
@@ -322,26 +350,6 @@ $('btn-bridge-files').onclick = () => claude.invoke('bridge:open')
 let LAB = null
 async function fillLab () {
   const r = await claude.invoke('lab:info'); LAB = r.catalog; const lab = r.lab || {}
-  // przypominajka: ile wersji funkcyjnych zostało do 3.0.0
-  const rm = $('lab-roadmap'); rm.innerHTML = ''
-  if (LAB.roadmap) {
-    const cur = ($('side-ver').textContent || '0.0').split('.').map(Number)
-    const todo = LAB.roadmap.steps.filter(s => { const v = s.v.split('.').map(Number); return v[0] > cur[0] || (v[0] === cur[0] && v[1] > cur[1]) })
-    const h = document.createElement('div'); h.className = 'guide-head'
-    const b = document.createElement('b'); b.textContent = `Droga do ${LAB.roadmap.target} (nowe jądro): zostało ${Math.max(0, todo.length - 1)} wersji funkcyjnych`
-    h.appendChild(b); rm.appendChild(h)
-    const ol = document.createElement('ol'); ol.className = 'steps'
-    for (const s of LAB.roadmap.steps) { const li = document.createElement('li'); li.textContent = `${s.v}: ${s.what}`; if (!todo.includes(s)) li.style.opacity = 0.5; ol.appendChild(li) }
-    rm.appendChild(ol)
-  }
-  const box = $('lab-algos'); box.innerHTML = ''
-  for (const a of LAB.algos) {
-    const l = document.createElement('label'); l.className = 'prov'
-    const i = document.createElement('input'); i.type = 'radio'; i.name = 'lab-algo'; i.value = a.id; i.checked = (lab.algo || LAB.algos[0].id) === a.id
-    const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = a.name + (a.id === LAB.algos[0].id ? ' – aktualna' : '')
-    const sm = document.createElement('small'); sm.textContent = a.changes.join(' · ')
-    d.append(b, sm); l.append(i, d); box.appendChild(l)
-  }
   const ex = $('lab-exps'); ex.innerHTML = ''
   for (const e of LAB.experiments) {
     const wrap = document.createElement('div'); wrap.className = 'guide'
@@ -354,8 +362,7 @@ async function fillLab () {
   }
 }
 function collectLab () {
-  const lab = { algo: (document.querySelector('input[name=lab-algo]:checked') || {}).value || LAB.algos[0].id }
-  lab.pinned = lab.algo !== LAB.algos[0].id // starsza wersja wybrana świadomie – nie przełączaj przy aktualizacji
+  const lab = {}
   for (const e of LAB.experiments) lab[e.id] = $('lab-' + e.id).checked
   return lab
 }
@@ -379,7 +386,7 @@ async function showChannels () {
 }
 $('btn-lab-report').onclick = async () => {
   const lab = collectLab(); const on = LAB.experiments.filter(e => lab[e.id]).map(e => e.name)
-  const txt = `Raport z testu Alfa – Claude Bot ${$('side-ver').textContent}\nAlgorytmy: ${lab.algo}\nWłączone eksperymenty: ${on.join(', ') || 'żadne'}\n\nCo działało:\n- \n\nCo nie działało (co bot robił, gdzie stał):\n- \n\nCzy gotowe do pełnego wydania? tak / nie`
+  const txt = `Raport z testu Alfa – Claude Bot ${$('side-ver').textContent}\nWłączone eksperymenty: ${on.join(', ') || 'żadne'}\n\nCo działało:\n- \n\nCo nie działało (co bot robił, gdzie stał):\n- \n\nCzy gotowe do pełnego wydania? tak / nie`
   await claude.copy(txt); $('lab-result').textContent = 'Skopiowano – uzupełnij i wklej mi w czacie.'
 }
 document.querySelector('nav button[data-tab="lab"]').addEventListener('click', fillLab)
@@ -436,14 +443,18 @@ function showStep () {
   if (step === 3) wizModels()
   if (step === 4) $('w-hint').textContent = 'pomoc'
 }
-async function wizModels () {
-  const r = await claude.ollamaModels(S.ai.ollamaUrl)
+async function wizModels (selected) {
+  const url = S.ai.ollamaUrl
+  const r = await claude.ollamaModels(url)
   const sel = $('w-ollama-model')
+  const previous = selected || sel.value || r.recommendation?.model
   sel.innerHTML = ''
   for (const m of (r.ok ? r.models : [])) { const o = document.createElement('option'); o.value = o.textContent = m; sel.appendChild(o) }
-  if (!r.ok || !r.models.length) { const o = document.createElement('option'); o.textContent = r.ok ? 'brak modeli – ollama pull gemma4:12b' : 'Ollama nie działa'; o.value = ''; sel.appendChild(o) }
+  if (!r.ok || !r.models.length) { const o = document.createElement('option'); o.textContent = r.ok ? 'Brak pobranych modeli' : 'Ollama nie działa'; o.value = ''; sel.appendChild(o) }
+  else if (r.models.includes(previous)) sel.value = previous
+  showOllamaRecommendation('w-ollama-rec', r, url, wizModels)
 }
-$('w-refresh').onclick = wizModels
+$('w-refresh').onclick = () => wizModels()
 $('w-ping').onclick = async () => {
   $('w-ping-res').textContent = 'Sprawdzam…'
   const r = await claude.ping(val('w-host'), num('w-port') || 25565)

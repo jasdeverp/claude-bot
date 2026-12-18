@@ -14,6 +14,7 @@ function createChat (bot, store, opts) {
   const C = {}
   const q = []
   let busy = false
+  let closed = false
   let last = { text: null, t: 0 }
   const talk = store.get('rozmowa', () => ({ lines: [] }))
   C.replyTo = null // komu odpowiadać szeptem (ostatni, kto pisał do bota)
@@ -41,6 +42,7 @@ function createChat (bot, store, opts) {
    * o.raw: bez czyszczenia tekstu.
    */
   C.say = (text, o) => {
+    if (closed) return
     o = o || {}
     let s = o.raw ? String(text || '').trim() : C.clean(text)
     if (!s) return
@@ -57,6 +59,10 @@ function createChat (bot, store, opts) {
     const parts = []
     while (s.length > max) { let cut = s.lastIndexOf('. ', max); if (cut < 80) cut = s.lastIndexOf(' ', max); if (cut < 80) cut = max; parts.push(s.slice(0, cut + 1).trim()); s = s.slice(cut + 1).trim() }
     if (s) parts.push(s)
+    // Mineflayer interpretuje wiadomość zaczynającą się od „/” jako komendę serwera.
+    if (!to) for (let i = 0; i < parts.length; i++) {
+      if (parts[i].startsWith('/')) parts[i] = '„' + parts[i].slice(0, 238) + '”'
+    }
     for (const p of parts) { if (q.length >= 6) q.shift(); q.push({ text: p, to, key: (to ? to + '>' : '') + p }) }
     C.remember(to ? 'Claude → ' + to : 'Claude', parts.join(' '))
     C.lastSayT = Date.now()
@@ -64,7 +70,7 @@ function createChat (bot, store, opts) {
     pump()
   }
   function pump () {
-    if (busy || !q.length) return
+    if (closed || busy || !q.length) return
     busy = true
     const m = q.shift()
     last = { key: m.key, t: Date.now() }
@@ -82,14 +88,26 @@ function createChat (bot, store, opts) {
   /** Komenda serwera (bez „/”). Zwraca obietnicę po wysłaniu. Kolejka osobna od rozmowy, szybka (OP nie ma limitu spamu). */
   const cq = []; let cbusy = false
   C.cmdGap = 120
-  C.cmd = (command) => new Promise((resolve) => { cq.push({ command: String(command).replace(/^\//, ''), resolve }); cpump() })
+  C.cmd = (command, beforeSend) => closed ? Promise.resolve(false) : new Promise((resolve) => { cq.push({ command: String(command).replace(/^\//, ''), resolve, beforeSend }); cpump() })
   function cpump () {
-    if (cbusy || !cq.length) return
+    if (closed || cbusy || !cq.length) return
     cbusy = true
     const m = cq.shift()
-    try { bot.chat('/' + m.command) } catch (e) { U.log('komenda: ' + e.message) }
-    U.emit('bot_cmd', { command: m.command })
-    setTimeout(() => { cbusy = false; m.resolve(true); cpump() }, C.cmdGap)
+    let sent = false
+    try {
+      if (!m.beforeSend || m.beforeSend()) {
+        bot.chat('/' + m.command)
+        sent = true
+        U.emit('bot_cmd', { command: m.command })
+      }
+    } catch (e) { U.log('komenda: ' + e.message) }
+    setTimeout(() => { cbusy = false; m.resolve(sent && !closed); cpump() }, C.cmdGap)
+  }
+  C.activity = () => cbusy ? 'komenda serwera' : busy ? 'wiadomość' : null
+  C.dispose = () => {
+    closed = true
+    q.length = 0
+    for (const pending of cq.splice(0)) pending.resolve(false)
   }
   C.thinker = null // wbudowany „myśliciel” (Ollama/API) – ustawia aplikacja
   C.aiListening = () => { if (C.thinker && C.thinker.active()) return true; try { return Date.now() - fs.statSync(path.join(U.BRIDGE, 'listening')).mtimeMs < 180000 } catch (e) { return false } }

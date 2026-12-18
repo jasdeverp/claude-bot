@@ -3,7 +3,17 @@
 #   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
-rodzaj: poprawka
+rodzaj: aktualizacja
 
 # Co nowego
-- Plan 3.0 uzupełniony wynikami testów: kopanie „pulsami”, przepisy (blackstone), mobilny radar, łóżko, sadzenie drzew, uczciwe sprzątanie, broń i krytyki, ucieczka z zamknięcia, walka z grupą, obrona przed graczami, myślenie w bezpiecznym miejscu, mapa wiedzy, miejsca głosem – z zasadą: ulepszać istniejące skrypty zamiast dokładać nowe moduły
+- Najlepsze z kanału Jasia (3.0.x), przejrzane i poprawione: ucieczka z zamknięcia (też z wodą przy nogach), odwrót przed grupą potworów, pierwsze łóżko z wełny (strzyże owce, zostawia min. 2), syk creepera rozpoznawany z pakietu
+- Powrót po rzeczy po śmierci: liczy też założoną zbroję, nie myli podniesionych rzeczy z utraconymi; przed powrotem znów bierze broń, zbroję i jedzenie ze skrzyń
+- Przepisy: wybiera wariant, do którego brakuje najmniej (koniec z „potrzebuję blackstone'u”); szuka materiałów coraz dalej (48 → 96 → 160 bloków)
+- Kopanie: koniec kopania dopiero po potwierdzeniu serwera, czas w tickach z zapasem
+- Ollama: polecany model dla Twojego Maca z przyciskiem „Pobierz model”, odpowiedzi w ściśle określonym formacie, krótszy stan gry dla małych modeli
+- Nowe polecenia: „zrób kilof / kamienną siekierę / żelazny miecz…”, „wykop się na powierzchnię”
+- Alfa: planer celów, harmonogram akcji (je w marszu, tarcza przy budowie), jądro 3.0 (krótkie trasy, schody na powierzchnię), narzędzia Ollamy
+- Podgląd „co widzi AI”: wybór szybkości odświeżania mapy, bez zawieszania bota
+- Instalator .dmg w wydaniach
+- Poprawka: odruch „uwięzienia” nie przerywa już kopania schodów i jaskiń
+- Usunięte: tryb ChatGPT (tylko podgląd i czat), „śmierć bota” (/kill), stara lista wersji algorytmów w Alfie

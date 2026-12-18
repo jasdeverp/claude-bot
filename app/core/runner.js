@@ -134,7 +134,7 @@ class BotRunner extends EventEmitter {
       const P = c.world.places()
       Object.assign(info, {
         pos: U.fmt(b.entity.position), health: Math.round(b.health || 0), food: Math.round(b.food || 0),
-        doing: brief.doing, step: brief.step, job: brief.job, queue: brief.queue, lastFail: brief.last_fail,
+        doing: brief.doing, step: brief.step, job: brief.job, queue: brief.queue, lastFail: brief.last_fail, channels: brief.channels,
         players: Object.keys(b.players), owner: c.ownerName(),
         places: { base: P.base, beds: P.beds, named: Object.keys(P.named || {}), chests: Object.keys(P.chests || {}).length, farm: P.farm || null },
         buildings: c.world.buildings().map(x => ({ id: x.id, name: x.name, owner: x.owner, status: x.status })).slice(0, 12),

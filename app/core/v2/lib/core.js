@@ -7,12 +7,12 @@ const { createWorld } = require('./world')
 const { createMove } = require('./move')
 const { createPolicy } = require('./policy')
 const { createActions } = require('./actions')
-const { createBrain } = require('./brain')
+const { createBrain, createChannels, BODY } = require('./brain')
 const { createInstinct } = require('./instinct')
 const { createChat } = require('./chat')
 const { createCommands } = require('./commands')
 const { createCombat } = require('./combat')
-const { JOBS } = require('./jobs')
+const { JOBS, PRIM } = require('./jobs')
 const { createOps } = require('./ops')
 const { createHot } = require('./hot')
 const { createBuildJob } = require('./build')
@@ -24,7 +24,9 @@ function createCore (bot, store, o) {
   const { CFG, flags } = o
   if (o.settings) U.useSettings(o.settings)
   const c = { bot, store, flags, CFG, BRIDGE: U.BRIDGE, exit: o.exit || (() => {}), settings: o.settings || (() => ({})), devMode: !!o.devMode }
-  let deathInfo = null
+  c.channels = createChannels()
+  const enableChannels = () => U.flag('channels29') || c.channels.active()
+  let lastCarried = null
   // właściciel: z ustawień aplikacji; gdy pusty – pierwszy gracz, którego bot zobaczy
   c.ownerName = () => {
     const set = (c.settings().bot || {}).owner
@@ -53,19 +55,77 @@ function createCore (bot, store, o) {
   c.chat = createChat(bot, store, { settings: c.settings, owner: () => c.ownerName() })
   c.world = createWorld(bot, store, { ownerPos: c.ownerPos })
   c.move = createMove(bot, c.world)
+  const schedule = (target, method, lanes, label) => {
+    const run = target[method]
+    target[method] = (sig, ...args) => enableChannels()
+      ? c.channels.run(typeof lanes === 'function' ? lanes(...args) : lanes, label, sig, () => run(sig, ...args))
+      : run(sig, ...args)
+  }
+  const walking = ['legs', 'head']
+  schedule(c.move, 'goto', (target, range, options) => options?.walkOnly ? walking : BODY, 'ruch')
+  for (const method of ['follow', 'pf', 'clearDanger']) schedule(c.move, method, BODY, 'ruch')
+  c.move.runWalkHands = (action, sig) => enableChannels()
+    ? c.channels.duringWalk(action.kind, sig, () => action.run(sig))
+    : action.run(sig)
+  c.move.closeDoor = action => {
+    if (!enableChannels()) return action()
+    return c.channels.tryRun(['head', 'hands'], 'zamykam drzwi', null, action)
+  }
   c.policy = createPolicy(bot, c.world)
   // walka Java (z wersji 1) — tylko obrona; mózg decyduje, kiedy
   c.combat = createCombat(bot, {
     goals: c.move.goals, log: U.log,
     getGoalKind: () => c._goalKind, setGoalKind: (k) => { c._goalKind = k },
     ownerInDanger: () => false, critsEnabled: () => true, hasWeapon: c.hasWeapon, dangerAt: (p) => c.move.danger(p),
-    retreatFrom: (e) => { bot.pathfinder.setGoal(new c.move.goals.GoalInvert(new c.move.goals.GoalFollow(e, 10)), true) }
+    retreatFrom: (e) => { bot.pathfinder.setGoal(new c.move.goals.GoalInvert(new c.move.goals.GoalFollow(e, 10)), true) },
+    equipGear: (item) => {
+      const equip = () => bot.equip(item, 'off-hand')
+      if (c.dead) return
+      const work = !enableChannels() || c.combat.target ? equip() : c.channels.tryRun(['hands'], 'zakładam ochronę', null, equip)
+      if (work) work.catch(() => {})
+    }
   })
   // TRYB KREATYWNY: nieśmiertelny – bez odruchów walki/ucieczki/jedzenia/spania, bez zbierania; materiały z ekwipunku
   // twórczego, a z eksperymentem „komendy” (i OP) budowa /fill i podróż /tp. Jedno miejsce prawdy dla całego bota.
   c.creative = () => !!(bot.game && /creative|spectator/.test(bot.game.gameMode))
-  bot.on('physicsTick', () => { if (c.creative()) return; try { c.combat.tick() } catch (e) { U.log('combat: ' + e.message) } })
+  bot.on('physicsTick', () => { if (c.creative() || (c.move.handsBusy && !c.combat.target)) return; try { c.combat.tick() } catch (e) { U.log('combat: ' + e.message) } })
   c.act = createActions(c)
+  const actionLanes = {
+    look: ['head'],
+    equip: ['hands'],
+    drop: ['head', 'hands'],
+    goto: a => a?.walkOnly === true ? walking : BODY
+  }
+  for (const method of PRIM) schedule(c.act, method, actionLanes[method] || BODY, method)
+  schedule(c.act, 'obtain', BODY, 'zdobywam materiały')
+  schedule(c.act, 'escapeUp', BODY, 'wykopuję się na powierzchnię')
+  schedule(c.act, 'reachFromSide', BODY, 'szukam dojścia')
+  c.move.walkHands = () => {
+    const active = c.brain?.cur
+    if (!U.flag('channels29') || !active || active.type === 'reflex' || c.combat.target || c.creative() ||
+      bot.isSleeping || bot.currentWindow || bot.usingHeldItem || bot.entity?.isInWater) return null
+    const kind = active.job?.kind
+    if (/^(eat|sleep|recover)$/.test(kind)) return null
+    const now = Date.now()
+    const food = bot.food > 6 && bot.food <= 14 && now - (c._eatT || 0) > 30000 && c.act.walkingFood()
+    if (food) return { kind: 'eat', run: sig => {
+      c._eatT = Date.now()
+      return c.act.eatWhileWalking(sig, food)
+    } }
+    // Tarcza tylko podczas podejścia na budowie, gdy wróg jest przed botem. Walka ma własny odruch.
+    if (!/^(build|cave)$/.test(kind) || now - (c._shieldT || 0) < 4000 || bot.inventory.slots[45]?.name !== 'shield') return null
+    const threat = c.combat.pickTarget(null, 12)
+    if (!threat) return null
+    const d = threat.position.minus(bot.entity.position)
+    const forward = -Math.sin(bot.entity.yaw) * d.x - Math.cos(bot.entity.yaw) * d.z
+    if (forward < Math.hypot(d.x, d.z) * 0.6) return null
+    return { kind: 'shield', run: async sig => {
+      U.check(sig)
+      c._shieldT = Date.now()
+      bot.activateItem(true)
+      try { await U.wait(sig, 1200) } finally { bot.deactivateItem() }
+    } }
+  }
   c.instinct = createInstinct(c)
   c.move.fastTravel = async (T) => {
     const top = c.brain && c.brain.top && c.brain.top()
@@ -133,8 +193,10 @@ function createCore (bot, store, o) {
   bot.on('chat', (username, message) => onChat(c, username, message, false))
   bot.on('whisper', (username, message) => onChat(c, username, message, true))
   c.onChat = (u, m, d) => onChat(c, u, m, d)
-  bot.on('death', () => onDeath(c))
-  bot.on('messagestr', (m) => { if (m && m.includes(bot.username) && !m.includes('<')) c._lastDeathMsg = m })
+  bot.on('physicsTick', () => {
+    if (bot.isAlive !== false && bot.health > 0) lastCarried = { items: c.act.carriedInventory(), t: Date.now() }
+  })
+  bot.on('death', () => onDeath(c, lastCarried))
   bot.on('spawn', () => { U.emit('bot_spawn', { pos: U.arr(bot.entity.position) }); onRespawn(c) })
   let lastMode = bot.game && bot.game.gameMode
   bot.on('game', () => { const m = bot.game && bot.game.gameMode; if (m && m !== lastMode) { U.log(`Tryb gry: ${lastMode || '?'} → ${m}` + (m === 'creative' ? ' (odruchy przetrwania wyłączone, materiały z ekwipunku twórczego)' : ' (znowu przetrwanie: odruchy włączone, bloki zbieram sam)')); U.emit('gamemode', { from: lastMode, to: m }); lastMode = m } })
@@ -143,7 +205,7 @@ function createCore (bot, store, o) {
   U.emit('bot_ready', { version: bot.version, pos: U.arr(bot.entity.position), memory: c.world.summary(), jobs: c.brain.jobs().map(j => j.label) })
   setTimeout(() => { try { c.world.scanBuildings() } catch (e) {} }, 8000)
   c.scanTimer = setInterval(() => { try { c.world.scanBuildings() } catch (e) {} }, 20000)
-  c.stop = () => { c.dead = true; clearInterval(c.scanTimer); clearInterval(c.gainTimer); clearInterval(c.progressTimer); for (const k of ['hot', 'brain', 'world']) { try { c[k].stop() } catch (e) {} } try { c.move.dispose() } catch (e) {} try { c.combat.dispose && c.combat.dispose() } catch (e) {} }
+  c.stop = () => { c.dead = true; c.chat.dispose(); clearInterval(c.scanTimer); clearInterval(c.gainTimer); clearInterval(c.progressTimer); for (const k of ['hot', 'brain', 'world']) { try { c[k].stop() } catch (e) {} } try { c.move.dispose() } catch (e) {} try { c.combat.dispose && c.combat.dispose() } catch (e) {} }
   setTimeout(() => { if (!c.dead) selfTest(c).then(r => { U.log(r.summary); if (!r.ok) U.emit('selftest', r) }).catch(e => U.log('autotest: ' + e.message)) }, 10000)
   const resumed = c.brain.jobs().filter(j => j.status === 'wstrzymane')
   if (resumed.length) U.log('Wznawiam po restarcie: ' + resumed.map(j => j.label).join(', '))
@@ -240,12 +302,23 @@ function needs (c, top) {
   if (c.brain.has(j => j.kind === 'sleep' || j.kind === 'eat')) return null
   // głód: zjedz, gdy jest co
   const hasFood = bot.inventory.items().some(i => c.act.FOOD_RE.test(i.name) && !/rotten|spider_eye|poisonous|pufferfish|^chicken$/.test(i.name))
-  if (bot.food <= 14 && Date.now() - (c._eatT || 0) > 30000 && hasFood) {
+  const walkingMeal = U.flag('channels29') && bot.food > 6 && c.act.walkingFood() && top &&
+    (/^(goto|come)$/.test(top.kind) || c.move.handsBusy === 'eat')
+  if (!walkingMeal && bot.food <= 14 && Date.now() - (c._eatT || 0) > 30000 && hasFood) {
     c._eatT = Date.now(); return { kind: 'eat', args: {}, meta: { by: 'bot', for: 'ja', why: 'jestem głodny', label: 'jem (głód)' } }
   }
   // głodny i nic nie ma → zadanie „jem” samo zdobędzie jedzenie (problem → rozwiązanie), co najwyżej raz na 3 min
   if (U.flag('food') && bot.food <= 10 && !hasFood && Date.now() - (c._eatT || 0) > 180000) {
     c._eatT = Date.now(); return { kind: 'eat', args: {}, meta: { by: 'bot', for: 'ja', why: 'jestem głodny, a nie mam jedzenia', label: 'zdobywam jedzenie (głód)' } }
+  }
+  // Pierwsze łóżko ma pierwszeństwo przed pracą wykonywaną w wolnym czasie.
+  const bed = c.world.bed('mine')
+  const knownBed = bed && bot.blockAt(bed)
+  if (knownBed && !bot.isABed(knownBed)) c.world.setBed('mine', null)
+  if (!top && flags.idleWork !== false && !c.isNight() && !bot.isSleeping && !bot.entity.isInWater &&
+    !c.world.bed('mine') && Date.now() - (c._bedT || 0) > 180000) {
+    c._bedT = Date.now()
+    return { kind: 'bed', args: {}, meta: { by: 'bot', for: 'ja', why: 'potrzebuję łóżka przed nocą' } }
   }
   // NOC, a ja słaby (bez broni i zbroi albo mało życia) i bez łóżka: nie łażę po ciemku – chowam się do domu i przeczekuję.
   // (Historia: po śmierci w nocy bot od razu szedł w ciemność bez niczego i ginął co 20–30 s.)
@@ -333,11 +406,21 @@ function idleWork (c, setText) {
 }
 
 // ---------- śmierć i odzyskiwanie ----------
-function onDeath (c) {
-  const bot = c.bot; const CFG = c.CFG; const flags = c.flags
-  const inv = c.act.inventory()
+function onDeath (c, lastCarried) {
+  const bot = c.bot
+  c.deathSerial = (c.deathSerial || 0) + 1
+  const current = c.brain.cur
+  if (current && !current.done) { current.sig.abort('śmierć'); c.move.stop() }
+  c.combat.stop()
+  if (current?.job?.kind === 'recover') {
+    current.job.cp.deaths = (current.job.cp.deaths || 0) + 1
+    if (current.job.cp.deaths >= 2) c.brain.cancel(current.job.id, 'dwie śmierci przy odzyskiwaniu')
+    else c.store.mark('zadania')
+  }
+  const live = c.act.carriedInventory()
+  const inv = !Object.keys(live).length && lastCarried && Date.now() - lastCarried.t < 1250 ? lastCarried.items : live
   const lh = c.combat.lastHurt && c.combat.lastHurt()
-  c.deathInfo = { pos: U.arr(bot.entity.position), t: Date.now(), items: inv, reason: c._lastDeathMsg || (lh && Date.now() - lh.t < 10000 ? 'zabity przez: ' + lh.by + (lh.via ? ' (' + lh.via + ')' : '') : '') }
+  c.deathInfo = { pos: U.arr(bot.entity.position), t: Date.now(), items: inv, dimension: c.world.dim(), reason: lh && Date.now() - lh.t < 10000 ? 'zabity przez: ' + lh.by + (lh.via ? ' (' + lh.via + ')' : '') : '' }
   U.emit('bot_died', c.deathInfo)
   U.log('Zginąłem na ' + c.deathInfo.pos.join(' '))
 }
@@ -351,20 +434,24 @@ function lootValue (items) {
   return Math.round(v * 10) / 10
 }
 function onRespawn (c) {
-  const bot = c.bot; const CFG = c.CFG; const flags = c.flags
   if (!c.deathInfo || !Object.keys(c.deathInfo.items).length) return
   const d = c.deathInfo; c.deathInfo = null
+  const serial = c.deathSerial
   setTimeout(() => {
-    if (c.dead) return
+    if (c.dead || c.deathSerial !== serial || c.bot.isAlive === false) return
+    const kept = c.act.carriedInventory()
+    d.items = Object.fromEntries(Object.entries(d.items).map(([name, count]) => [name, count - (kept[name] || 0)]).filter(([, count]) => count > 0))
+    if (!Object.keys(d.items).length || c.brain.has(j => j.kind === 'recover' && U.d3(j.args.pos, d.pos) < 3)) return
     if (U.flag('safety')) {
-      // decyzja jak gracz: same drobiazgi – nie warto; noc i jestem bez niczego – tylko po naprawdę cenne rzeczy
+      // Drobiazgi pomijamy. Ryzyko powrotu po sprzęt bot ocenia na miejscu.
       const v = lootValue(d.items)
       if (v < 5) { c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' – zostały same drobiazgi, nie wracam po nie.'); return }
-      if (c.isNight() && c.weak() && v < 20) { c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' – jest noc, a nie mam czym walczyć; nie wracam po te rzeczy (nie są warte drugiej śmierci).'); return }
     }
     c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' — idę po swoje rzeczy.')
-    c.brain.add('recover', d, { by: 'bot', for: 'ja', why: 'zginąłem' })
-  }, 2500)
+    const job = c.brain.add('recover', d, { by: 'bot', for: 'ja', why: 'zginąłem' })
+    job.cp.before = kept
+    c.store.mark('zadania')
+  }, 700)
 }
 
 

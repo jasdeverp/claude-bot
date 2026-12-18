@@ -11,7 +11,7 @@ function createInstinct (ctx) {
   const { bot, combat, move, world } = ctx
   const I = { last: {}, hp: [] }
   const cool = (k, ms) => Date.now() - (I.last[k] || 0) < ms
-  const enemies = (r) => Object.values(bot.entities).filter(e => combat.isEnemy(e) && e.position.distanceTo(bot.entity.position) < r)
+  const enemies = (r) => Object.values(bot.entities).filter(e => e.isValid !== false && combat.isEnemy(e) && e.position.distanceTo(bot.entity.position) < r)
   const hpDrop = () => { const now = Date.now(); I.hp = I.hp.filter(h => now - h[0] < 2500); return I.hp.length ? Math.max(...I.hp.map(h => h[1])) - bot.health : 0 }
   bot.on('health', () => I.hp.push([Date.now(), bot.health]))
 
@@ -56,11 +56,39 @@ function createInstinct (ctx) {
   let fallTop = null
   bot.on('physicsTick', () => { const e = bot.entity; if (!e) return; if (e.onGround || e.isInWater) fallTop = e.position.y; else if (fallTop == null || e.position.y > fallTop) fallTop = e.position.y })
   const fallStart = () => (fallTop == null ? bot.entity.position.y : fallTop)
-  /** Wrogowie z co najmniej 3 stron (ucieczka nie ma sensu). */
-  const surrounded = () => {
-    const me = bot.entity.position; const q = new Set()
-    for (const f of enemies(6)) q.add((f.position.x > me.x ? 1 : 0) + (f.position.z > me.z ? 2 : 0))
-    return q.size >= 3
+  const closeFoes = () => enemies(8).filter(e => Math.abs(e.position.y - bot.entity.position.y) <= 3)
+  const surrounded = (foes) => {
+    const me = bot.entity.position
+    return new Set(foes.map(f => {
+      const d = f.position.minus(me)
+      return Math.round(Math.atan2(d.z, d.x) / (Math.PI / 2))
+    }).map(sector => (sector + 4) % 4)).size >= 3
+  }
+  async function retreatGroup (sig) {
+    combat.stop()
+    try {
+      if (bot.health <= 10) await eatGapple()
+      for (let attempt = 0; attempt < 2 && closeFoes().length; attempt++) {
+        U.check(sig)
+        if (!await move.retreatFromGroup(sig, closeFoes)) break
+      }
+      const foes = closeFoes()
+      if (foes.length < 2) return
+      const exit = ctx.act.enclosureExit()
+      if (exit && (await ctx.act.escapeEnclosure(sig, exit)).ok) return
+      const me = bot.entity.position.floored()
+      const headroom = [2, 3, 4].every(y => /^(air|cave_air|void_air)$/.test(bot.blockAt(me.offset(0, y, 0))?.name || ''))
+      if (U.flag('instinct2') && surrounded(foes) && headroom && !world.buildingAt(me, 1) &&
+        ctx.act.count('SCAFFOLD') >= 3 && !cool('słup', 20000)) {
+        I.last['słup'] = Date.now()
+        await pillar(sig, 3)
+      }
+      const target = combat.pickTarget(null, 5)
+      if (target) {
+        combat.engage(target, 'hold')
+        await U.wait(sig, 1300)
+      }
+    } finally { combat.stop(); move.stop() }
   }
   /** Słup: skok i blok pod siebie, n razy (tylko bloki „rusztowania”: ziemia, bruk…). */
   async function pillar (sig, n) {
@@ -133,8 +161,25 @@ function createInstinct (ctx) {
         if (move.danger(bot.entity.position) > 0) { const s = safeSpot(3); if (s) await dash(sig, s, 2000) }
       } }
     }
+    // Uwięzienie wykrywamy również bez aktywnego zadania. Przy wodzie reagujemy przed utratą tlenu.
+    // Bot, który właśnie kopie (schody w dół, jaskinia, praca ze zgodą na kopanie), nie jest uwięziony – sam stoi
+    // w wykopanym przejściu; odruch przerywałby mu pracę co pół sekundy. Wyjątek: woda przy głowie.
+    const digging = cur?.type === 'job' && (/^(stairs|cave|escapeUp|escapeEnclosure)$/.test(cur.job?.kind) || cur.job?.grants?.dig || cur.job?.grants?.digDown)
+    const wet = /water/.test(head?.name || '')
+    if (!bot.isSleeping && cur?.kind !== 'zamknięcie' && (!digging || wet) && !cool('zamknięcie', 1200) && !cool('sprawdź wyjście', 500)) {
+      I.last['sprawdź wyjście'] = Date.now()
+      const exit = ctx.act.enclosureExit()
+      if (exit) {
+        I.last['zamknięcie'] = Date.now()
+        return { kind: 'zamknięcie', urgent: true, label: 'wydostaję się z zamknięcia', run: async (sig) => {
+          const result = await ctx.act.escapeEnclosure(sig, exit)
+          if (!result.ok) I.last['zamknięcie'] = Date.now()
+          return result
+        } }
+      }
+    }
     // 2) tonięcie
-    if (bot.oxygenLevel != null && bot.oxygenLevel < 8 && head && /water/.test(head.name) && !cool('tonę', 1500)) {
+    if (cur?.kind !== 'zamknięcie' && bot.oxygenLevel != null && bot.oxygenLevel < 8 && head && /water/.test(head.name) && !cool('tonę', 1500)) {
       I.last['tonę'] = Date.now()
       return { kind: 'tonę', urgent: true, label: 'wypływam po powietrze', run: async (sig) => {
         const t0 = Date.now(); move.diving = false
@@ -151,10 +196,17 @@ function createInstinct (ctx) {
     if (e.position.y < minY + 2) return null // tu już nic się nie da zrobić
     const foes = enemies(10)
     // 4) creeper tuż obok
-    const creeper = foes.find(f => f.name === 'creeper' && f.position.distanceTo(e.position) < 4)
-    if (creeper && !cool('creeper', 1500) && (!ctx.hasWeapon() || bot.health < 12)) {
+    const creeper = foes.find(f => f.name === 'creeper' && f.position.distanceTo(e.position) < (combat.creeperPrimed(f) ? 6 : 4))
+    if (creeper && !cool('creeper', 1500) && (combat.creeperPrimed(creeper) || !ctx.hasWeapon() || bot.health < 12)) {
       I.last.creeper = Date.now()
       return { kind: 'creeper', urgent: true, label: 'odskakuję od creepera', run: (sig) => flee(sig, creeper, 3000) }
+    }
+    if (cur?.kind === 'zamknięcie') return null
+    const crowd = closeFoes()
+    if (crowd.length >= 2 && (bot.health <= 12 || !combat.canTake(crowd.length) || surrounded(crowd))) {
+      if (cur?.kind === 'odwrót grupowy' || cool('odwrót grupowy', 1200)) return null
+      I.last['odwrót grupowy'] = Date.now()
+      return { kind: 'odwrót grupowy', urgent: true, label: `szukam wyjścia przed grupą (${crowd.length})`, run: retreatGroup }
     }
     // 5) mało HP przy wrogach / gwałtowna utrata HP
     if (foes.length && (bot.health <= 6 || (hpDrop() >= 6 && bot.health <= 12)) && !cool('uciekam', 4000) && !(cur && cur.kind === 'uciekam')) {
@@ -167,16 +219,7 @@ function createInstinct (ctx) {
     const own = ctx.ownerEntity()
     const target = combat.pickTarget(own, 7)
     if (target && !cool('walka', 1000)) {
-      const near = enemies(7).length
-      if (!combat.canTake(near)) {
-        // NOWE INSTYNKTY: osaczony (wrogowie z kilku stron) i ma bloki → słup 3 w górę, z góry się broni
-        if (U.flag('instinct2') && surrounded() && ctx.act && ctx.act.count('SCAFFOLD') >= 3 && !cool('słup', 20000)) {
-          I.last['słup'] = Date.now()
-          return { kind: 'słup', urgent: true, label: `osaczony (${near}) – buduję słup i bronię się z góry`, run: async (sig) => { await pillar(sig, 3); const t0 = Date.now(); while (!sig.aborted && Date.now() - t0 < 30000 && enemies(5).length) await U.sleep(500) } }
-        }
-        if (!cool('przewaga', 8000)) { I.last.przewaga = Date.now(); return { kind: 'uciekam', label: `uciekam — ${near} wrogów, za dużo na mnie`, run: (sig) => flee(sig, target, 6000) } }
-        return null
-      }
+      if (!combat.canTake(crowd.length)) return null
       return { kind: 'walka', label: 'walczę z ' + target.name, run: async (sig) => {
         combat.engage(target, 'defend')
         const t0 = Date.now()

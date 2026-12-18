@@ -12,6 +12,7 @@
     "test": "node app/core/v2/test/run-all.js",
     "pack:mac": "electron-packager . \"Claude Bot\" --platform=darwin --arch=arm64 --icon=build/icon.icns --app-bundle-id=pl.piotrek.claudebot --app-category-type=public.app-category.games --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --ignore=app/core/v2/test --ignore=^/data --ignore=^/\\.github",
     "postpack:mac": "node build/trim.js \"dist/Claude Bot-darwin-arm64/Claude Bot.app\" && cp build/Zainstaluj.command build/PRZECZYTAJ.txt \"dist/Claude Bot-darwin-arm64/\" && chmod +x \"dist/Claude Bot-darwin-arm64/Zainstaluj.command\" && rm -f \"dist/Claude Bot-darwin-arm64/version\"",
+    "dmg:mac": "bash build/dmg-mac.sh",
     "patch": "node build/make-patch.js",
     "test:serwer": "node build/test-serwer.js"
   },

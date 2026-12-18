@@ -32,16 +32,12 @@ U.init = (bridge, dirs) => {
 U.setOwner = (name) => { OWNER.name = String(name || '').trim() }
 U.guessOwner = (name) => { if (!OWNER.guess) OWNER.guess = name }
 U.owner = () => OWNER.name || OWNER.guess || 'właściciel'
-// flagi algorytmów (zakładka „Alfa”): wersja algorytmów + eksperymenty; aplikacja podaje ustawienia przez U.useSettings
+// Starszy wybór wersji algorytmów zapisany na dysku nie wyłącza funkcji stabilnych.
+const { experiments } = require('../../defaults').LAB
+const experimentalFlags = new Set(experiments.map(({ id }) => id))
 let SETTINGS = () => ({})
 U.useSettings = (fn) => { if (typeof fn === 'function') SETTINGS = fn }
-U.flag = (name) => {
-  const lab = (SETTINGS() || {}).lab || {}
-  if (name in { pvp2: 1, build2: 1, instinct2: 1, commands: 1 }) return lab[name] === true
-  let LAB = null; try { LAB = require('../../defaults').LAB } catch (e) {}
-  const algo = LAB && (LAB.algos.find(a => a.id === lab.algo) || LAB.algos[0])
-  return algo ? algo.flags[name] !== false : true
-}
+U.flag = (name) => !experimentalFlags.has(name) || SETTINGS()?.lab?.[name] === true
 // blok jak w komendzie /setblock: 'oak_stairs[facing=north,half=bottom]' ↔ { name, state } (schematy, budowa komendami)
 U.parseBlock = (str) => { const m = /^([a-z0-9_:]+)(?:\[(.*)\])?$/.exec(String(str).trim()); if (!m) return null; const state = {}; for (const kv of (m[2] || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); if (k && v != null) state[k.trim()] = v.trim() } return { name: m[1].replace(/^minecraft:/, ''), state: Object.keys(state).length ? state : null } }
 U.withState = (n, st) => st && Object.keys(st).length ? `${n}[${Object.entries(st).map(([k, v]) => k + '=' + v).join(',')}]` : n

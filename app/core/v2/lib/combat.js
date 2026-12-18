@@ -96,12 +96,13 @@ function createCombat (bot, ctx) {
   const near = (r) => Object.values(bot.entities).filter(e => C.isEnemy(e) && e.position.distanceTo(bot.entity.position) < r)
 
   // ---- ekwipunek "bossa": totem gdy mało HP, inaczej tarcza w drugiej ręce ----
+  const equipGear = ctx.equipGear || (item => { bot.equip(item, 'off-hand').catch(() => {}) })
   C.gear = () => {
     if (C.t % 20 !== 0) return
     const off = offhand(); const offN = off ? off.name : null
     const totem = inv('totem_of_undying'), shield = inv('shield')
-    if (totem && bot.health <= 10 && offN !== 'totem_of_undying') bot.equip(totem, 'off-hand').catch(() => {})
-    else if (shield && !offN) bot.equip(shield, 'off-hand').catch(() => {})
+    if (totem && bot.health <= 10 && offN !== 'totem_of_undying') equipGear(totem)
+    else if (shield && !offN) equipGear(shield)
   }
 
   // jedzenie w walce: złote jabłko od razu, zwykłe jedzenie gdy nikt nie stoi tuż obok
@@ -136,6 +137,16 @@ function createCombat (bot, ctx) {
     let e = C.target
     if (!e) return
     if (!e.isValid || !bot.entities[e.id]) { C.stop(); return }
+    if (C.reason === 'hold') {
+      const target = C.pickTarget(null, 5)
+      if (!target) { C.stop(); return }
+      C.target = target
+      stopMove()
+      bot.lookAt(target.position.offset(0, (target.height || 1.8) * 0.85, 0), true).catch(() => {})
+      if (eyeDist(target) <= 3 && ready() && !C.eating) hit(target)
+      else shield(true)
+      return
+    }
     // przełącz na najbliższego (np. zombie z boku), chyba że to cel ręczny
     if (C.t % 10 === 0 && C.reason !== 'manual') {
       const n = C.pickTarget(null, 6)
@@ -145,6 +156,11 @@ function createCombat (bot, ctx) {
     if (d > 24) { C.stop(); return }
     if (C.eating) return
     const crowd = near(5).length
+    // Odruch grupowy wybiera drogę z dala od wszystkich przeciwników.
+    if (C.reason === 'defend' && crowd >= 2 && (bot.health <= 12 || !C.canTake(crowd))) {
+      C.stop()
+      return
+    }
 
     // HP: złote jabłko w walce, odwrót przy realnym zagrożeniu
     if (bot.health <= 10) eat(true)
@@ -168,11 +184,10 @@ function createCombat (bot, ctx) {
       // Ucieczka sprintem to ~0,28 bloku/tick → potrzebuję (6 − odległość) / 0,28 ticków. Gdy zostało mniej (z zapasem)
       // → uciekaj teraz (odwrócony, sprint do przodu, nie w krzaki). Gdy czasu dużo i pasek gotowy → uderz (odrzut) i odskocz.
       if (U.flag('creeper')) {
-        const hissT = C.hiss && C.hiss[e.id] != null && C.t - C.hiss[e.id] < 34 ? C.hiss[e.id] : null // syk = pewny zapłon (2.7)
-        const lit = hissT != null || Object.values(e.metadata || {}).some((v, i) => i >= 15 && i <= 17 && v === 1)
-        C.fuse = C.fuse || {}
-        if (lit) { if (C.fuse[e.id] == null) C.fuse[e.id] = hissT != null ? hissT : C.t } else delete C.fuse[e.id]
-        const left = lit ? 30 - (C.t - C.fuse[e.id]) : Infinity
+        const lit = C.creeperPrimed(e)
+        if (lit && !C.fuse.has(e.id)) C.fuse.set(e.id, C.hiss.get(e.id) ?? C.t)
+        if (!lit) C.fuse.delete(e.id)
+        const left = lit ? 30 - (C.t - C.fuse.get(e.id)) : Infinity
         const need = Math.max(0, 6 - d) / 0.28
         if (lit && left <= need + 4) { escape(e); return }
         if (C.retreat > 0) { C.retreat--; escape(e); return }
@@ -282,26 +297,53 @@ function createCombat (bot, ctx) {
   // ---------- ZMYSŁY (2.7): dźwięki z serwera i źródło każdego obrażenia ----------
   // Słyszy jak gracz: syk creepera (pewny zapłon, zamiast zgadywania z metadanych), wybuchy, strzały z łuku,
   // kroki i odgłosy potworów za ścianą. Przy każdym trafieniu wie, KTO/CO go zraniło i skąd.
+  C.hiss = new Map()
+  C.fuse = new Map()
+  const creeperKeys = bot.registry.entitiesByName.creeper?.metadataKeys || []
+  const swell = creeperKeys.indexOf('swell_dir')
+  const ignited = creeperKeys.indexOf('is_ignited')
+  const explicitlyPrimed = e => e.metadata?.[swell] === 1 || e.metadata?.[ignited] === true
+  C.creeperPrimed = e => e?.name === 'creeper' && (explicitlyPrimed(e) || C.t - (C.hiss.get(e.id) ?? -Infinity) < 34)
+  const onEntityUpdate = e => {
+    if (e.name !== 'creeper') return
+    if (explicitlyPrimed(e)) {
+      if (!C.fuse.has(e.id)) C.fuse.set(e.id, C.hiss.get(e.id) ?? C.t)
+    } else if (e.metadata?.[swell] === -1) onEntityGone(e)
+  }
+  const onEntityGone = e => { C.hiss.delete(e.id); C.fuse.delete(e.id) }
+  bot.on('entityUpdate', onEntityUpdate)
+  bot.on('entityGone', onEntityGone)
   const S = C.senses = { heard: [], hurt: [], attacker: null }
   const SOUND_KIND = [[/creeper\.primed/, 'syk creepera'], [/generic\.explode|\.explode$/, 'wybuch'], [/(skeleton|stray|bogged|pillager)\.shoot|crossbow\.shoot|arrow\.shoot/, 'strzał'],
     [/zombie\.(ambient|step|hurt)|husk\.|drowned\./, 'zombie'], [/skeleton\.(ambient|step)|stray\.|bogged\./, 'szkielet'], [/spider\.(ambient|step)/, 'pająk'], [/creeper\.(hurt|death)/, 'creeper'],
     [/enderman\./, 'enderman'], [/witch\./, 'wiedźma'], [/phantom\./, 'fantom'], [/lava\.(ambient|pop)/, 'lawa']]
   const pushCap = (arr, x, n) => { arr.push(x); if (arr.length > n) arr.shift() }
-  const hear = (name, pos) => {
-    if (!bot.entity || !pos) return
+  const hear = (name, pos, source) => {
+    if (typeof name !== 'string' || !bot.entity || !pos) return
+    name = name.replace(/^minecraft:/, '')
     const k = SOUND_KIND.find(([re]) => re.test(name)); if (!k) return
     const d = pos.distanceTo(bot.entity.position); if (d > 24) return
     const ev = { what: k[1], sound: name, pos: U.arr(pos), d: Math.round(d), t: Date.now() }
     pushCap(S.heard, ev, 40)
     if (k[1] === 'syk creepera') { // zapłon pewny: przypisz do creepera najbliżej dźwięku
-      const cr = Object.values(bot.entities).filter(e => e.name === 'creeper' && e.position.distanceTo(pos) < 3).sort((a, b) => a.position.distanceTo(pos) - b.position.distanceTo(pos))[0]
-      if (cr) { C.hiss = C.hiss || {}; C.hiss[cr.id] = C.t }
+      const cr = source?.name === 'creeper' ? source : Object.values(bot.entities).filter(e => e.name === 'creeper' && e.position.distanceTo(pos) < 3).sort((a, b) => a.position.distanceTo(pos) - b.position.distanceTo(pos))[0]
+      if (cr) {
+        C.hiss.set(cr.id, C.t)
+        if (!C.fuse.has(cr.id)) C.fuse.set(cr.id, C.t)
+      }
     }
     if ((k[1] === 'syk creepera' && d < 10) || (k[1] === 'wybuch' && d < 16)) U.emit('heard', ev)
   }
-  const onSound = (name, pos) => hear(name, pos)
-  bot.on('soundEffectHeard', onSound)
-  const onEntSound = (pk) => { try { const e = bot.entities[pk.entityId]; if (!e) return; const nm = (pk.sound && pk.sound.data && pk.sound.data.soundName) || (bot.registry.sounds && bot.registry.sounds[pk.sound && pk.sound.soundId] && bot.registry.sounds[pk.sound.soundId].name); if (nm) hear(String(nm).replace(/^minecraft:/, ''), e.position) } catch (e) {} }
+  const sounds = bot.registry.sounds || {}
+  // Pakiet z opcjonalnym sound holderem zwraca indeks od zera; tabele części wersji zaczynają się od 1.
+  const holderOffset = !sounds[0] && sounds[1] ? 1 : 0
+  const soundName = pk => pk.sound?.data?.soundName ?? pk.soundName ??
+    (pk.sound?.soundId != null ? sounds[pk.sound.soundId + holderOffset]?.name : sounds[pk.soundId]?.name)
+  const onSound = pk => hear(soundName(pk), new Vec3(pk.x / 8, pk.y / 8, pk.z / 8))
+  const onEntSound = (pk) => {
+    const source = bot.entities[pk.entityId]
+    if (source) hear(soundName(pk), source.position, source)
+  }
   const onExplosion = (pk) => { try { const c = pk.center || pk; if (c && c.x != null) hear('entity.generic.explode', new Vec3(c.x, c.y, c.z)) } catch (e) {} }
   // obrażenia: pakiet damage_event (kto zadał i czym) + różnica życia; bez sprawcy – przyczyna z otoczenia
   let lastHp = bot.health
@@ -331,7 +373,8 @@ function createCombat (bot, ctx) {
   const onHealth = () => { lastHp = bot.health }
   const onMove = () => { const e = bot.entity; if (!e) return; if (e.onGround || e.isInWater) C._fallFrom = null; else if (C._fallFrom == null || e.position.y > C._fallFrom) C._fallFrom = e.position.y }
   const cl = bot._client && bot._client.on ? bot._client : null
-  if (cl) { cl.on('entity_sound_effect', onEntSound); cl.on('explosion', onExplosion); cl.on('damage_event', onDamage) }
+  const packets = { sound_effect: onSound, named_sound_effect: onSound, entity_sound_effect: onEntSound, explosion: onExplosion, damage_event: onDamage }
+  if (cl) for (const [name, handler] of Object.entries(packets)) cl.on(name, handler)
   bot.on('health', onHealth)
   bot.on('physicsTick', onMove)
   /** Krótko dla AI i dziennika: co słyszę i co mnie ostatnio zraniło. */
@@ -343,8 +386,9 @@ function createCombat (bot, ctx) {
   }
   C.lastHurt = () => S.hurt[S.hurt.length - 1] || null
   C.dispose = () => {
-    bot.removeListener('soundEffectHeard', onSound); bot.removeListener('health', onHealth); bot.removeListener('physicsTick', onMove)
-    if (cl) { cl.removeListener('entity_sound_effect', onEntSound); cl.removeListener('explosion', onExplosion); cl.removeListener('damage_event', onDamage) }
+    bot.removeListener('entityUpdate', onEntityUpdate); bot.removeListener('entityGone', onEntityGone)
+    bot.removeListener('health', onHealth); bot.removeListener('physicsTick', onMove)
+    if (cl) for (const [name, handler] of Object.entries(packets)) cl.removeListener(name, handler)
   }
 
   C.power = () => {

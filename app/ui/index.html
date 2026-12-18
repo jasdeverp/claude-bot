@@ -109,6 +109,8 @@
     <div class="form" data-for="ollama">
       <label>Adres Ollamy <input id="ollamaUrl"></label>
       <label>Model <div class="row"><select id="ollamaModel"></select><button type="button" id="btn-refresh-models">Odśwież listę</button></div></label>
+      <div class="row hidden" id="ollama-rec"><span id="ollama-rec-text"></span><button type="button" id="ollama-rec-pull">Pobierz model</button></div>
+      <span class="muted" id="ollama-rec-status" role="status"></span>
     </div>
     <div class="form" data-for="claude-app">
       <div class="guide">
@@ -200,15 +202,9 @@
     </div>
     <div class="row"><button class="primary" id="btn-save-behavior">Zapisz</button><span class="muted" id="behavior-result"></span></div>
   </section>
-  <!-- ALFA: wersje algorytmów AI i eksperymenty – do czasu pełnego wydania -->
   <section id="tab-lab" class="tab">
     <h1>Alfa 🧪</h1>
-    <p class="muted">Ta zakładka jest tylko do czasu pełnego wydania. Tu testujesz nowe algorytmy bota, zanim staną się domyślne. Razem decydujemy, co jest gotowe: przetestuj, a wynik wklej mi w czacie (przycisk „Kopiuj raport”).</p>
-    <div class="guide" id="lab-roadmap"></div>
     <div class="form show section">
-      <h3>Wersja algorytmów AI</h3>
-      <p class="muted">Algorytmy to „mózg” bota (narzędzia, ruch, rozwiązywanie problemów) – nie sama aplikacja. Jeśli nowa wersja działa gorzej, wróć do poprzedniej i powiedz mi, co było nie tak.</p>
-      <div id="lab-algos"></div>
       <h3>Eksperymenty</h3>
       <div id="lab-exps"></div>
       <h3>Kanał aktualizacji</h3>
@@ -235,6 +231,7 @@
       <div class="row"><button id="btn-update-check">Sprawdź teraz</button><button class="primary hidden" id="btn-update-apply">Dodaj poprawkę</button><span class="muted" id="update-result"></span></div>
       <h3>Podgląd „co widzi AI”</h3>
       <label class="switch"><input type="checkbox" id="webView"><span></span> Strona w przeglądarce (tylko na tym komputerze): stan, sytuacja, pamięć, mapa na żywo, zdarzenia i dokładna rozmowa z modelem</label>
+      <label>Odświeżanie mapy <select id="viewRefreshMs"><option value="500">0,5 s</option><option value="1000">1 s</option><option value="3000">3 s</option><option value="5000">5 s</option></select></label>
       <label>Port <input id="viewPort" type="number" min="1024" max="65535"></label>
       <div class="row"><button type="button" id="btn-aiview">Otwórz podgląd</button><span class="muted">http://localhost:<span id="viewPort-show">3007</span></span></div>
       <h3>Tryb dewelopera (szybkie poprawki)</h3>
@@ -280,7 +277,10 @@
     <div class="wiz-step" data-step="3">
       <h2>Mózg bota</h2>
       <label class="prov"><input type="radio" name="w-provider" value="ollama" checked><div><b>Lokalny (Ollama)</b><small>za darmo, offline – potrzebna aplikacja Ollama</small></div></label>
-      <div class="row" id="w-ollama"><select id="w-ollama-model"></select><button type="button" id="w-refresh">Odśwież</button></div>
+      <div class="row" id="w-ollama"><select id="w-ollama-model"></select><button type="button" id="w-refresh">Odśwież</button>
+        <span class="hidden" id="w-ollama-rec"><span id="w-ollama-rec-text"></span> <button type="button" id="w-ollama-rec-pull">Pobierz model</button></span>
+        <span class="muted" id="w-ollama-rec-status" role="status"></span>
+      </div>
       <label class="prov"><input type="radio" name="w-provider" value="claude-app"><div><b>Aplikacja Claude</b><small>Twoja subskrypcja, bez klucza</small></div></label>
       <label class="prov"><input type="radio" name="w-provider" value="later"><div><b>Ustawię później</b><small>API (Claude/OpenAI) skonfigurujesz w zakładce Model AI</small></div></label>
     </div>

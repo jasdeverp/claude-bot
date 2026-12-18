@@ -24,6 +24,56 @@ function fake (reply) { const calls = []; global.fetch = async (url, o) => { cal
     await models.ask({ ai: { provider: 'ollama', model: 'x', thinking: { enabled: true, level: 'high' } } }, [{ role: 'user', content: 'u' }])
     assert.strictEqual(calls[0].body.think, 'high')
   })
+  await T('polecany model zależy od RAM-u i dotyczy lokalnej Ollamy na Macu', async () => {
+    const mac = gib => ({ platform: () => 'darwin', totalmem: () => gib * 1024 ** 3, cpus: () => [{ model: 'Apple M2' }] })
+    assert.deepStrictEqual(models.localModelRecommendation('', mac(8)), { model: 'qwen3:1.7b', ramGiB: 8, chip: 'Apple M2' })
+    assert.strictEqual(models.localModelRecommendation('http://127.0.0.1:11434', mac(16)).model, 'qwen3:4b')
+    assert.strictEqual(models.localModelRecommendation('http://[::1]:11434', mac(24)).model, 'qwen3:8b')
+    assert.strictEqual(models.localModelRecommendation('http://localhost:11434@ollama.example', mac(24)), null)
+    assert.strictEqual(models.localModelRecommendation('', { ...mac(16), platform: () => 'linux' }), null)
+    if (process.platform === 'darwin') {
+      const calls = fake({ status: 'success' })
+      const model = await models.pullRecommendedModel('http://127.0.0.1:11435')
+      assert.deepStrictEqual(calls, [{ url: 'http://127.0.0.1:11435/api/pull', body: { model, stream: false } }])
+      fake({ status: 'partial' })
+      await assert.rejects(models.pullRecommendedModel(''), /nie ukończyła/)
+    }
+  })
+  await T('Ollama dostaje schemat i jedną poprawkę po nieprawidłowej odpowiedzi', async () => {
+    const schema = { properties: { ops: { items: { properties: { op: { enum: ['do'] } } } } } }
+    let attempts = 0
+    const calls = fake(() => {
+      const ops = ++attempts === 1 ? [{ op: 'unknown' }] : [{ op: 'do', do: 'craft', item: 'torch', count: 4 }]
+      return { ok: true, json: async () => ({ message: { content: JSON.stringify({ say: '', ops, done: true }) } }) }
+    })
+    const messages = [{ role: 'user', content: 'zrób pochodnie' }]
+    const result = await models.ask({ ai: { provider: 'ollama', model: 'x' }, ollamaSchema: schema }, messages)
+    assert.deepStrictEqual(result.ops, [{ op: 'do', do: 'craft', item: 'torch', count: 4 }])
+    assert.deepStrictEqual(calls[0].body.format, schema)
+    assert.match(calls[1].body.messages.at(-1).content, /Popraw odpowiedź JSON/)
+    assert.strictEqual(messages.length, 1)
+  })
+  await T('narzędzia Ollamy korzystają z kolejki operacji i mają powrót do JSON', async () => {
+    const ai = { provider: 'ollama', model: 'qwen3:4b' }
+    const messages = [{ role: 'user', content: 'zrób pochodnie' }]
+    const stub = name => fake(url => ({
+      ok: true,
+      json: async () => url.endsWith('/show') ? { capabilities: ['tools'] } : {
+        message: { content: okJson, tool_calls: [{ function: { name, arguments: { item: 'torch', count: 4, grants: { digDown: true } } } }] }
+      }
+    }))
+    let calls = stub('craft')
+    const result = await models.ask({ ai, ollamaTools: true }, messages)
+    assert.deepStrictEqual(result.ops, [{ op: 'do', do: 'craft', item: 'torch', count: 4 }])
+    assert.deepStrictEqual(calls[1].body.tools.map(t => t.function.name), ['craft', 'goto', 'dig'])
+    calls = stub('cmd')
+    assert.deepStrictEqual((await models.ask({ ai, ollamaTools: true }, messages)).ops, [])
+    assert.strictEqual(calls[2].body.format, 'json')
+    calls = stub('craft')
+    await models.ask({ ai }, messages)
+    assert.strictEqual(calls.length, 1)
+    assert.strictEqual(calls[0].body.tools, undefined)
+  })
   await T('model zapasowy przejmuje, gdy główny padnie', async () => {
     const calls = fake((url) => url.includes('anthropic') ? { ok: false, status: 529, text: async () => 'overloaded' } : { ok: true, json: async () => ({ message: { content: okJson } }) })
     const r = await models.ask({ ai: { provider: 'anthropic', model: 'x', apiKey: 'k', fallback: { enabled: true, provider: 'ollama', model: 'gemma4:e4b' } } }, [{ role: 'user', content: 'u' }])
@@ -35,6 +85,8 @@ function fake (reply) { const calls = []; global.fetch = async (url, o) => { cal
   await T('prompt myśliciela: imię bota, właściciel, własne instrukcje, poziom myślenia', () => {
     const c = { bot: { username: 'Steve', version: '26.1' }, ownerName: () => 'Piotrek', JOBS: { collect: {}, build: {}, prim: {}, plan: {} } }
     const p = systemPrompt(c, { ai: { customPrompt: 'Mów jak pirat.', thinking: { enabled: true, level: 'high' } } })
+    const local = systemPrompt(c, { ai: { provider: 'ollama' } })
+    assert(local.includes('"item":"torch"') && !p.includes('Examples for local models'))
     assert(p.includes('part of Steve') && p.includes('Owner: Piotrek') && p.includes('Mów jak pirat.') && p.includes('very carefully') && p.includes('collect, build'))
   })
   await T('myśliciel wykrywa pętlę: ten sam problem 3. raz (inne liczby) = stop i prośba o pomoc', () => {

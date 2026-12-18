@@ -18,7 +18,9 @@ const RULES = [
   // kopanie: po wysłaniu „koniec kopania” mineflayer od razu zmieniał blok na powietrze U SIEBIE – nawet gdy serwer jeszcze
   // go nie zniszczył (serwer liczy swój czas). Bot myślał, że skończył, a blok wracał i kopanie ciągnęło się kilka razy
   // dłużej. Teraz koniec kopania = dopiero potwierdzenie z serwera (blok naprawdę zniknął).
-  { end: 'mineflayer/lib/plugins/digging.js', fn: rep('      bot.lastDigTime = performance.now()\n      bot._updateBlockState(block.position, 0)\n    }', '      bot.lastDigTime = performance.now()\n    }') },
+  { end: 'mineflayer/lib/plugins/digging.js', fn: (s) => s
+    .replace('      bot.lastDigTime = performance.now()\n      bot._updateBlockState(block.position, 0)\n    }', '      bot.lastDigTime = performance.now()\n    }')
+    .replace('setTimeout(finishDigging, waitTime)', 'setTimeout(finishDigging, Math.ceil(waitTime / 50) * 50 + 50)') },
   // tlen bota był nadpisywany powietrzem INNYCH istot (ryby itd.) → fałszywe „tonę”
   { end: 'mineflayer/lib/plugins/entities.js', fn: rep('if (metas.air_supply != null) {', 'if (metas.air_supply != null && packet.entityId === bot.entity?.id) {') }
 ]

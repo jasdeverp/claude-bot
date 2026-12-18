@@ -18,6 +18,8 @@ function ensure (ai) {
   return d
 }
 
+const isAppProvider = (ai) => ai?.provider === 'claude-app'
+
 /** Czy Claude w aplikacji słucha (cb.py używane w ciągu 3 min)? */
 function status (ai) {
   const d = dir(ai)
@@ -69,6 +71,8 @@ function web (runner, U, o) {
   const page = path.join(__dirname, '..', 'ui', 'podglad.html')
   const clients = new Set()
   const recent = [] // ostatnie zdarzenia i rozmowy z AI dla nowo otwartej strony
+  const mapCache = new Map() // ostatnio narysowane mapy (tryb|gdzie → png)
+  const refreshMs = () => Math.max(500, Math.min(5000, Number(runner.getCfg?.().app?.viewRefreshMs) || 3000))
   const push = (kind, data) => {
     const line = 'data: ' + JSON.stringify({ kind, data }) + '\n\n'
     recent.push(line); if (recent.length > 120) recent.shift()
@@ -85,12 +89,19 @@ function web (runner, U, o) {
       if (url.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(fs.readFileSync(page)) }
       if (url.pathname === '/api/stan') {
         const c = runner.c
-        return json(res, Object.assign(runner.status(), c ? { situation: c.situation(), memory: c.world.summary(), recent_chat: c.chat.recent(12), session_note: (runner.getCfg().ai || {}).sessionNote || '' } : {}))
+        return json(res, Object.assign(runner.status(), { viewRefreshMs: refreshMs() }, c ? { situation: c.situation(), memory: c.world.summary(), recent_chat: c.chat.recent(12), session_note: (runner.getCfg().ai || {}).sessionNote || '' } : {}))
       }
       if (url.pathname === '/api/mapa') {
-        const tryb = url.searchParams.get('tryb'); const r = runner.view(['side', 'eye', 'cube'].includes(tryb) ? tryb : 'top', url.searchParams.get('gdzie') || 'bot')
-        if (!r.ok) { res.writeHead(404); return res.end(r.error) }
-        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(r.file))
+        // rysowanie mapy zatrzymuje bota na czas rysowania (ten sam proces) – ten sam widok najwyżej tak często, jak ustawiono
+        // w aplikacji (mapa/przekrój), ciężkie zdjęcia 3D co 12 s; w międzyczasie ostatni obrazek, kilka kart nie rysuje kilka razy
+        const tryb = url.searchParams.get('tryb'); const mode = ['side', 'eye', 'cube'].includes(tryb) ? tryb : 'top'; const gdzie = url.searchParams.get('gdzie') || 'bot'
+        const key = mode + '|' + gdzie; const hit = mapCache.get(key)
+        if (!hit || Date.now() - hit.t > (mode === 'top' || mode === 'side' ? refreshMs() - 100 : 12000)) {
+          const r = runner.view(mode, gdzie)
+          if (!r.ok) { res.writeHead(404); return res.end(r.error) }
+          mapCache.set(key, { t: Date.now(), png: fs.readFileSync(r.file) })
+        }
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); return res.end(mapCache.get(key).png)
       }
       if (url.pathname === '/api/na-zywo') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
@@ -105,4 +116,4 @@ function web (runner, U, o) {
   return () => { U.bus.off('event', onEvent); U.bus.off('ai', onAi); U.bus.off('log', onLog); for (const r of clients) try { r.end() } catch (e) {} server.close() }
 }
 
-module.exports = { dir, ensure, status, serve, web }
+module.exports = { dir, ensure, isAppProvider, status, serve, web }

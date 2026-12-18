@@ -29,10 +29,11 @@ function createMove (bot, world) {
         const pr = b.getProperties ? b.getProperties() : {}
         if (pr.open === true || pr.open === 'true') { b.safe = true; b.physical = false; b.openable = false } else if (pr.half === 'upper') { b.safe = true; b.physical = false } else { b.openable = true }
       }
+      if (this.walkOnly && b?.openable) b.openable = false
       if (preclear(b)) b.safe = false // nie przechodzi przez to – usuwa
       return b
     }
-    safeToBreak (block) { return preclear(block) ? true : super.safeToBreak(block) }
+    safeToBreak (block) { return !this.walkOnly && (preclear(block) || super.safeToBreak(block)) }
     // PRZEJŚCIE PO SKOSIE: biblioteka puszcza ruch po przekątnej, gdy wolna jest tylko JEDNA strona – ciało (0,6 bloku)
     // zahacza wtedy o róg bloku na wysokości głowy/stóp i bot staje. Po skosie tylko, gdy obie strony są wolne.
     getMoveDiagonal (node, dir, neighbors) {
@@ -85,6 +86,7 @@ function createMove (bot, world) {
   }
   M.moves = {
     safe: mk({ canDig: false, allow1by1towers: false }), // domyślny: bez kopania i stawiania
+    walk: mk({ walkOnly: true, canDig: false, canOpenDoors: false, scafoldingBlocks: [], allow1by1towers: false }),
     work: mk({ canDig: true, allow1by1towers: true }) // tylko gdy zadanie ma zgodę
   }
   bot.pathfinder.thinkTimeout = 10000
@@ -116,7 +118,7 @@ function createMove (bot, world) {
     wa.__doors = true; bot.activateBlock = wa
   }
   const doorTimer = setInterval(() => {
-    if (!bot.entity) return
+    if (!bot.entity || M.handsBusy) return
     const me = bot.entity.position
     for (const p of bot.findBlocks({ matching: [...doorIds], maxDistance: 3, count: 6 })) {
       const bl = bot.blockAt(p); if (!bl) continue
@@ -134,8 +136,9 @@ function createMove (bot, world) {
       if (!bl || !bl.getProperties().open) { doorWatch.delete(k); continue }
       // zamknij, gdy już przeszedł (nie stoi w drzwiach), a jeszcze sięga ręką; nie zamykaj komuś przed nosem (ktoś w progu)
       if (d > (U.flag('doors') ? 1.4 : 1.8) && d < 4.4 && !ownerNear(w.pos, U.flag('doors') ? 0.9 : 1.5)) {
-        doorWatch.delete(k)
-        bot.activateBlock(bl).catch(() => {})
+        const close = () => bot.activateBlock(bl)
+        const work = M.closeDoor ? M.closeDoor(close) : close()
+        if (work) { doorWatch.delete(k); work.catch(() => {}) }
       }
     }
   }, U.flag('doors') ? 150 : 300)
@@ -283,12 +286,36 @@ function createMove (bot, world) {
     } finally { clearInterval(watch); bot.clearControlStates() }
     if (sig && sig.aborted) throw new U.Abort(sig.why)
     const at = goal.isEnd(bot.entity.position.floored())
-    if (!at && why === 'utknąłem' && !o.retried) { // zaciął się: zobacz, co blokuje, usuń to albo odklinuj się i spróbuj jeszcze raz
+    if (!at && why === 'utknąłem' && !o.retried && moves !== M.moves.walk) { // zaciął się: zobacz, co blokuje, usuń to albo odklinuj się i spróbuj jeszcze raz
       if ((U.flag('stuckfix') && await M.clearBlocker(sig, goal)) || await M.unstuck(sig)) return pf(sig, goal, moves, Object.assign({}, o, { retried: true }))
     }
     return at ? { ok: true } : { ok: false, why: why || 'nie doszedłem' }
   }
-  M.pf = pf
+  M.pf = async (sig, goal, moves, o) => {
+    const hands = moves === M.moves.safe && !M.handsBusy && M.walkHands?.()
+    if (hands) {
+      // Pathfinder używa nóg i głowy, ale na tej trasie nie otwiera drzwi, nie kopie i nie stawia.
+      // Przed każdą następną akcją ręce muszą wrócić do głównego zadania.
+      const stop = U.signal()
+      let work
+      M.handsBusy = hands.kind
+      const watch = setInterval(() => {
+        if (sig?.aborted || work || !bot.pathfinder.isMoving()) return
+        work = Promise.resolve().then(() => (M.runWalkHands?.(hands, stop) || hands.run(stop))).catch(e => { if (!e.abort) U.log('ręce w marszu: ' + e.message) })
+      }, 100)
+      let r
+      try {
+        r = await pf(sig, goal, M.moves.walk, o)
+      } finally {
+        clearInterval(watch)
+        stop.abort('koniec marszu')
+        try { await work } finally { M.handsBusy = null }
+      }
+      if (r.ok) return r
+      U.check(sig)
+    }
+    return pf(sig, goal, moves, o)
+  }
   const PF = (...a) => M.pf(...a) // przez właściwość (testy/wtyczki mogą podmienić)
 
   const near = (T, range) => (p) => p.distanceTo(T) <= range + 0.5
@@ -307,6 +334,118 @@ function createMove (bot, world) {
       if (!r.ok) return false
     }
     return true
+  }
+
+  // Przejścia bez otwierania drzwi, kopania i stawiania bloków.
+  const walkable = (p) => M.fits(p) && !M.danger(p) && !world.buildingAt(p, 0)?.noEnter
+  const canStep = (from, to) => {
+    if (!walkable(to)) return false
+    const dy = to.y - from.y
+    if (!dy) return true
+    return free(bot.blockAt((dy > 0 ? from : to).offset(0, 2, 0)))
+  }
+  const stepsFrom = (start, allow, end) => {
+    const queue = [{ p: start, parent: null, depth: 0 }]
+    const seen = new Set([U.key(start)])
+    for (let i = 0; i < queue.length && i < 700; i++) {
+      const current = queue[i]
+      if (end && current.p.equals(end)) break
+      for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+        for (const y of [0, 1, -1]) {
+          const p = current.p.offset(x, y, z)
+          const key = U.key(p)
+          if (seen.has(key) || !canStep(current.p, p) || !allow(current, p)) continue
+          seen.add(key)
+          queue.push({ p, parent: current, depth: current.depth + 1 })
+        }
+      }
+    }
+    return queue
+  }
+  const routeTo = (end) => {
+    const path = []
+    for (let node = end; node?.parent; node = node.parent) path.push(node.p)
+    return path.reverse()
+  }
+  M.localRoute = (start, end) => {
+    if (!walkable(start) || !walkable(end) || start.distanceTo(end) > 16) return null
+    const queue = stepsFrom(start, (current, p) => p.distanceTo(start) <= 18, end)
+    const goal = queue.find(node => node.p.equals(end))
+    return goal ? routeTo(goal) : null
+  }
+
+  const clearance = (p, threats) => Math.min(...threats.map(e => p.offset(0.5, 0, 0.5).distanceTo(e.position)))
+  const canRetreatStep = (from, to, threats) => threats.every(e => {
+    const before = from.offset(0.5, 0, 0.5).distanceTo(e.position)
+    const after = to.offset(0.5, 0, 0.5).distanceTo(e.position)
+    const radius = e.name === 'creeper' ? 6 : 3
+    return after >= Math.min(before, radius) - (before < radius ? 0.1 : 0)
+  })
+  M.retreatRoute = (start, threats) => {
+    if (!walkable(start) || !threats.length) return null
+    const nodes = stepsFrom(start, (current, p) => current.depth < 8 && canRetreatStep(current.p, p, threats))
+    let best = null
+    const minimum = clearance(start, threats) + 1
+    for (const node of nodes) {
+      const distance = clearance(node.p, threats)
+      if (distance < minimum) continue
+      const score = distance - node.depth * 0.25
+      if (!best || score > best.score) best = { node, score }
+    }
+    return best ? routeTo(best.node) : null
+  }
+  M.retreatFromGroup = (sig, threats) => walkLocal(sig, null, threats)
+
+  async function walkLocal (sig, target, threats) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let previous = bot.entity.position.floored()
+      const path = threats ? M.retreatRoute(previous, threats()) : M.localRoute(previous, target)
+      if (!path) return false
+      const destination = path.at(-1) || previous
+      const canProceed = p => canStep(previous, p) && (!threats || canRetreatStep(previous, p, threats()))
+      const remaining = new Set([previous, ...path].flatMap(p => [-1, 0, 1, 2].map(y => U.key(p.offset(0, y, 0)))))
+      let changed = false
+      const unsubscribe = world.onBlockChanged(p => { if (remaining.has(U.key(p))) changed = true })
+      const hands = !threats && M.walkHands?.()
+      const handSignal = U.signal()
+      let work
+      try {
+        for (const p of path) {
+          U.check(sig)
+          if (changed || !canProceed(p)) { changed = true; break }
+          const center = p.offset(0.5, 0, 0.5)
+          const deadline = Date.now() + 1800
+          while (bot.entity.position.distanceTo(center) > 0.24 && Date.now() < deadline && !changed) {
+            U.check(sig)
+            if (!canProceed(p)) { changed = true; break }
+            await bot.lookAt(new Vec3(center.x, bot.entity.position.y + 1.62, center.z), true)
+            U.check(sig)
+            bot.setControlState('jump', p.y > previous.y && bot.entity.position.y < p.y)
+            bot.setControlState('forward', true)
+            if (threats) bot.setControlState('sprint', true)
+            if (hands && !work && !M.handsBusy) {
+              M.handsBusy = hands.kind
+              work = Promise.resolve().then(() => (M.runWalkHands?.(hands, handSignal) || hands.run(handSignal))).catch(err => { if (!err.abort) U.log('ręce w marszu: ' + err.message) })
+            }
+            await U.wait(sig, 50)
+          }
+          if (changed || bot.entity.position.distanceTo(center) > 0.24) break
+          for (const y of [-1, 0, 1, 2]) remaining.delete(U.key(previous.offset(0, y, 0)))
+          previous = p
+        }
+      } finally {
+        bot.setControlState('forward', false)
+        bot.setControlState('jump', false)
+        if (threats) bot.setControlState('sprint', false)
+        unsubscribe()
+        handSignal.abort('koniec marszu')
+        if (work) { try { await work } finally { M.handsBusy = null } }
+      }
+      U.check(sig)
+      if (bot.entity.position.floored().equals(destination)) return true
+      if (!changed) return false
+    }
+    return false
   }
 
   /** Przejście przez drzwi budowli: podejdź, otwórz, przejdź, zamknij. */
@@ -334,6 +473,13 @@ function createMove (bot, world) {
     const tried = []
     const done = () => near(T, range)(bot.entity.position.floored())
     if (done()) return { ok: true, tried }
+    if (o.walkOnly) {
+      if (bot.isSleeping) return { ok: false, why: 'najpierw muszę wstać' }
+      M.state = { moving: true, target: U.arr(T), why: o.why || null }
+      try { return await pf(sig, goalFor(T, range), M.moves.walk, { maxMs: 90000 }) } finally {
+        M.state = { moving: false, target: null, why: null }
+      }
+    }
     // kreatywny + komendy (zadanie właściciela): daleko = teleport zamiast marszu (i bez niszczenia po drodze)
     if (M.fastTravel && T.distanceTo(bot.entity.position) > 24 && await M.fastTravel(T).catch(() => false)) { tried.push('teleport'); if (done()) return { ok: true, tried } }
     M.state = { moving: true, target: U.arr(T), why: o.why || null }
@@ -369,6 +515,8 @@ function createMove (bot, world) {
         const r = await PF(sig, new goals.GoalNearXZ(wx, wz, 4), M.moves.safe, { maxMs: 60000 })
         if (!r.ok) { tried.push('etap: ' + r.why); break }
       }
+      if (U.flag('kernel30') && !o.dig && !bot.isSleeping && !bot.entity.isInWater && !bot.pathfinder.isMoving() &&
+        await walkLocal(sig, T)) return { ok: true, tried: tried.concat('trasa lokalna') }
       let r = await PF(sig, goalFor(T, range), M.moves.safe, { maxMs: o.maxMs || 90000 })
       if (r.ok) { tried.push('droga'); return { ok: true, tried } }
       tried.push('droga: ' + r.why)

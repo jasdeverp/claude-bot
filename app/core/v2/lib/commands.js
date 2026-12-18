@@ -21,6 +21,11 @@ function createCommands (ctx) {
   const R = []
   const on = (re, fn) => R.push([re, fn])
 
+  on(/^(?:wykop|wygrzeb) si[ęe] (?:na powierzchni[ęe]|spod ziemi)[.!]*$/iu, () => {
+    brain.add('escapeUp', {}, L())
+    return 'Szukam bezpiecznej drogi schodami na powierzchnię.'
+  })
+
   // --- odpowiedzi na pytanie „na pewno?” ---
   on(/^(tak|na pewno|pewnie|dawaj|tak,? (rób|zrób|rozwal|niszcz)\w*|potwierdzam)[.!]*$/iu, () => { const j = brain.answer(true); return j ? 'OK, robię: ' + j.label + '.' : false })
   on(/^(nie|nie rób|anuluj|stop,? nie|jednak nie)[.!]*$/iu, () => { const j = brain.answer(false); return j ? 'OK, nie robię tego.' : false })
@@ -80,7 +85,7 @@ function createCommands (ctx) {
     ctx.chat.cmd(m[2].trim()); return 'Wysłane: /' + m[2].trim()
   })
   on(/^(wersja|jaka wersja|jak[aą] masz wersj[eę])\??$/iu, () => 'Mam wersję ' + (ctx.appVersion || 'nieznaną') + '.')
-  on(/^(pomoc|co umiesz|komendy|help)\??$/iu, () => 'Rozumiem od razu: chodź, czekaj, stop, rób swoje, przyjdź, co robisz, co masz, zbierz drewno [ile] [gatunek], jedz, śpij, tu jest baza, wracaj do bazy, zapamiętaj miejsce X, idź do X, tu jest twoje łóżko, to moje łóżko, to mój dom, jakie pokoje, co się zmieniło, kop schody w dół, usuń bloki robocze, zniszcz/rozwal (dom), zaatakuj. Resztę po prostu napisz — pomyślę.')
+  on(/^(pomoc|co umiesz|komendy|help)\??$/iu, () => 'Rozumiem od razu: chodź, czekaj, stop, rób swoje, przyjdź, co robisz, co masz, zbierz drewno [ile] [gatunek], zrób kilof, jedz, śpij, tu jest baza, wracaj do bazy, zapamiętaj miejsce X, idź do X, tu jest twoje łóżko, to moje łóżko, to mój dom, jakie pokoje, co się zmieniło, kop schody w dół, usuń bloki robocze, zniszcz/rozwal (dom), zaatakuj. Resztę po prostu napisz — pomyślę.')
 
   // --- baza, miejsca, łóżka, budowle ---
   on(/^(tu jest baza|to (jest )?nasza baza|ustaw baz[eę]|pilnuj tu)(?![\p{L}\d])/iu, () => { world.setBase(ownerSpot(), ctx._asker || U.owner()); return 'OK, to nasza baza — pilnuję jej.' })
@@ -121,6 +126,18 @@ function createCommands (ctx) {
   })
 
   // --- zadania ---
+
+  on(/^(?:zr[óo]b|skraf[ćc]|wytw[óo]rz)(?: sobie)? (?:(drewnian[yaą]|kamienn[yaą]|miedzian[yaą]|[żz]elazn[yaą]|z[łl]ot[yaą]|diamentow[yaą]) )?(kilof|siekier[ęe]|[łl]opat[ęe]|miecz)[.!]*$/iu, (m) => {
+    const tool = { kilof: 'pickaxe', siekier: 'axe', lopat: 'shovel', miecz: 'sword' }
+    const tier = { drewnian: 'wooden', kamienn: 'stone', miedzian: 'copper', zelazn: 'iron', zlot: 'golden', diamentow: 'diamond' }
+    const normalize = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l')
+    const noun = normalize(m[2]).replace(/e$/, '')
+    const material = m[1] ? tier[normalize(m[1]).slice(0, -1)] : 'wooden'
+    const item = material + '_' + tool[noun]
+    if (!ctx.bot.registry.itemsByName[item]) return 'W tej wersji gry nie ma takiego narzędzia.'
+    brain.add('prim', { do: 'craft', item, count: 1 }, L())
+    return 'Robię ' + [m[1], m[2]].filter(Boolean).join(' ').toLowerCase() + '.'
+  })
   on(/^(zbierz|zetnij|nazbieraj|[śs]cinaj|nar[ąa]b) ?(troch[ęe] |wi[ęe]cej )?(drewn[oa]|drzew[oa]|k[łl]ody|k[łl][óo]d)(.*)$/iu, (m) => { const sp = wood(m[4] || ''); const n = num(m[4] || '', 16); const fast = /szybk|pilne|na szybko/i.test(m[0]); brain.add('collect', { count: n, species: sp, fast }, L()); return `Zbieram ${n} kłód${sp ? ' ' + (PL_WOOD[sp] || sp) : ''}${fast ? ' (szybko – biorę, co najbliżej)' : ''}.` })
   on(/^(jedz|zjedz|najedz si[ęe])(?![\p{L}\d])/iu, () => { brain.add('eat', { urgent: true }, L()); return null })
   on(/^([śs]pij|id[źz] spa[ćc]|po[łl]ó[żz] si[ęe]|k[łl]ad[źz] si[ęe])(?![\p{L}\d])/iu, () => {
@@ -155,12 +172,12 @@ function createCommands (ctx) {
     const rest = m[7] || ''
     brain.add('cave', { size: /du[żz]y|wi[ęe]kszy/i.test((m[3] || '') + (m[5] || '') + rest) ? 'duzy' : 'dom', planks: /desk|drewn/i.test(rest), wood: wood(rest) || undefined, near: U.arr(ownerSpot()) }, L()); return null
   })
-  on(/^(zbuduj|postaw|wybuduj) ?(nam |mi )?(nowy |drugi |kolejny )?(mały |maly |duży |duzy |większy |wiekszy |wielki )?(dom|domek|chatk[ęe])(.*)$/iu, (m) => {
+  on(/^(zbuduj|postaw|wybuduj) ?(nam |mi )?(nowy |drugi |kolejny )?(mały |maly |duży |duzy |większy |wiekszy |wielki )?(?:(nowoczesny|klasyczny|kamienny|drewniany) )?(domek|dom|chat[ęe]|chatk[ęe]|dworek)(?![\p{L}\d])(.*)$/iu, (m) => {
     const plan = /du[żz]y|wi[ęe]kszy/i.test(m[4] || '') ? 'duzy' : /wielki/i.test(m[4] || '') ? 'wielki' : 'dom'
-    const sp = wood(m[6] || '')
-    const stTxt = (m[5] || '') + ' ' + (m[6] || '')
+    const sp = wood(m[7] || '')
+    const stTxt = [m[5], m[6], m[7]].filter(Boolean).join(' ')
     const style = /chat|bal|drewnian/i.test(stTxt) ? 'chata' : /kamien|dworek/i.test(stTxt) ? 'dworek' : /nowoczesn|modern/i.test(stTxt) ? 'nowoczesny' : /klasyczn/i.test(stTxt) ? 'klasyczny' : null
-    const pm = /(wiejsk|skandynawsk|dworsk|pustynn|jednolit)\S*/iu.exec(m[6] || '') // paleta (kreatywny): „w palecie skandynawskiej”
+    const pm = /(wiejsk|skandynawsk|dworsk|pustynn|jednolit)\S*/iu.exec(m[7] || '')
     const palette = pm ? { wiejsk: 'wiejski', skandynawsk: 'skandynawski', dworsk: 'dworski', pustynn: 'pustynny', jednolit: 'jednolity' }[pm[1].toLowerCase()] : null
     const unfinished = !m[3] && lastHouse() && lastHouse().status !== 'gotowy' ? lastHouse() : null
     if (brain.has(j => j.kind === 'build')) return 'Już buduję — jak chcesz nowy, najpierw „stop”.'
