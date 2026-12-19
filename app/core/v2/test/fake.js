@@ -55,7 +55,7 @@ function makeBot () {
     const c = (o.point || bot.entity.position).floored(); const r = Math.min(o.maxDistance || 16, 32); const out = []
     const match = typeof o.matching === 'function' ? o.matching : Array.isArray(o.matching) ? (b) => o.matching.includes(b.type) : (b) => b.type === o.matching
     for (let x = -r; x <= r; x++) for (let y = -Math.min(r, 16); y <= Math.min(r, 16); y++) for (let z = -r; z <= r; z++) {
-      const b = bot.blockAt(c.offset(x, y, z)); if (b && match(b)) out.push(b.position)
+      const b = bot.blockAt(c.offset(x, y, z)); if (b && match(b) && (typeof o.useExtraInfo !== 'function' || o.useExtraInfo(b))) out.push(b.position)
     }
     out.sort((a, b) => a.distanceTo(c) - b.distanceTo(c))
     return out.slice(0, o.count || 1)

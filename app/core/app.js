@@ -51,6 +51,7 @@ function setup (env) {
     startWeb()
     return { ok: true, restart: runner.state === 'online' && before !== conn(S()) }
   })
+  handle('bot:status', () => ({ ...runner.status(), code: info() }))
   handle('bot:start', () => { runner.start(); return true })
   handle('bot:stop', () => { runner.stop(); return true })
   handle('bot:restart', () => { runner.restart(); return true })

@@ -44,7 +44,7 @@ function createHot (ctx) {
   ctx.extraCommands = ctx.extraCommands || []
   loadAll()
   const watchers = []
-  const watch = (dir, fn) => { try { watchers.push(fs.watch(dir, (ev, f) => { if (!f || !f.endsWith('.js')) return; clearTimeout(timers[dir + f]); timers[dir + f] = setTimeout(() => fn(f), 400) })) } catch (e) { U.log('watch ' + dir + ': ' + e.message) } }
+  const watch = (dir, fn) => { try { watchers.push(fs.watch(dir, (ev, f) => { if (!f || !f.endsWith('.js')) return; clearTimeout(timers[dir + f]); timers[dir + f] = setTimeout(() => fn(f), 400) }).on('error', e => U.log('watch: ' + e.message))) } catch (e) { U.log('watch ' + dir + ': ' + e.message) } }
   watch(PLUG, load)
   // tryb dewelopera: rdzeń w ~/ClaudeBotBridge/kod – zmiana pliku = bot przeładowuje się, gdy nic nie robi
   if (ctx.devMode) { watch(__dirname, (f) => { coreChanged = 'lib/' + f }); watch(BUILTIN, load) }

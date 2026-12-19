@@ -39,10 +39,10 @@ function status (ai) {
 
 /** Obsługa skrzynki: operacje od Claude'a → ops rdzenia → odpowiedź. Zwraca funkcję stop. */
 function serve (c, U) {
-  let n = 0
-  let busy = false
-  const tick = async () => {
-    if (busy || c.dead) return
+  let n = 0, watcher, wake, stopped = false
+  let busy = false, previous, written = 0
+  const tick = async (periodic) => {
+    if (busy || c.dead || stopped) return
     busy = true
     try {
       let files = []
@@ -63,14 +63,37 @@ function serve (c, U) {
         // podgląd „co widzi AI”: operacje Claude'a z aplikacji i ich wyniki
         try { U.bus.emit('ai', { t: Date.now(), source: 'claude', request: JSON.parse(raw), reply: JSON.parse(JSON.stringify(resp, (k, v) => typeof v === 'string' && v.length > 4000 ? v.slice(0, 4000) + '…' : v)) }) } catch (e) {}
       }
-      if (++n % 5 === 0 && c.bot.entity) {
-        try { U.writeJson(U.STATUS, Object.assign({ t: Date.now(), username: c.bot.username, state: c.brain.brief() }, c.situation())) } catch (e) {}
+      if (!periodic) return
+      n++
+      if (c.bot.entity) {
+        try {
+          const now = Date.now()
+          const state = { username: c.bot.username, state: c.brain.brief(), ...c.situation() }
+          const key = JSON.stringify(state)
+          if (key !== previous || now - written >= 4500) {
+            U.writeJson(U.STATUS, { t: now, ...state })
+            written = now
+            previous = key
+          }
+        } catch {}
       }
-      if (n % 300 === 0) { try { for (const f of fs.readdirSync(U.OUTBOX)) { const p = path.join(U.OUTBOX, f); if (Date.now() - fs.statSync(p).mtimeMs > 120000) fs.unlinkSync(p) } } catch (e) {} }
+      if (n % 60 === 0) { try { for (const f of fs.readdirSync(U.OUTBOX)) { const p = path.join(U.OUTBOX, f); if (Date.now() - fs.statSync(p).mtimeMs > 120000) fs.unlinkSync(p) } } catch (e) {} }
     } finally { busy = false }
   }
-  const t = setInterval(() => tick().catch(e => U.log('most: ' + e.message)), 200)
-  return () => clearInterval(t)
+  const run = periodic => {
+    const work = () => tick(periodic)
+    const result = c.prof ? c.prof.measure('Most', work) : work()
+    result.catch(e => U.log('most: ' + e.message))
+  }
+  try {
+    watcher = fs.watch(U.INBOX, () => {
+      clearTimeout(wake)
+      wake = setTimeout(() => run(false), 40)
+    })
+    watcher.on('error', () => watcher.close())
+  } catch {}
+  const t = setInterval(() => run(true), 1000)
+  return () => { stopped = true; clearInterval(t); clearTimeout(wake); watcher?.close() }
 }
 
 /**
@@ -81,10 +104,15 @@ function web (runner, U, o) {
   const http = require('http')
   const page = path.join(__dirname, '..', 'ui', 'podglad.html')
   const clients = new Set()
+  const mapCache = new Map()
+  const refreshMs = () => Math.max(500, Math.min(5000, Number(runner.getCfg?.().app?.viewRefreshMs) || 3000))
+  let recentSize = 0
   const recent = [] // ostatnie zdarzenia i rozmowy z AI dla nowo otwartej strony
   const push = (kind, data) => {
     const line = 'data: ' + JSON.stringify({ kind, data }) + '\n\n'
-    recent.push(line); if (recent.length > 120) recent.shift()
+    recent.push(line)
+    recentSize += line.length
+    while (recent.length > 120 || recentSize > 512 * 1024) recentSize -= recent.shift().length
     for (const res of clients) { try { res.write(line) } catch (e) {} }
   }
   const onEvent = (ev) => { if (ev.type !== 'block_change') push('event', ev) }
@@ -92,7 +120,7 @@ function web (runner, U, o) {
   const onLog = (l) => push('log', l)
   U.bus.on('event', onEvent); U.bus.on('ai', onAi); U.bus.on('log', onLog)
   const json = (res, obj) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)) }
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x')
     try {
       if (url.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(fs.readFileSync(page)) }
@@ -101,9 +129,35 @@ function web (runner, U, o) {
         return json(res, Object.assign(runner.status(), { viewRefreshMs: runner.getCfg?.().app?.viewRefreshMs || 3000 }, c ? { situation: c.situation(), memory: c.world.summary(), recent_chat: c.chat.recent(12), session_note: (runner.getCfg().ai || {}).sessionNote || '' } : {}))
       }
       if (url.pathname === '/api/mapa') {
-        const tryb = url.searchParams.get('tryb'); const r = runner.view(['side', 'eye', 'cube'].includes(tryb) ? tryb : 'top', url.searchParams.get('gdzie') || 'bot')
-        if (!r.ok) { res.writeHead(404); return res.end(r.error) }
-        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }); return res.end(fs.readFileSync(r.file))
+        const tryb = url.searchParams.get('tryb')
+        const mode = ['side', 'eye', 'cube'].includes(tryb) ? tryb : 'top'
+        const at = ['owner', 'base'].includes(url.searchParams.get('gdzie')) ? url.searchParams.get('gdzie') : 'bot'
+        const key = mode + '|' + at
+        const plugin = runner.c?.hot?.plugin('widok')
+        if (!plugin) { res.writeHead(404); return res.end('bot nie jest w grze') }
+        const ttl = mode === 'top' || mode === 'side' ? refreshMs() - 100 : 12000
+        let hit = mapCache.get(key)
+        if (!hit || hit.plugin.deref() !== plugin || Date.now() - hit.t > ttl) {
+          const render = async () => {
+            if (mode === 'top' && plugin.preview) return plugin.preview(at)
+            const view = runner.view(mode, at)
+            if (!view.ok) throw Error(view.error)
+            return fs.promises.readFile(view.file)
+          }
+          hit = { plugin: new WeakRef(plugin), t: Infinity, pending: render() }
+          mapCache.set(key, hit)
+          hit.pending.then(() => { hit.t = Date.now() }, () => {
+            if (mapCache.get(key) === hit) mapCache.delete(key)
+          })
+        }
+        const bytes = await hit.pending
+        hit.tag ||= '"' + require('crypto').createHash('sha256').update(bytes).digest('hex') + '"'
+        if (req.headers['if-none-match'] === hit.tag) {
+          res.writeHead(304, { ETag: hit.tag })
+          return res.end()
+        }
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', ETag: hit.tag })
+        return res.end(bytes)
       }
       if (url.pathname === '/api/na-zywo') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })

@@ -57,9 +57,13 @@ const hhmm = (t) => new Date(t || Date.now()).toTimeString().slice(0, 8)
 const kv = (box, rows) => { box.innerHTML = ''; for (const [k, v] of rows) { box.append(el('span', k), el('span', v == null || v === '' ? '—' : String(v))) } }
 let mode = 'top', where = 'bot', refreshMs = 3000
 
+let previousState
 async function stan () {
   try {
     const s = await (await fetch('/api/stan')).json()
+    const state = JSON.stringify({ ...s, performance: undefined })
+    if (state === previousState) return
+    previousState = state
     $('dot').style.background = s.state === 'online' ? 'var(--ok)' : s.state === 'offline' ? 'var(--bad)' : 'var(--warn)'
     refreshMs = Math.max(500, Math.min(5000, Number(s.viewRefreshMs) || 3000))
     const m = s.mind || {}
@@ -82,9 +86,35 @@ async function stan () {
     kv($('mem'), [['baza', (P.base || []).join(' ')], ['moje łóżko', P.beds && P.beds.mine && P.beds.mine.join(' ')], ['łóżko właściciela', P.beds && P.beds.owner && P.beds.owner.join(' ')], ['skrzynie', P.chests], ['pole', P.farm && P.farm.join(' ')], ['miejsca', (P.named || []).join(', ')], ['znane chunki', mem.chunks || mem.columns], ['notatka sesji', s.session_note]])
     const b = $('buildings'); b.innerHTML = ''; for (const y of s.buildings || []) b.append(el('li', `${y.name} (${y.owner}${y.status ? ', ' + y.status : ''})`))
     const c = $('chat'); c.innerHTML = ''; for (const l of s.recent_chat || []) c.append(el('li', l))
-  } catch (e) { $('dot').style.background = 'var(--bad)'; $('head').textContent = 'aplikacja nie odpowiada' }
+  } catch (e) { previousState = null; $('dot').style.background = 'var(--bad)'; $('head').textContent = 'aplikacja nie odpowiada' }
 }
-function mapa () { const i = new Image(); i.onload = () => { $('map').src = i.src; $('map').style.display = ''; $('map-off').style.display = 'none' }; i.onerror = () => { $('map').style.display = 'none'; $('map-off').style.display = '' }; i.src = `/api/mapa?tryb=${mode}&gdzie=${where}&t=${Date.now()}` }
+// mapa: kolejna dopiero po skończeniu poprzedniej (żądania się nie piętrzą i nie blokują bota); karta w tle nic nie pobiera
+let activeMap, mapTag, mapUrl, requestId = 0
+async function mapa () {
+  const key = mode + '/' + where
+  if (document.hidden || activeMap === key) return
+  const id = ++requestId
+  activeMap = key
+  const image = $('map')
+  try {
+    const headers = mapTag ? { 'If-None-Match': mapTag } : {}
+    const response = await fetch('/api/mapa?tryb=' + mode + '&gdzie=' + where, { headers, cache: 'no-store' })
+    if (response.status === 304) return
+    if (!response.ok) throw Error('map')
+    const blob = await response.blob()
+    if (requestId !== id) return
+    if (mapUrl) URL.revokeObjectURL(mapUrl)
+    mapTag = response.headers.get('etag')
+    image.src = mapUrl = URL.createObjectURL(blob)
+    image.style.display = ''
+    $('map-off').style.display = 'none'
+  } catch {
+    if (requestId !== id) return
+    mapTag = null
+    image.style.display = 'none'
+    $('map-off').style.display = ''
+  } finally { if (requestId === id) activeMap = null }
+}
 document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === b)); mapa() })
 document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { where = b.dataset.g; document.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('on', x === b)); mapa() })
 
