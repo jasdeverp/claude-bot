@@ -7,13 +7,8 @@ require('./v2/lib/patches') // poprawki bibliotek – PRZED mineflayerem
 const EventEmitter = require('events')
 const path = require('path')
 const fs = require('fs')
-const mineflayer = require('mineflayer')
-const mc = require('minecraft-protocol')
-const { pathfinder } = require('mineflayer-pathfinder')
-const armorManager = require('mineflayer-armor-manager')
 const U = require('./v2/lib/util')
 const { createStore, migrateV1 } = require('./v2/lib/store')
-const { createCore } = require('./v2/lib/core')
 const bridge = require('./bridge')
 const { Thinker } = require('./thinker')
 const models = require('./models')
@@ -23,7 +18,7 @@ const OWNER_GONE_MS = 60000
 
 async function pingServer (host, port) {
   try {
-    const r = await mc.ping({ host, port, closeTimeout: 4000 })
+    const r = await require('minecraft-protocol').ping({ host, port, closeTimeout: 4000 })
     const names = (r.players && r.players.sample ? r.players.sample : []).map(p => p.name)
     const motd = typeof r.description === 'string' ? r.description : (r.description && (r.description.text || '')) || ''
     return { online: true, version: r.version && r.version.name, players: names, count: r.players ? r.players.online : names.length, max: r.players ? r.players.max : 0, motd }
@@ -133,6 +128,7 @@ class BotRunner extends EventEmitter {
       const brief = c.brain.brief()
       const P = c.world.places()
       Object.assign(info, {
+        performance: c.prof?.read(),
         pos: U.fmt(b.entity.position), health: Math.round(b.health || 0), food: Math.round(b.food || 0),
         doing: brief.doing, step: brief.step, job: brief.job, queue: brief.queue, lastFail: brief.last_fail, channels: brief.channels,
         players: Object.keys(b.players), owner: c.ownerName(),
@@ -146,6 +142,7 @@ class BotRunner extends EventEmitter {
 
   /** Czy wybrany model naprawdę odpowie (Ollama włączona, model pobrany) – sprawdzane co 20 s i po zmianie ustawień. */
   _modelState (ai) {
+    if (ai.enabled === false) return { ready: false, readyWhy: '' }
     const eff = Thinker.effective(ai) || {}
     const key = [eff.provider, eff.model, eff.ollamaUrl].join('|')
     const m = this._model || (this._model = {})
@@ -155,7 +152,7 @@ class BotRunner extends EventEmitter {
     return m.key === key ? { ready: m.ok !== false, readyWhy: m.why || '' } : { ready: null, readyWhy: '' }
   }
 
-  _emitStatus () { try { this.emit('status', this.status()) } catch (e) { this.emit('log', 'status: ' + e.message) } }
+  _emitStatus () { try { const info = this.status(); const key = JSON.stringify(info); if (key !== this._lastStatus) { this._lastStatus = key; this.emit('status', info) } } catch (e) { this.emit('log', 'status: ' + e.message) } }
 
   // ---------- ręcznie ----------
   start () { this.wanted = true; if (!this.bot) this._connectSmart() }
@@ -248,7 +245,7 @@ class BotRunner extends EventEmitter {
     if (!target.host) { U.log('Nie ustawiono adresu serwera.'); this.wanted = false; this._setState('offline'); return }
     U.log(`Łączę z ${target.host}:${target.port} jako ${cfg.bot.username}…`)
     const microsoft = cfg.bot.auth === 'microsoft'
-    const bot = mineflayer.createBot({
+    const bot = require('mineflayer').createBot({
       host: target.host,
       port: target.port,
       username: cfg.bot.username,
@@ -266,8 +263,8 @@ class BotRunner extends EventEmitter {
     // „odcisk” świata z pakietu logowania (skrót ziarna) – ten sam świat pod innym adresem = ta sama pamięć
     this._seed = null
     bot._client.on('login', (pk) => { const s = pk.hashedSeed != null ? pk.hashedSeed : pk.worldState && pk.worldState.hashedSeed; if (s != null) this._seed = Array.isArray(s) ? s.join('_') : String(s) })
-    bot.loadPlugin(pathfinder)
-    bot.loadPlugin(armorManager)
+    bot.loadPlugin(require('mineflayer-pathfinder').pathfinder)
+    bot.loadPlugin(require('mineflayer-armor-manager'))
 
     bot.once('spawn', () => {
       try { this._onSpawn(bot) } catch (e) { U.log('start: ' + (e.stack || e.message)) }
@@ -317,7 +314,7 @@ class BotRunner extends EventEmitter {
     if (migrated.length) U.log('Przeniesiona stara pamięć: ' + migrated.join(', '))
     const CFG = { username: cfg.bot.username, leashFar: cfg.behavior.leashFar || 100, leashNear: cfg.behavior.leashNear || 60 }
     if (cfg.behavior.idleWork === false) this.flags.idleWork = false
-    const c = createCore(bot, this.store, { CFG, flags: this.flags, settings: this.getCfg, exit: (code) => this._exit(code), devMode: this.devMode })
+    const c = require('./v2/lib/core').createCore(bot, this.store, { CFG, flags: this.flags, settings: this.getCfg, exit: (code) => this._exit(code), devMode: this.devMode })
     c.appVersion = this.codeInfo ? this.codeInfo.version + (this.codeInfo.kind === 'patch' ? ' (poprawka)' : this.codeInfo.kind === 'dev' ? ' (tryb dewelopera)' : '') : null
     this.c = c
     this.thinker = new Thinker(c, U, this.getCfg)

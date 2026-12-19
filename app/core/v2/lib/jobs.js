@@ -88,7 +88,7 @@ async function getFood (ctx, job, sig) {
   const edible = () => bot.inventory.items().filter(i => act.FOOD_RE.test(i.name) && !/^(rotten_flesh|spider_eye|poisonous_potato|pufferfish|chicken)$/.test(i.name)).reduce((a, i) => a + i.count, 0)
   const start = edible(); const tried = []
   // a) dojrzałe krzaki jagód: zrywanie (prawy klik), krzak zostaje
-  const bushes = bot.findBlocks({ matching: (b) => b.name === 'sweet_berry_bush' && (b.getProperties().age || 0) >= 2, maxDistance: 24, count: 6 })
+  const bushes = bot.findBlocks({ matching: bot.registry.blocksByName.sweet_berry_bush?.id ?? -1, useExtraInfo: b => (b.getProperties().age || 0) >= 2, maxDistance: 24, count: 6 })
   for (const p of bushes) {
     U.check(sig); ctx.brain.step('zrywam jagody')
     const b = bot.blockAt(p); if (!b) continue
@@ -553,7 +553,7 @@ J.farm = {
     const P = world.places()
     const center = job.args.pos ? U.v(job.args.pos) : P.farm ? U.v(P.farm) : (world.base() || bot.entity.position)
     if (bot.entity.position.distanceTo(center) > 24) await ctx.move.goto(sig, center, 4)
-    const water = bot.findBlock({ matching: (b) => b.name === 'water', maxDistance: 20, point: center })
+    const water = bot.findBlock({ matching: bot.registry.blocksByName.water?.id ?? -1, maxDistance: 20, point: center })
     if (!water && !job.args.harvest) return { ok: false, why: 'nie widzę wody w pobliżu — pole musi być przy wodzie' }
     if (!P.farm) { P.farm = U.arr(water.position); store.mark('miejsca') }
     const W = water ? water.position : center
@@ -562,13 +562,13 @@ J.farm = {
     let harvested = 0, planted = 0, tilled = 0
     // 1) całe pole (do 14 bloków od pola): zbiór dojrzałej (age 7) + sadzenie od razu; puste grządki obsiewa
     const onField = (p) => p.distanceTo(F) <= 14
-    for (const p of bot.findBlocks({ matching: (b) => b.name === 'wheat' && b.getProperties().age === 7, maxDistance: 20, count: 300, point: F }).filter(onField).sort((a, b) => a.distanceTo(bot.entity.position) - b.distanceTo(bot.entity.position))) {
+    for (const p of bot.findBlocks({ matching: bot.registry.blocksByName.wheat?.id ?? -1, useExtraInfo: b => b.getProperties().age === 7, maxDistance: 20, count: 300, point: F }).filter(onField).sort((a, b) => a.distanceTo(bot.entity.position) - b.distanceTo(bot.entity.position))) {
       U.check(sig)
       const r = await act.dig(sig, { pos: U.arr(p), collect: false }, job); if (r.ok) harvested++
       if (act.count('wheat_seeds')) { const r2 = await act.place(sig, { pos: U.arr(p), item: 'wheat_seeds', tag: 'pole' }, job); if (r2.ok) planted++ }
       if (harvested % 8 === 0) await act.pickup(sig, { near: U.arr(p), radius: 8, maxMs: 6000 })
     }
-    for (const p of bot.findBlocks({ matching: (b) => b.name === 'farmland', maxDistance: 20, count: 300, point: F }).filter(onField)) {
+    for (const p of bot.findBlocks({ matching: bot.registry.blocksByName.farmland?.id ?? -1, maxDistance: 20, count: 300, point: F }).filter(onField)) {
       U.check(sig); if (!act.count('wheat_seeds')) break
       const u = bot.blockAt(p.offset(0, 1, 0)); if (!u || u.name !== 'air') continue
       const r2 = await act.place(sig, { pos: U.arr(p.offset(0, 1, 0)), item: 'wheat_seeds', tag: 'pole' }, job); if (r2.ok) planted++

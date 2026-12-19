@@ -54,7 +54,7 @@ function createInstinct (ctx) {
 
   // --- pomocnicze dla nowych instynktów ---
   let fallTop = null
-  bot.on('physicsTick', () => { const e = bot.entity; if (!e) return; if (e.onGround || e.isInWater) fallTop = e.position.y; else if (fallTop == null || e.position.y > fallTop) fallTop = e.position.y })
+  I.physics = () => { const e = bot.entity; if (!e) return; if (e.onGround || e.isInWater) fallTop = e.position.y; else if (fallTop == null || e.position.y > fallTop) fallTop = e.position.y }
   const fallStart = () => (fallTop == null ? bot.entity.position.y : fallTop)
   const closeFoes = () => enemies(8).filter(e => Math.abs(e.position.y - bot.entity.position.y) <= 3)
   const surrounded = (foes) => {
@@ -140,7 +140,7 @@ function createInstinct (ctx) {
               await U.sleep(20)
             }
             await U.sleep(600)
-            const w = bot.findBlock({ matching: (b) => b.name === 'water', maxDistance: 3 })
+            const w = bot.findBlock({ matching: bot.registry.blocksByName.water?.id ?? -1, maxDistance: 3 })
             const empty = bot.inventory.items().find(i => i.name === 'bucket')
             if (w && empty) { await bot.equip(empty, 'hand'); await bot.lookAt(w.position.offset(0.5, 0.5, 0.5), true); bot.activateItem() }
           } catch (err) {}
@@ -149,7 +149,7 @@ function createInstinct (ctx) {
     }
     // 1c) NOWE INSTYNKTY: płonę, a obok jest woda → biegnę do wody
     if (U.flag('instinct2') && e.onFire && !e.isInWater && !cool('woda', 4000)) {
-      const w = bot.findBlock({ matching: (b) => b.name === 'water', maxDistance: 8 })
+      const w = bot.findBlock({ matching: bot.registry.blocksByName.water?.id ?? -1, maxDistance: 8 })
       if (w) { I.last.woda = Date.now(); return { kind: 'woda', urgent: true, label: 'płonę – biegnę do wody', run: (sig) => dash(sig, w.position, 3000) } }
     }
     // 1d) stoję w czymś, co rani (krzak malin, kaktus obok, magma…) → najpierw usuń (krzak/pajęczyna), inaczej wyjdź

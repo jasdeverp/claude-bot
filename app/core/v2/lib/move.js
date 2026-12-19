@@ -13,7 +13,7 @@ const DANGER = { lava: Infinity, fire: Infinity, soul_fire: Infinity, campfire: 
 const BREAKABLE_DANGER_RE = /^(sweet_berry_bush|cobweb|wither_rose)$/
 const SCAFFOLD_RE = /^(dirt|coarse_dirt|cobblestone|cobbled_deepslate|netherrack|andesite|diorite|granite|tuff)$/
 
-function createMove (bot, world) {
+function createMove (bot, world, sharedTick) {
   const reg = bot.registry
   const doorIds = new Set(Object.values(reg.blocksByName).filter(b => world.isOpenableDoor(b.name)).map(b => b.id))
 
@@ -94,33 +94,48 @@ function createMove (bot, world) {
   M.state = { moving: false, target: null, why: null }
 
   // ---------- pływanie: sprint w wodzie, bezczynnie utrzymuj się na powierzchni ----------
-  const onTick = () => {
+  const onTick = (headName) => {
     const e = bot.entity; if (!e) return
-    const head = bot.blockAt(e.position.offset(0, 1, 0))
-    const inWater = e.isInWater || (head && head.name === 'water')
+    const inWater = e.isInWater || (headName === undefined ? bot.blockAt(e.position.offset(0, 1, 0))?.name : headName) === 'water'
     if (inWater) {
       if (bot.getControlState('forward')) bot.setControlState('sprint', true)
       if (!bot.pathfinder.isMoving() && !M.diving) bot.setControlState('jump', true)
       M._swim = true
     } else if (M._swim) { M._swim = false; if (!bot.pathfinder.isMoving()) bot.setControlState('jump', false) }
   }
-  bot.on('physicsTick', onTick)
+  M.physics = onTick
+  if (!sharedTick) bot.on('physicsTick', onTick)
 
   // ---------- zamykanie drzwi za sobą ----------
+  let afterOpen
   const doorWatch = new Map() // klucz -> {closedSeen, openedByMe, t, pos}
   // drzwi otwarte przez bota (także przez pathfinder) – zapamiętaj, żeby na pewno zamknąć za sobą
   if (bot.activateBlock && !bot.activateBlock.__doors) {
     const origA = bot.activateBlock.bind(bot)
     const wa = async (b, ...rest) => {
       try { if (b && doorIds.has(b.type)) { const pr = b.getProperties(); const base = pr.half === 'upper' ? b.position.offset(0, -1, 0) : b.position; if (!pr.open) doorWatch.set(U.key(base), { pos: base, t: Date.now(), closedSeen: true, openedByMe: true, byMe: true }) } } catch (e) {}
+      if (sharedTick && doorWatch.size && !afterOpen) {
+        afterOpen = setTimeout(() => { afterOpen = null; M.doors(Date.now()) }, doorInterval)
+      }
       return origA(b, ...rest)
     }
     wa.__doors = true; bot.activateBlock = wa
   }
-  const doorTimer = setInterval(() => {
+  let doorOrigin, nearbyDoors, nextCheck = 0
+  const invalidateDoors = () => { doorOrigin = null }
+  const forgetDoors = world.onBlockChanged?.(p => {
+    if (doorOrigin && p.distanceTo(doorOrigin) <= 5) invalidateDoors()
+  })
+  bot.on('chunkColumnLoad', invalidateDoors)
+  function checkDoors () {
     if (!bot.entity || M.handsBusy) return
     const me = bot.entity.position
-    for (const p of bot.findBlocks({ matching: [...doorIds], maxDistance: 3, count: 6 })) {
+    if (!doorOrigin || !me.equals(doorOrigin) || Date.now() >= nextCheck) {
+      nearbyDoors = bot.findBlocks({ matching: [...doorIds], maxDistance: 3, count: 6 })
+      doorOrigin = me.clone()
+      nextCheck = Date.now() + (nearbyDoors.length ? 3000 : 15000)
+    }
+    for (const p of nearbyDoors) {
       const bl = bot.blockAt(p); if (!bl) continue
       const pr = bl.getProperties(); if (pr.half === 'upper') continue
       const k = U.key(p); const w = doorWatch.get(k) || { pos: p, t: Date.now() }
@@ -141,7 +156,17 @@ function createMove (bot, world) {
         if (work) { doorWatch.delete(k); work.catch(() => {}) }
       }
     }
-  }, U.flag('doors') ? 150 : 300)
+  }
+  const doorInterval = U.flag('doors') ? 150 : 300
+  let nextDoorTick = 0
+  M.doors = now => {
+    if (now < nextDoorTick) return
+    nextDoorTick = now + doorInterval
+    if (!doorWatch.size && doorOrigin && bot.entity?.position.equals(doorOrigin) && now < nextCheck) return
+    if (M.prof) M.prof.measure('Drzwi', checkDoors)
+    else checkDoors()
+  }
+  const doorTimer = sharedTick ? null : setInterval(checkDoors, doorInterval)
   const ownerNear = (p, r) => Object.values(bot.players).some(pl => pl.entity && pl.username !== bot.username && pl.entity.position.distanceTo(p.offset(0.5, 0, 0.5)) < r)
 
   // ---------- CIAŁO 2 bloki wysokości: jedna miara „czy się tu zmieszczę” dla całego bota ----------
@@ -550,7 +575,7 @@ function createMove (bot, world) {
   }
 
   M.stop = () => { try { bot.pathfinder.setGoal(null) } catch (e) {} bot.clearControlStates() }
-  M.dispose = () => { clearInterval(doorTimer); bot.removeListener('physicsTick', onTick) }
+  M.dispose = () => { clearTimeout(afterOpen); clearInterval(doorTimer); forgetDoors?.(); bot.off('chunkColumnLoad', invalidateDoors); bot.removeListener('physicsTick', onTick) }
   M.goals = goals
   return M
 }

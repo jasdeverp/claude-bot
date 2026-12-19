@@ -211,6 +211,15 @@
   </section>
   <section id="tab-lab" class="tab">
     <h1>Alfa 🧪</h1>
+<details id="perf" class="card wide">
+  <summary class="card-title" style="cursor:pointer">Wydajność</summary>
+  <p id="perf-info" class="muted">Połącz bota z serwerem i poczekaj 5 sekund na pomiar.</p>
+  <table style="width:100%;text-align:right;font-variant-numeric:tabular-nums" id="perf-table" hidden>
+    <thead><tr><th style="text-align:left">Moduł</th><th>Wywołania</th><th>ms / wywołanie</th><th>ms / s</th><th>Szczyt ms / s</th></tr></thead>
+    <tbody id="perf-rows"></tbody>
+  </table>
+  <p class="muted">Szczyt to najwyższa średnia z 5 s od połączenia. Pomiar obejmuje pracę synchroniczną.</p>
+</details>
     <div class="form show section">
       <h3>Eksperymenty</h3>
       <div id="lab-exps"></div>
