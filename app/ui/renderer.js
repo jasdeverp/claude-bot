@@ -136,7 +136,7 @@ document.querySelectorAll('input[name=provider]').forEach(r => r.addEventListene
 function fill () {
   const { server, bot, ai, behavior, app } = S
   $('lan').checked = !!server.lan
-  $('host').value = server.host; $('port').value = server.port; $('version').value = server.version || 'auto'; $('auth').value = bot.auth || 'offline'
+  $('host').value = server.host; $('port').value = server.port; $('version').value = server.version || 'auto'; $('viewDistance').value = String(server.viewDistance || 12); $('auth').value = bot.auth || 'offline'
   $('username').value = bot.username; $('owner').value = bot.owner; $('obeyOthers').checked = bot.obeyOthers
   const models = ai.models || {}
   const keys = ai.keys || {}
@@ -191,7 +191,7 @@ function collect () {
   const fbp = $('fb-provider').value
   return {
     ...S,
-    server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan') },
+    server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan'), viewDistance: Number($('viewDistance').value) || 12 },
     bot: { ...S.bot, username: val('username') || 'Craftmate', owner: val('owner'), obeyOthers: chk('obeyOthers'), auth: $('auth').value, aliases: list('aliases') },
     ai: {
       ...S.ai, provider: p, models, keys,

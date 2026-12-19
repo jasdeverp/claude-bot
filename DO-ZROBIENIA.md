@@ -40,7 +40,7 @@ Zrobione w 2.1.0 (12.12): punkty 1–5 poniżej (testy: t11-tools.js, t10-runner
    zapisać kilka prawdziwych wiadomości do testu i dopiero wtedy filtrować.
 
 ## Lista z 19.12 (kanał jasdeverp – po optymalizacji akcji)
-1. **Zasięg widzenia bota jako ustawienie** – bot prosi serwer o 12 chunków (domyślnie w Mineflayerze), serwer daje swoje
+1. ✅ (zrobione: Serwer → „Zasięg widzenia bota” 12/8/6; pomiar: przy 6 chunki 473 → 213, RAM ok. −20 MB, CPU bez zmian) **Zasięg widzenia bota jako ustawienie** – bot prosi serwer o 12 chunków (domyślnie w Mineflayerze), serwer daje swoje
    (zwykle 10). Mniej chunków = dużo mniej RAM i CPU przy chodzeniu, ale radar szuka materiałów tylko do granicy
    wczytanego świata (do 160 bloków). Pomysł: „Mam mniej zasobów” → zasięg 6–8 (`createBot({ viewDistance })` w runner.js),
    z tłumaczeniem w 4 językach.

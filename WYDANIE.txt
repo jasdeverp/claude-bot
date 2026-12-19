@@ -6,7 +6,13 @@
 kanal: jasdeverp
 rodzaj: poprawka
 
-# Co nowego – mniejsza aplikacja (kanał jasdeverp, autor: Jaś)
+# Co nowego – zasięg widzenia bota (kanał jasdeverp, autor: Jaś)
+- Serwer → „Zasięg widzenia bota”: daleko 12 chunków (domyślnie, jak dotąd), średnio 8, blisko 6. Mniej chunków = mniej
+  pamięci i mniej danych z serwera, ale bot widzi i szuka materiałów bliżej. Zmiana działa od razu, bez ponownego łączenia
+- Pomiar na serwerze 26.1.2 (zasięg serwera 10): przy 6 bot trzyma 213 chunków zamiast 473, RAM ok. 160 → 140 MB;
+  CPU bez wyraźnej zmiany
+
+# Wcześniej – mniejsza aplikacja (kanał jasdeverp, autor: Jaś)
 - Pobieranie pełnej aplikacji mniejsze o ok. 15% (ZIP 108 → 91 MB, po rozpakowaniu 305 → 252 MB): z Electrona usunięte
   52 języki, których Craftmate nie ma (zostały polski, angielski, niemiecki, hiszpański), i programowa karta graficzna
   SwiftShader (Craftmate nie używa grafiki 3D)

@@ -44,11 +44,12 @@ function setup (env) {
 
   handle('settings:get', () => S())
   handle('settings:save', (e, s) => {
-    const conn = (x) => JSON.stringify([x.server, x.bot.username, x.bot.auth])
+    const conn = (x) => JSON.stringify([{ ...x.server, viewDistance: 0 }, x.bot.username, x.bot.auth]) // zasięg widzenia zmienia się bez ponownego łączenia
     const before = conn(S())
     const devBefore = !!S().app.devMode
     env.saveSettings(s)
     runner._prepare()
+    runner.applyView()
     runner.setAuto(!!S().app.autoJoin)
     if (devBefore !== !!S().app.devMode) setTimeout(() => env.setDevMode(!!S().app.devMode), 200)
     startWeb()

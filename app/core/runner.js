@@ -14,6 +14,7 @@ const bridge = require('./bridge')
 const { Thinker } = require('./thinker')
 const models = require('./models')
 const lan = require('./lan')
+const VIEW = [12, 8, 6] // zasięg widzenia bota w chunkach (ustawienie „Zasięg widzenia bota”)
 
 const OWNER_GONE_MS = 60000
 /** powód wyrzucenia po ludzku (żeby było wiadomo, co naprawiać) */
@@ -290,6 +291,16 @@ class BotRunner extends EventEmitter {
   }
 
   // ---------- połączenie ----------
+  // Zasięg widzenia (chunki wokół bota): mniej = mniej RAM i CPU przy chodzeniu, ale radar widzi bliżej. Serwer i tak
+  // nie wyśle więcej, niż sam ma ustawione. Zmiana w ustawieniach działa od razu, bez ponownego łączenia.
+  _view () { const v = Number(this.getCfg().server.viewDistance); return VIEW.includes(v) ? v : 12 }
+  applyView () {
+    const bot = this.bot
+    if (bot && bot.entity && typeof bot.setSettings === 'function' && bot.settings && bot.settings.viewDistance !== this._view()) {
+      try { bot.setSettings({ viewDistance: this._view() }); U.log(`Zasięg widzenia: ${this._view()} chunków.`) } catch (e) {}
+    }
+  }
+
   _connect () {
     const cfg = this.getCfg()
     this._prepare()
@@ -310,6 +321,7 @@ class BotRunner extends EventEmitter {
         this.emit('msa', { code: data.user_code, url: data.verification_uri })
       },
       checkTimeoutInterval: 60000,
+      viewDistance: this._view(),
       logErrors: false
     })
     this.bot = bot
