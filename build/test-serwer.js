@@ -46,7 +46,7 @@ async function main () {
   fs.writeFileSync(path.join(dir, 'eula.txt'), 'eula=true\n')
   fs.writeFileSync(path.join(dir, 'server.properties'), [
     'online-mode=false', 'server-ip=127.0.0.1', 'server-port=' + PORT, 'level-type=minecraft\\:flat', 'spawn-protection=0', 'difficulty=easy',
-    'spawn-monsters=false', 'generate-structures=false', 'view-distance=4', 'simulation-distance=4', 'gamemode=survival', 'motd=claude-bot-test'
+    'spawn-monsters=false', 'generate-structures=false', 'view-distance=4', 'simulation-distance=4', 'gamemode=survival', 'motd=craftmate-test'
   ].join('\n') + '\n')
   const srv = spawn('java', ['-Xmx1500M', '-jar', 'server.jar', 'nogui'], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] })
   let log = ''

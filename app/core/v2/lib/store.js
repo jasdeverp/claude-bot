@@ -1,4 +1,4 @@
-// Trwała pamięć bota: pliki JSON w claude-bridge/claude-pamiec/ (zapis z opóźnieniem, atomowo).
+// Trwała pamięć bota: pliki JSON w claude-bridge/pamiec/ (zapis z opóźnieniem, atomowo).
 // Jednorazowo przenosi starą pamięć (bot-base/bot-bed/bot-budowy/bot-szlaki/bot-wiedza) z wersji 1.
 'use strict'
 const fs = require('fs')

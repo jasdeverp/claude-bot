@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Najszybciej: w aplikacji **Aplikacja → Zgłoś błąd** (wersja wpisze się sama).
-        Dziennik bota: `~/ClaudeBotBridge/bot/bot-log.txt` – przeciągnij go niżej. **Nie wklejaj haseł, kluczy API ani tokenów.**
+        Dziennik bota: `~/CraftmateBridge/bot/bot-log.txt` – przeciągnij go niżej. **Nie wklejaj haseł, kluczy API ani tokenów.**
   - type: input
     id: wersja
     attributes:

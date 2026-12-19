@@ -1,7 +1,7 @@
 'use strict'
-// Claude Bot – POWŁOKA aplikacji na macOS (Electron): ustawienia, okno, skąd wczytać kod, aktualizacje, tryb dewelopera.
+// Craftmate – POWŁOKA aplikacji na macOS (Electron): ustawienia, okno, skąd wczytać kod, aktualizacje, tryb dewelopera.
 // Cała reszta (bot, model AI, okno) to „kod” (core/ + ui/), który da się podmienić w locie: poprawką z GitHuba
-// albo w trybie dewelopera (~/ClaudeBotBridge/kod). Ten plik zmienia się rzadko – tylko w pełnej wersji.
+// albo w trybie dewelopera (~/CraftmateBridge/kod). Ten plik zmienia się rzadko – tylko w pełnej wersji.
 
 const { app, BrowserWindow, ipcMain, safeStorage, shell, nativeTheme, clipboard } = require('electron')
 const path = require('path')
@@ -11,7 +11,7 @@ const code = require('./shell/code')
 const { createUpdates } = require('./shell/updates')
 
 const DATA = path.join(app.getPath('userData'), 'data')
-process.env.CLAUDE_BOT_DATA = DATA
+process.env.CLAUDE_BOT_DATA = DATA // nazwa zmiennej zostaje – czyta ją kod bota
 const SETTINGS = path.join(app.getPath('userData'), 'settings.json')
 const PATCH_DIR = path.join(app.getPath('userData'), 'poprawka')
 
@@ -61,7 +61,7 @@ function saveSettings (s) {
   fs.writeFileSync(SETTINGS, JSON.stringify(disk, null, 2))
 }
 
-const bridgeDir = () => String(settings.ai.bridgeDir || '~/ClaudeBotBridge').replace(/^~(?=$|\/)/, os.homedir())
+const bridgeDir = () => String(settings.ai.bridgeDir || '~/CraftmateBridge').replace(/^~(?=$|\/)/, os.homedir())
 const devDir = () => path.join(bridgeDir(), 'kod')
 function send (channel, data) { if (win && !win.isDestroyed()) win.webContents.send(channel, data) }
 
@@ -143,7 +143,7 @@ function createWindow () {
     height: 780,
     minWidth: 880,
     minHeight: 600,
-    title: 'Claude Bot',
+    title: 'Craftmate',
     titleBarStyle: 'hiddenInset',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#f5f5f7',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
@@ -152,7 +152,54 @@ function createWindow () {
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })
 }
 
+// ---------- PRZEJŚCIE Claude Bot → Craftmate (raz, przy pierwszym starcie nowej nazwy) ----------
+// 1) ustawienia i dane aplikacji (~/Library/Application Support/Claude Bot → …/Craftmate),
+// 2) folder-most ~/ClaudeBotBridge → ~/CraftmateBridge (stara nazwa zostaje jako skrót – zapisany skill w Claude działa dalej),
+//    pamięć bota claude-pamiec → pamiec, 3) stare ustawienia wskazujące na stare nazwy.
+// Klucze API zaszyfrowane pod starą nazwą trzeba wpisać ponownie (pęk kluczy macOS przypisuje je do nazwy aplikacji).
+function migrateFromClaudeBot () {
+  const log = []
+  try {
+    const OLD = path.join(app.getPath('appData'), 'Claude Bot')
+    if (!fs.existsSync(SETTINGS) && fs.existsSync(path.join(OLD, 'settings.json'))) {
+      fs.mkdirSync(path.dirname(SETTINGS), { recursive: true })
+      fs.copyFileSync(path.join(OLD, 'settings.json'), SETTINGS)
+      if (fs.existsSync(path.join(OLD, 'data'))) fs.cpSync(path.join(OLD, 'data'), DATA, { recursive: true })
+      log.push('ustawienia')
+    }
+  } catch (e) { log.push('ustawienia: ' + e.message) }
+  try {
+    const home = os.homedir(); const oldB = path.join(home, 'ClaudeBotBridge'); const newB = path.join(home, 'CraftmateBridge')
+    if (fs.existsSync(oldB) && !fs.lstatSync(oldB).isSymbolicLink() && !fs.existsSync(newB)) { fs.renameSync(oldB, newB); fs.symlinkSync(newB, oldB); log.push('folder-most') }
+    const oldM = path.join(newB, 'claude-pamiec'); const newM = path.join(newB, 'pamiec')
+    if (fs.existsSync(oldM) && !fs.existsSync(newM)) { fs.renameSync(oldM, newM); log.push('pamięć bota') }
+  } catch (e) { log.push('folder-most: ' + e.message) }
+  try {
+    const raw = JSON.parse(fs.readFileSync(SETTINGS, 'utf8')); let ch = false
+    if (raw.ai && /ClaudeBotBridge/.test(raw.ai.bridgeDir || '')) { raw.ai.bridgeDir = raw.ai.bridgeDir.replace('ClaudeBotBridge', 'CraftmateBridge'); ch = true }
+    if (raw.app && raw.app.updateRepo === 'piotrekkulik2014-byte/claude-bot') { raw.app.updateRepo = 'piotrekkulik2014-byte/craftmate'; ch = true }
+    if (ch) { fs.writeFileSync(SETTINGS, JSON.stringify(raw, null, 2)); log.push('stare ścieżki w ustawieniach') }
+  } catch (e) {}
+  if (log.length) console.log('Craftmate: przeniesiono z Claude Bot – ' + log.join(', '))
+}
+// aplikacja nadal leży jako „Claude Bot.app” (stary aktualizator podmienił ją pod starą nazwą) → zmień nazwę na Craftmate.app i uruchom ponownie
+function renameBundle () {
+  if (!app.isPackaged || process.platform !== 'darwin') return false
+  const bundle = path.resolve(process.execPath, '..', '..', '..')
+  if (path.basename(bundle) !== 'Claude Bot.app') return false
+  const target = path.join(path.dirname(bundle), 'Craftmate.app')
+  try { fs.accessSync(path.dirname(bundle), fs.constants.W_OK) } catch (e) { return false }
+  if (fs.existsSync(target)) return false
+  const sh = path.join(os.tmpdir(), 'craftmate-nazwa.sh')
+  fs.writeFileSync(sh, `#!/bin/bash\nfor i in $(seq 1 100); do kill -0 ${process.pid} 2>/dev/null || break; sleep 0.2; done\nmv ${JSON.stringify(bundle)} ${JSON.stringify(target)} && /usr/bin/open ${JSON.stringify(target)} || /usr/bin/open ${JSON.stringify(bundle)}\nrm -f "$0"\n`)
+  require('child_process').spawn('/bin/bash', [sh], { detached: true, stdio: 'ignore' }).unref()
+  setTimeout(() => app.quit(), 200)
+  return true
+}
+
 app.whenReady().then(async () => {
+  migrateFromClaudeBot()
+  if (renameBundle()) return
   settings = loadSettings()
   current = code.choose({ devMode: settings.app.devMode, devDir: devDir(), patchDir: PATCH_DIR, bad, channel: code.chosenChannel(settings) }) // sprawdzanie musi znać obecną wersję
   const up = await updates.startup() // poprawka instaluje się przed startem bota; pełna wersja → restart

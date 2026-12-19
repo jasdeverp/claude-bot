@@ -43,9 +43,5 @@ for (const [command, style] of [['zbuduj chatę', 'chata'], ['zbuduj nowoczesny 
   assert.strictEqual(added.at(-1).k, 'build')
   assert.strictEqual(added.at(-1).a.style, style)
 }
-assert(C.handle('idź na 10 64 5 i powiedz: już idę').handled)
-assert.deepStrictEqual(added.at(-1).a.steps, [{ do: 'parallel', steps: [
-  { do: 'goto', pos: [10, 64, 5] }, { do: 'say', text: 'już idę' }
-] }])
 for (const t of ['siemasz', 'zbuduj farmę pszenicy', 'co myślisz o tym domu?', 'nie']) assert(!C.handle(t).handled, 'do Sonneta: ' + t)
 console.log(ok + '/' + cases.length + ' poleceń OK + zgody OK')

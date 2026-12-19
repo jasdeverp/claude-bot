@@ -1,56 +1,77 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="pl" data-theme="auto">
 <head>
 <meta charset="utf-8">
-<title>Co widzi AI – Claude Bot</title>
+<title>Co widzi AI – Craftmate</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  :root { --bg: #121214; --card: #1c1c20; --line: #2c2c32; --text: #e8e8ec; --mute: #9a9aa6; --acc: #e8875a; --ok: #4cc38a; --bad: #e5534b; --warn: #e5b84b; }
+  :root { --bg: #121417; --card: #1b1f24; --line: #2a3038; --text: #e8ecf1; --mute: #95a0ad; --acc: #d97757; --ok: #4cc38a; --bad: #e5534b; --warn: #e5b84b; --r: 12px; --soft: color-mix(in srgb, var(--acc) 14%, transparent); color-scheme: dark; }
+  @media (prefers-color-scheme: light) { :root[data-theme="auto"] { --bg: #f5f5f7; --card: #fff; --line: #dcdce2; --text: #1d1d1f; --mute: #6e6e73; color-scheme: light; } }
+  :root[data-theme="light"] { --bg: #f5f5f7; --card: #fff; --line: #dcdce2; --text: #1d1d1f; --mute: #6e6e73; color-scheme: light; }
+  :root[data-theme="dark"] { --bg: #1c1c1e; --card: #2c2c2e; --line: #3a3a3c; --text: #f5f5f7; --mute: #a1a1a6; }
+  :root[data-theme="midnight"] { --bg: #0d1117; --card: #161d2a; --line: #243044; --text: #e6edf3; --mute: #8b98a9; }
+  :root[data-theme="forest"] { --bg: #101a14; --card: #172a1f; --line: #24402f; --text: #e5f0e8; --mute: #8fa898; }
+  :root[data-theme="ocean"] { --bg: #0b1620; --card: #122433; --line: #1f3a52; --text: #e3eef7; --mute: #8aa1b5; }
+  :root[data-theme="sand"] { --bg: #f6f0e4; --card: #fffaf0; --line: #ddd0b8; --text: #2b241a; --mute: #7d6f5a; color-scheme: light; }
+  :root[data-theme="graphite"] { --bg: #000; --card: #121212; --line: #262626; --text: #f2f2f2; --mute: #8e8e93; }
+  :root[data-corners="sharp"] { --r: 4px; } :root[data-corners="round"] { --r: 18px; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2; }
-  header b { font-size: 15px; } header .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--mute); display: inline-block; }
-  .grid { display: grid; grid-template-columns: 340px 1fr 420px; gap: 12px; padding: 12px; align-items: start; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
-  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); margin: 0 0 8px; display: flex; justify-content: space-between; }
-  .big { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; transition: background .25s; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2;
+    background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px) saturate(1.3); }
+  header .logo { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: linear-gradient(160deg, #22344f, #0f1729); color: #5cb85c; flex: none; }
+  header .logo svg { width: 20px; height: 20px; }
+  header .t1 { display: flex; flex-direction: column; line-height: 1.2; } header b { font-size: 15px; }
+  header .pill { margin-left: auto; display: flex; align-items: center; gap: 7px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font-size: 12px; max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  header .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--mute); display: inline-block; flex: none; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 0%, transparent); }
+  .grid { display: grid; grid-template-columns: 340px 1fr 420px; gap: 14px; padding: 14px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 6px 18px rgba(0,0,0,.06); }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  h2 > span:first-child::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 2px; background: var(--acc); margin-right: 7px; vertical-align: 1px; }
+  .big { font-size: 17px; font-weight: 650; margin-bottom: 4px; }
   .mute { color: var(--mute); } .ok { color: var(--ok); } .bad { color: var(--bad); }
-  ul { list-style: none; margin: 0; padding: 0; } li { padding: 3px 0; border-bottom: 1px solid var(--line); }
-  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 2px 8px; } .kv span:nth-child(odd) { color: var(--mute); }
-  img.map { width: 100%; image-rendering: pixelated; border-radius: 8px; background: #000; min-height: 120px; }
-  button { background: #2a2a30; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; cursor: pointer; font-size: 12px; }
-  button.on { border-color: var(--acc); color: var(--acc); }
+  ul { list-style: none; margin: 0; padding: 0; } li { padding: 4px 0; border-bottom: 1px solid var(--line); } li:last-child { border-bottom: 0; }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 3px 8px; } .kv span:nth-child(odd) { color: var(--mute); }
+  img.map { width: 100%; image-rendering: pixelated; border-radius: calc(var(--r) - 4px); background: #000; min-height: 120px; }
+  .seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); flex-wrap: wrap; }
+  button { background: transparent; color: var(--mute); border: 0; border-radius: 6px; padding: 4px 9px; cursor: pointer; font-size: 12px; transition: all .15s; }
+  button:hover { color: var(--text); }
+  button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.2), inset 0 -2px 0 var(--acc); }
   #events li { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; }
-  #events, #ai { max-height: calc(100vh - 120px); overflow: auto; }
-  .ex { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 10px; }
+  #events, #ai { max-height: calc(100vh - 130px); overflow: auto; }
+  .ex { border: 1px solid var(--line); border-left: 3px solid var(--acc); border-radius: calc(var(--r) - 4px); padding: 8px 10px; margin-bottom: 10px; background: color-mix(in srgb, var(--bg) 40%, var(--card)); }
   .ex .who { color: var(--acc); font-weight: 600; }
-  pre { white-space: pre-wrap; word-break: break-word; font: 11.5px/1.4 ui-monospace, Menlo, monospace; margin: 4px 0; background: #16161a; padding: 6px; border-radius: 6px; max-height: 320px; overflow: auto; }
+  pre { white-space: pre-wrap; word-break: break-word; font: 11.5px/1.4 ui-monospace, Menlo, monospace; margin: 4px 0; background: var(--bg); padding: 7px; border-radius: 6px; max-height: 320px; overflow: auto; }
   details summary { cursor: pointer; color: var(--mute); }
   .t { color: var(--mute); margin-right: 6px; }
+  li.bad { color: var(--bad); }
   @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<header><span class="dot" id="dot"></span><b>Co widzi AI</b><span class="mute" id="ver"></span><span class="mute" id="head">łączę…</span></header>
+<header><div class="logo"><svg viewBox="0 0 24 24"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7Z" fill="currentColor" opacity=".35"/><path d="M12 2.5 20.5 7 12 11.5 3.5 7Z" fill="currentColor"/></svg></div><div class="t1"><b>Co widzi AI</b><span class="mute" id="ver">Craftmate</span></div><div class="pill"><span class="dot" id="dot"></span><span id="head">łączę…</span></div></header>
 <div class="grid">
   <div>
-    <div class="card"><h2>Co robię</h2><div class="big" id="doing">—</div><div class="mute" id="action-channels" hidden></div><div class="mute" id="step">—</div><ul id="queue"></ul></div>
-    <div class="card"><h2>Sytuacja</h2><div class="kv" id="sit"></div></div>
-    <div class="card"><h2>Narzędzia i broń</h2><div id="tools" class="mute">—</div></div>
-    <div class="card"><h2>Ekwipunek</h2><div id="inv" class="mute">—</div></div>
-    <div class="card"><h2>Pamięć świata</h2><div class="kv" id="mem"></div><ul id="buildings"></ul></div>
+    <div class="card"><h2><span>Co robię</span></h2><div class="big" id="doing">—</div><div class="mute" id="action-channels" hidden></div><div class="mute" id="step">—</div><ul id="queue"></ul></div>
+    <div class="card"><h2><span>Sytuacja</span></h2><div class="kv" id="sit"></div></div>
+    <div class="card"><h2><span>Narzędzia i broń</span></h2><div id="tools" class="mute">—</div></div>
+    <div class="card"><h2><span>Ekwipunek</span></h2><div id="inv" class="mute">—</div></div>
+    <div class="card"><h2><span>Pamięć świata</span></h2><div class="kv" id="mem"></div><ul id="buildings"></ul></div>
   </div>
   <div>
-    <div class="card"><h2>Mapa <span><button data-m="top" class="on">z góry</button> <button data-m="side">przekrój</button> <button data-m="eye">oczami bota</button> <button data-m="cube">kostka 6 zdjęć</button> <button data-g="bot" class="on">przy bocie</button> <button data-g="owner">przy tobie</button></span></h2>
+    <div class="card"><h2><span>Mapa</span> <span class="seg"><button data-m="top" class="on">z góry</button> <button data-m="side">przekrój</button> <button data-m="eye">oczami bota</button> <button data-m="cube">kostka 6 zdjęć</button></span> <span class="seg"><button data-g="bot" class="on">przy bocie</button> <button data-g="owner">przy tobie</button></span></h2>
       <img class="map" id="map" alt="" style="display:none"><div id="map-off" class="mute">Mapa pojawi się, gdy bot będzie w grze.</div><div class="mute">Mapa/przekrój: C – bot, P – ty, M – potwory. Zdjęcia: czerwone – potwory, fioletowe – gracze, białe – przedmioty; kostka budowli: górny rząd z zewnątrz, dolny od środka – 1 góra, 2 dół, 3 przód, 4 tył, 5 lewo, 6 prawo; różowe = dziura. Z tego, co bot widzi i pamięta.</div></div>
-    <div class="card"><h2>Rozmowa z AI <span class="mute" id="ai-count"></span></h2><div id="ai" class="mute">Tu pojawi się dokładnie to, co dostaje model (albo Claude z aplikacji), i to, co odpowiada.</div></div>
+    <div class="card"><h2><span>Rozmowa z AI</span> <span class="mute" id="ai-count"></span></h2><div id="ai" class="mute">Tu pojawi się dokładnie to, co dostaje model (albo Claude z aplikacji), i to, co odpowiada.</div></div>
   </div>
   <div>
-    <div class="card"><h2>Czat (ostatnie)</h2><ul id="chat"></ul></div>
-    <div class="card"><h2>Zdarzenia na żywo</h2><ul id="events"></ul></div>
+    <div class="card"><h2><span>Czat (ostatnie)</span></h2><ul id="chat"></ul></div>
+    <div class="card"><h2><span>Zdarzenia na żywo</span></h2><ul id="events"></ul></div>
   </div>
 </div>
+<script src="/i18n.js"></script>
 <script>
+let curLang = null
 const $ = (id) => document.getElementById(id)
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e }
 const hhmm = (t) => new Date(t || Date.now()).toTimeString().slice(0, 8)
@@ -65,10 +86,15 @@ async function stan () {
     if (state === previousState) return
     previousState = state
     $('dot').style.background = s.state === 'online' ? 'var(--ok)' : s.state === 'offline' ? 'var(--bad)' : 'var(--warn)'
+    if (s.look) {
+      const r = document.documentElement; r.dataset.theme = s.look.theme; r.dataset.corners = s.look.corners; r.style.setProperty('--acc', s.look.accent)
+      const sys = (navigator.language || 'pl').slice(0, 2); const L = s.look.lang === 'auto' || !s.look.lang ? (['pl', 'en', 'de', 'es'].includes(sys) ? sys : 'pl') : s.look.lang
+      if (window.i18n && L !== curLang) { curLang = L; window.i18n.set(L) }
+    }
     refreshMs = Math.max(500, Math.min(5000, Number(s.viewRefreshMs) || 3000))
     const m = s.mind || {}
-    $('head').textContent = `${s.state} · świat: ${s.world || '—'} · myślenie: ${m.chatgptListening ? 'ChatGPT (Codex)' : m.claudeListening ? 'Claude z aplikacji' : m.thinker ? s.mind.provider : 'tylko proste polecenia'}${m.thinking ? ' (myśli…)' : ''}`
-    if (s.code) $('ver').textContent = 'Claude Bot ' + s.code.version + (s.code.kind === 'patch' ? ' (poprawka)' : s.code.kind === 'dev' ? ' (tryb dewelopera)' : '')
+    $('head').textContent = `${s.state} · świat: ${s.world || '—'} · myślenie: ${m.claudeListening ? 'Claude z aplikacji' : m.thinker ? s.mind.provider : 'tylko proste polecenia'}${m.thinking ? ' (myśli…)' : ''}`
+    if (s.code) $('ver').textContent = 'Craftmate ' + s.code.version + (s.code.kind === 'patch' ? ' (poprawka)' : s.code.kind === 'dev' ? ' (tryb dewelopera)' : '')
     if (s.lab) { const on = ['pvp2', 'build2', 'instinct2', 'commands'].filter(k => s.lab[k]).map(k => ({ pvp2: 'nowe PvP', build2: 'nowe budowanie', instinct2: 'nowe instynkty', commands: 'komendy' })[k]); $('ver').textContent += on.length ? ' · 🧪 ' + on.join(', ') : '' }
     const channels = $('action-channels')
     channels.hidden = !s.channels
@@ -144,8 +170,11 @@ function showEvent (ev) {
 }
 const es = new EventSource('/api/na-zywo')
 es.onmessage = (m) => { const { kind, data } = JSON.parse(m.data); if (kind === 'ai') showAi(data); else if (kind === 'event') showEvent(data); else if (kind === 'log') showEvent({ t: Date.now(), type: 'log', text: data }) }
+let stanBusy = false
+const stanRaz = async () => { if (stanBusy || document.hidden) return; stanBusy = true; try { await stan() } finally { stanBusy = false } }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { stanRaz(); mapa() } })
 function odswiezMape () { mapa(); setTimeout(odswiezMape, refreshMs) }
-stan(); odswiezMape(); setInterval(stan, 1000)
+stanRaz(); odswiezMape(); setInterval(stanRaz, 1000)
 </script>
 </body>
 </html>

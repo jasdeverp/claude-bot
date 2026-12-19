@@ -1,4 +1,4 @@
-// MODEL ŚWIATA — jedna baza wiedzy bota (zapis w claude-bridge/claude-pamiec/):
+// MODEL ŚWIATA — jedna baza wiedzy bota (zapis w claude-bridge/pamiec/):
 //  • bloki bez patrzenia: każdy widziany chunk zapisany na dysku (chunki/<wymiar>/<cx>_<cz>.bin) z datą widzenia;
 //    blockAt() = na żywo, gdy chunk załadowany; inaczej z pamięci (z polem seen — przed oparciem się sprawdź na żywo)
 //  • dziennik zmian: co bot postawił/zniszczył (kto, kiedy, po co) — na stałe; zmiany innych — ostatnie 3000
@@ -67,10 +67,13 @@ function createWorld (bot, store, opts) {
   } catch (e) {}
   const known = store.get('znane', () => ({ cols: {} })) // klucz kolumny -> {seen, n:{nazwa:[[x,y,z]]}, trees:{gatunek:n}}
 
-  function encode (seen, minY, height, data) {
+  // 3.4: kompresja migawki w tle (wątek zlib, nie wątek bota) i szybszy poziom 1 – plik trochę większy, CPU kilka razy mniej
+  function encode (seen, minY, height, data, done) {
     const h = Buffer.alloc(16)
     h.write('CK1', 0); h.writeDoubleLE(seen, 4); h.writeInt16LE(minY, 12); h.writeUInt16LE(height, 14)
-    return zlib.deflateSync(Buffer.concat([h, Buffer.from(data.buffer, data.byteOffset, data.byteLength)]), { level: 6 })
+    const raw = Buffer.concat([h, Buffer.from(data.buffer, data.byteOffset, data.byteLength)])
+    if (!done) return zlib.deflateSync(raw, { level: 1 })
+    zlib.deflate(raw, { level: 1 }, done)
   }
   function decode (buf) {
     const raw = zlib.inflateSync(buf)
@@ -133,13 +136,18 @@ function createWorld (bot, store, opts) {
     colIndex.add(k)
     for (const t in trees) trees[t] = Math.max(1, Math.round(trees[t] / 5)) // ~5 kłód na drzewo
     known.cols[k] = { seen, n, trees }
-    store.mark('znane')
-    const buf = encode(seen, minY, height, data)
-    fs.mkdir(path.join(CDIR, dim), { recursive: true }, () => {
-      fs.writeFile(path.join(CDIR, dim, `${cx}_${cz}.bin`), buf, (e) => { if (e) U.log('chunk zapis: ' + e.message) })
+    markKnown()
+    encode(seen, minY, height, data, (err, buf) => {
+      if (err) return U.log('chunk zapis: ' + err.message)
+      fs.mkdir(path.join(CDIR, dim), { recursive: true }, () => {
+        fs.writeFile(path.join(CDIR, dim, `${cx}_${cz}.bin`), buf, (e) => { if (e) U.log('chunk zapis: ' + e.message) })
+      })
     })
     return true
   }
+  // spis znanych kolumn rośnie z każdym odkrytym chunkiem – zapis całości na dysk najwyżej co 30 s, nie co 3 s
+  let knownTimer = null
+  const markKnown = () => { if (!knownTimer) knownTimer = setTimeout(() => { knownTimer = null; store.mark('znane') }, 30000); knownTimer.unref?.() }
   function trimCache () { while (colCache.size > 32) colCache.delete(colCache.keys().next().value) }
   function memColumn (dim, cx, cz) {
     const k = ck(dim, cx, cz)
@@ -151,7 +159,15 @@ function createWorld (bot, store, opts) {
     return c
   }
 
-  const onColLoad = (p) => { const cx = Math.floor(p.x / 16), cz = Math.floor(p.z / 16); enqueue(cx, cz, 1500) }
+  // 3.4: chunk widziany niedawno (np. bot chodzi tam i z powrotem na granicy widzenia) – bez nowego zdjęcia całej kolumny;
+  // zmiany zrobione na oczach bota i tak trafiają do kolejki przez blockUpdate (dirtyCols)
+  const FRESH_MS = 10 * 60000
+  const onColLoad = (p) => {
+    const cx = Math.floor(p.x / 16), cz = Math.floor(p.z / 16)
+    const k = known.cols[ck(dimName(), cx, cz)]
+    if (k && Date.now() - k.seen < FRESH_MS && colIndex.has(ck(dimName(), cx, cz))) return
+    enqueue(cx, cz, 1500)
+  }
   const blockListeners = new Set()
   W.onBlockChanged = (fn) => {
     blockListeners.add(fn)
@@ -269,6 +285,7 @@ function createWorld (bot, store, opts) {
       if (since && e.t < since) break
       if (seen.has(k)) continue
       seen.add(k)
+      const last = lastChange.get(k); if (last && last !== e && last.t > e.t) continue // ktoś zmienił ten blok po mnie – już nie mój
       if (isHelper(e) && !AIR_RE.test(e.to)) out.push(e)
     }
     return out
@@ -290,6 +307,8 @@ function createWorld (bot, store, opts) {
   const B = store.get('budowle', () => ({ list: [] }))
   const inBox = (b, p, m) => p.x >= b.min[0] - m && p.x <= b.max[0] + m && p.y >= b.min[1] - m && p.y <= b.max[1] + m && p.z >= b.min[2] - m && p.z <= b.max[2] + m
   W.buildings = () => B.list
+  // tylko budowle z zakazem wchodzenia (pathfinder pyta o to przy każdym kroku trasy – bez kopiowania pozycji)
+  W.noEnterAt = (p) => { for (const b of B.list) if (b.noEnter && !b.demolish && inBox(b, p, 0)) return true; return false }
   W.buildingAt = (pos, margin) => { const p = U.v(pos); return B.list.find(b => !b.demolish && inBox(b, p, margin == null ? 0 : margin)) || null }
   W.building = (idOrName) => {
     if (!idOrName) return null
@@ -482,9 +501,41 @@ function createWorld (bot, store, opts) {
     const p = U.v(pos)
     return B.list.some(b => !b.demolish && inBox(b, p, 24))
   }
-  W.place = (name) => {
+  // ---------- MIEJSCA GŁOSEM: „tu jest dom kowala / kuźnia / dom Janka [w wiosce X]” ----------
+  // Każde miejsce ma rodzaj (tekst Piotrka) i wioskę, w której stoi. Szukanie: jedno takie na świecie → od razu (bez
+  // skanowania); kilka → najpierw wioska, w której jesteśmy, potem ~500 bloków wokół; dalej kilka → pytanie „które?”.
+  P.spots = P.spots || []
+  const stem = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').trim().split(/\s+/).map(w => w.slice(0, Math.max(3, w.length - 2))).join(' ')
+  W.addSpot = (label, pos, town) => {
+    const p = U.v(pos).floored(); const t = (town && String(town).trim()) || W.townAt(p) || null
+    const s = stem(label)
+    const old = P.spots.find(x => stem(x.label) === s && U.v(x.pos).distanceTo(p) < 12)
+    if (old) { old.pos = U.arr(p); old.town = t; old.t = Date.now() } else P.spots.push({ label: String(label).trim(), pos: U.arr(p), town: t, t: Date.now() })
+    const b = W.buildingAt(p, 2); if (b && (b.made === 'wykryta' || /^budowla przy|^dom w wiosce/.test(b.name))) W.updateBuilding(b.id, { name: String(label).trim(), owner: /^dom (\S+)$/i.test(label) ? label.split(/\s+/)[1] : b.owner })
+    store.mark('miejsca')
+    return { label: String(label).trim(), town: t }
+  }
+  W.spots = () => P.spots
+  W.findSpot = (query, from) => {
+    const q = stem(query); if (!q) return null
+    const all = P.spots.filter(x => { const s = stem(x.label); return s === q || s.startsWith(q) || q.startsWith(s) })
+      .concat(Object.entries(P.named).filter(([k]) => stem(k) === q).map(([k, v]) => ({ label: k, pos: v, town: W.townAt(v) })))
+    if (!all.length) return null
+    if (all.length === 1) return all[0]
+    const here = from ? U.v(from) : null
+    const town = here && W.townAt(here)
+    const inTown = town ? all.filter(x => String(x.town || '').toLowerCase() === town) : []
+    if (inTown.length === 1) return inTown[0]
+    const close = here ? all.filter(x => U.v(x.pos).distanceTo(here) <= 500) : []
+    if (close.length === 1) return close[0]
+    const pool = inTown.length ? inTown : close.length ? close : all
+    return { ask: 'Które? ' + pool.slice(0, 5).map(x => x.label + (x.town ? ' w ' + x.town : '') + ' (' + x.pos.join(' ') + ')').join('; ') + '.' }
+  }
+  W.place = (name, from) => {
     const s = String(name || '').toLowerCase().trim()
     if (P.named[s]) return { name: s, pos: P.named[s] }
+    const sp = W.findSpot(s, from || ownerPos()?.pos || bot.entity?.position)
+    if (sp) return sp.ask ? sp : { name: sp.label + (sp.town ? ' (' + sp.town + ')' : ''), pos: sp.pos }
     // odmiana: „kopalni” -> „kopalnia”
     for (const [k, v] of Object.entries(P.named)) if (k.slice(0, Math.max(4, k.length - 2)) === s.slice(0, Math.max(4, k.length - 2))) return { name: k, pos: v }
     return null
@@ -684,7 +735,7 @@ function createWorld (bot, store, opts) {
   }
 
   W.stop = () => {
-    closed = true; clearTimeout(snapTimer); clearInterval(dirtyTimer); snapQueue.clear(); clearInterval(trailTimer)
+    closed = true; if (knownTimer) { clearTimeout(knownTimer); knownTimer = null; store.mark('znane') } clearTimeout(snapTimer); clearInterval(dirtyTimer); snapQueue.clear(); clearInterval(trailTimer)
     blockListeners.clear()
     bot.removeListener('chunkColumnLoad', onColLoad); bot.removeListener('blockUpdate', onBlockUpdate)
     CH.ownerPlaced = [...ownerPlaced].slice(-20000); store.mark('zmiany')

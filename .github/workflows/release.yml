@@ -3,9 +3,9 @@
 # - push na main: GitHub SAM nadaje numer (najwyższy tag + rodzaj z WYDANIE.txt) i robi wydanie w Releases:
 #   pełna aplikacja (.dmg i .zip) + mała poprawka (poprawka.json), którą aplikacja pobiera sama
 # - tag v* wypchnięty ręcznie (uzupełnianie starych wersji): wydanie z dokładnie tym numerem, nie „najnowsze”
-name: Zbuduj Claude Bot
-# nazwa przebiegu: tag → „Claude Bot v2.4.0”, push → opis commita (skrypt wysyłki pisze „Claude Bot v2.5.4”)
-run-name: ${{ github.ref_type == 'tag' && format('Claude Bot {0}', github.ref_name) || github.event.head_commit.message || 'Claude Bot' }}
+name: Zbuduj Craftmate
+# nazwa przebiegu: tag → „Craftmate v2.4.0”, push → opis commita (skrypt wysyłki pisze „Craftmate v2.5.4”)
+run-name: ${{ github.ref_type == 'tag' && format('Craftmate {0}', github.ref_name) || github.event.head_commit.message || 'Craftmate' }}
 
 on:
   push:
@@ -59,7 +59,7 @@ jobs:
         run: npm run patch
 
       - name: Podpis ad-hoc (żeby macOS na Apple Silicon uruchomił aplikację)
-        run: codesign --force --deep --sign - "dist/Claude Bot-darwin-arm64/Claude Bot.app"
+        run: codesign --force --deep --sign - "dist/Craftmate-darwin-arm64/Craftmate.app"
 
       - name: Instalator DMG
         run: npm run dmg:mac
@@ -67,17 +67,20 @@ jobs:
       - name: Pakowanie ZIP
         run: |
           cd dist
-          ditto -c -k --keepParent "Claude Bot-darwin-arm64" "../Claude-Bot-mac-arm64.zip"
+          ditto -c -k --keepParent "Craftmate-darwin-arm64" "../Craftmate-mac-arm64.zip"
+          # przejściowo (do 4.0): kopia pod starą nazwą – aplikacje sprzed zmiany nazwy szukają tego pliku przy pełnej aktualizacji
+          cp "../Craftmate-mac-arm64.zip" "../Claude-Bot-mac-arm64.zip"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Claude-Bot-mac-arm64
+          name: Craftmate-mac-arm64
           path: |
-            Claude-Bot-mac-arm64.dmg
+            Craftmate-mac-arm64.dmg
+            Craftmate-mac-arm64.zip
             Claude-Bot-mac-arm64.zip
             dist/poprawka.json
             dist/notatki.md
-            build/Zaktualizuj-Claude-Bot.command
+            build/Zaktualizuj-Craftmate.command
 
 
   wydanie:
@@ -89,7 +92,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Claude-Bot-mac-arm64
+          name: Craftmate-mac-arm64
 
       - name: Wydanie ${{ needs.mac.outputs.tag }}
         uses: softprops/action-gh-release@v2
@@ -101,10 +104,11 @@ jobs:
           make_latest: ${{ needs.mac.outputs.latest }}
           prerelease: ${{ needs.mac.outputs.channel != '' }}
           files: |
-            Claude-Bot-mac-arm64.dmg
+            Craftmate-mac-arm64.dmg
+            Craftmate-mac-arm64.zip
             Claude-Bot-mac-arm64.zip
             dist/poprawka.json
-            build/Zaktualizuj-Claude-Bot.command
+            build/Zaktualizuj-Craftmate.command
 
       # kanał kolegi: stały adres najnowszej poprawki tego kanału (…/releases/download/kanal-jasdeverp/poprawka.json),
       # z którego aplikacje zbudowane na tym kanale biorą aktualizacje (wydanie „latest” należy do main)
@@ -120,7 +124,8 @@ jobs:
           make_latest: false
           overwrite_files: true
           files: |
-            Claude-Bot-mac-arm64.dmg
+            Craftmate-mac-arm64.dmg
+            Craftmate-mac-arm64.zip
             Claude-Bot-mac-arm64.zip
             dist/poprawka.json
 

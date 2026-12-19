@@ -30,6 +30,50 @@ function cooldownTicks (itemName) { return Math.ceil(20 / weaponStats(itemName).
 /** DPS przy pełnych ciosach (do wyboru broni). */
 function dps (itemName) { const w = weaponStats(itemName); return w.dmg * Math.min(w.speed, 4) }
 
+// Wytrzymałość narzędzi wg materiału (Java 26.x): ile użyć, zanim się zepsuje
+const DURABILITY = { wooden: 59, golden: 32, stone: 131, copper: 190, iron: 250, diamond: 1561, netherite: 2031 }
+function durability (itemName) { const m = /^(wooden|golden|stone|copper|iron|diamond|netherite)_/.exec(itemName || ''); return m ? DURABILITY[m[1]] : null }
+
+// MAPA MOBÓW: życie (pół-serduszka), obrażenia na trudnym „normal”, jak atakuje i jak z nim walczyć
+const MOBS = {
+  zombie: { hp: 20, dmg: 3, how: 'wręcz', tip: 'siekiera, krytyki; w grupie odwrót' },
+  husk: { hp: 20, dmg: 3, how: 'wręcz, głód', tip: 'jak zombie, nie pali się w dzień' },
+  drowned: { hp: 20, dmg: 3, how: 'wręcz albo trójząb z dystansu', tip: 'nie walczyć w wodzie' },
+  zombie_villager: { hp: 20, dmg: 3, how: 'wręcz', tip: 'jak zombie' },
+  skeleton: { hp: 20, dmg: 4, how: 'łuk z dystansu', tip: 'podbiec zygzakiem, tarcza, zasłona' },
+  stray: { hp: 20, dmg: 4, how: 'łuk + spowolnienie', tip: 'jak szkielet' },
+  bogged: { hp: 16, dmg: 4, how: 'łuk + trucizna', tip: 'jak szkielet' },
+  creeper: { hp: 20, dmg: 22, how: 'wybuch (syk 1,5 s)', tip: 'uderz i odskocz, przy syku uciekaj na 6+ bloków' },
+  spider: { hp: 16, dmg: 2, how: 'skok, wspina się', tip: 'w dzień neutralny' },
+  cave_spider: { hp: 12, dmg: 2, how: 'trucizna', tip: 'szybko zabić, nie dać się otoczyć' },
+  enderman: { hp: 40, dmg: 7, how: 'teleport, mocny cios', tip: 'nie patrzeć w oczy; walczyć pod dachem 2 bloki' },
+  witch: { hp: 26, dmg: 6, how: 'mikstury z dystansu', tip: 'szybko dobiec' },
+  slime: { hp: 16, dmg: 4, how: 'skoki, dzieli się', tip: 'małe są niegroźne' },
+  phantom: { hp: 20, dmg: 2, how: 'nurkuje z góry w nocy', tip: 'spać co 3 noce' },
+  pillager: { hp: 24, dmg: 4, how: 'kusza', tip: 'tarcza, podbieg' },
+  vindicator: { hp: 24, dmg: 13, how: 'siekiera', tip: 'bardzo groźny – tarcza albo ucieczka' },
+  ravager: { hp: 100, dmg: 12, how: 'taranowanie', tip: 'uciekać' },
+  blaze: { hp: 20, dmg: 6, how: 'kule ognia', tip: 'osłona, śnieżki' },
+  ghast: { hp: 10, dmg: 17, how: 'kule ognia z daleka', tip: 'odbić kulę ciosem' },
+  wither_skeleton: { hp: 20, dmg: 8, how: 'miecz + wither', tip: 'walczyć z dołka 2 bloki' },
+  piglin_brute: { hp: 50, dmg: 13, how: 'topór', tip: 'unikać' },
+  hoglin: { hp: 40, dmg: 8, how: 'podrzuca', tip: 'unikać' },
+  silverfish: { hp: 8, dmg: 1, how: 'rój', tip: 'nie kopać zainfekowanych bloków' },
+  breeze: { hp: 30, dmg: 1, how: 'wiatr odrzuca', tip: 'blisko i szybko' },
+  warden: { hp: 500, dmg: 30, how: 'zabija w 2 ciosy', tip: 'NIE walczyć, cicho odejść' },
+  creaking: { hp: 1, dmg: 3, how: 'rusza się, gdy nie patrzysz', tip: 'zniszczyć serce w drzewie' }
+}
+const PL_TIER = { wooden: 'drewniany', golden: 'złoty', stone: 'kamienny', copper: 'miedziany', iron: 'żelazny', diamond: 'diamentowy', netherite: 'netherytowy' }
+
+/** Mapa wiedzy dla modelu AI: tabela broni (obrażenia, szybkość, wytrzymałość) i mobów – krótko. */
+function describe () {
+  const w = Object.entries(WEAPONS).filter(([n]) => /_(sword|axe)$/.test(n) || n === 'trident' || n === 'mace')
+    .map(([n, v]) => `${n} ${v.dmg}dmg ${v.speed}/s${durability(n) ? ' ' + durability(n) + 'uż' : ''}`).join('; ')
+  const m = Object.entries(MOBS).map(([n, v]) => `${n} ${v.hp}hp ${v.dmg}dmg (${v.how}; ${v.tip})`).join('; ')
+  return 'BRONIE (obrażenia, ataki/s, wytrzymałość): ' + w + '\nMOBY (życie, obrażenia, sposób): ' + m +
+    '\nZasady: siekiera bije mocniej, miecz szybciej; kamienna siekiera bije 9 jak diamentowa, ale jest wolniejsza i psuje się szybciej (131 vs 1561 użyć). Krytyk = cios w trakcie spadania po skoku ×1,5.'
+}
+
 // Moby: kto jest wrogi, kogo nie ruszać, jak walczyć
 const NEUTRAL_UNLESS_ANGRY = new Set(['enderman', 'zombified_piglin', 'piglin', 'spider', 'cave_spider', 'wolf', 'bee', 'iron_golem', 'llama', 'polar_bear', 'panda', 'dolphin', 'goat'])
 const ALWAYS_HOSTILE = new Set(['zombie', 'husk', 'drowned', 'zombie_villager', 'skeleton', 'stray', 'bogged', 'wither_skeleton', 'creeper', 'witch',
@@ -47,4 +91,4 @@ function isLog (n) { return n.endsWith('_log') || n.endsWith('_stem') }
 function isPlanks (n) { return n.endsWith('_planks') }
 function woodType (logName) { return logName.replace(/^stripped_/, '').replace(/_(log|stem|wood|hyphae)$/, '') }
 
-module.exports = { WEAPONS, weaponStats, cooldownTicks, dps, NEUTRAL_UNLESS_ANGRY, ALWAYS_HOSTILE, RANGED, AVOID, BAD_FOOD, LOG_SUFFIXES, isLog, isPlanks, woodType }
+module.exports = { DURABILITY, durability, MOBS, PL_TIER, describe, WEAPONS, weaponStats, cooldownTicks, dps, NEUTRAL_UNLESS_ANGRY, ALWAYS_HOSTILE, RANGED, AVOID, BAD_FOOD, LOG_SUFFIXES, isLog, isPlanks, woodType }

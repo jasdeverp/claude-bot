@@ -22,16 +22,91 @@ function createMove (bot, world, sharedTick) {
   // NAJPIERW ZNISZCZ, POTEM IDŹ: krzak malin / pajęczyna / róża witherowa na drodze to dla pathfindera blok „do wykopania”,
   // więc niszczy go (ręką, w ułamku sekundy) ZANIM wejdzie na to pole – a nie wchodzi, obrywa i dopiero wtedy niszczy.
   const preclear = (b) => !!b && b.name && BREAKABLE_DANGER_RE.test(b.name) && U.flag('preclear') && !(b.position && world.isProtected(b.position, b.name))
+  const breakableDanger = new Set(Object.values(reg.blocksByName).filter(b => BREAKABLE_DANGER_RE.test(b.name)).map(b => b.id))
+  const Block = require('prismarine-block')(reg)
+  // 3.4 (wydajność): szukanie drogi pyta o tysiące bloków na sekundę. bot.blockAt budował za każdym razem pełny blok
+  // (biom, światło, dane bloku) – to był główny koszt CPU w ruchu (~80% rdzenia przy długiej trasie). Teraz: numer stanu
+  // prosto z chunka + gotowy szablon dla każdego stanu (nazwa, kształt, cechy dla pathfindera liczone raz).
+  //
+  // Ostatni chunk z rzędu (sąsiednie pola trasy leżą zwykle w tym samym) – bez szukania w mapie świata za każdym razem
+  let lastW = null, lastCx = 0, lastCz = 0, lastCol = null
+  const dropCol = () => { lastW = null; lastCol = null }
+  bot.on('chunkColumnLoad', dropCol); bot.on('chunkColumnUnload', dropCol)
+  const stateAt = (x, y, z) => {
+    const cx = Math.floor(x / 16), cz = Math.floor(z / 16)
+    let col
+    if (lastW === bot.world && cx === lastCx && cz === lastCz) col = lastCol
+    else { col = bot.world.getColumn?.(cx, cz); if (col) { lastW = bot.world; lastCx = cx; lastCz = cz; lastCol = col } } // brak chunka nie jest zapamiętywany
+    if (!col || !col.getBlockStateId) return null
+    if (col.minY != null && (y < col.minY || y >= col.minY + col.worldHeight)) return 0 // poza światem = powietrze (tak samo jak w bibliotece)
+    return col.getBlockStateId({ x: x & 15, y, z: z & 15 })
+  }
+  // klucz pola dla istot: x i z względem bota (±2048), y świata (±2048) – mieści się w zwykłej liczbie
+  const entKey = (x, y, z) => (x < -2048 || x >= 2048 || z < -2048 || z >= 2048 || y < -2048 || y >= 2048) ? null : ((x + 2048) * 4096 + (z + 2048)) * 4096 + (y + 2048)
+  const noBlock = (dy) => ({ replaceable: false, canFall: false, safe: false, physical: false, liquid: false, climbable: false, height: dy, openable: false })
   class BotMoves extends Movements {
+    // cechy jednego stanu bloku dla tego zestawu ruchów (listy blocksToAvoid itd. są ustawione w mk() przed pierwszą trasą)
+    _tpl (sid) {
+      const cache = this._tpls || (this._tpls = new Map())
+      let t = cache.get(sid)
+      if (t) return t
+      const b = Block.fromStateId(sid, 0)
+      const climbable = this.climbables.has(b.type)
+      const physical = b.boundingBox === 'block' && !this.fences.has(b.type)
+      let top = 0
+      for (const shape of b.shapes) top = Math.max(top, shape[4])
+      t = {
+        proto: b, top, climbable, physical,
+        safe: (b.boundingBox === 'empty' || climbable || this.carpets.has(b.type)) && !this.blocksToAvoid.has(b.type),
+        replaceable: this.replaceables.has(b.type) && !physical,
+        liquid: this.liquids.has(b.type),
+        canFall: this.gravityBlocks.has(b.type),
+        openable: this.openable.has(b.type),
+        door: doorIds.has(b.type) ? b.getProperties() : null,
+        danger: breakableDanger.has(b.type)
+      }
+      cache.set(sid, t)
+      return t
+    }
     getBlock (pos, dx, dy, dz) {
-      const b = super.getBlock(pos, dx, dy, dz)
-      if (b && b.type != null && doorIds.has(b.type)) {
-        const pr = b.getProperties ? b.getProperties() : {}
+      if (!pos) return noBlock(dy)
+      const x = pos.x + dx, y = pos.y + dy, z = pos.z + dz
+      const sid = stateAt(x, y, z)
+      if (sid == null) return noBlock(dy)
+      const t = this._tpl(sid)
+      const b = Object.create(t.proto) // nazwa, typ, kształty, getProperties(), digTime() – ze wspólnego szablonu
+      b.position = new Vec3(x, y, z)
+      b.climbable = t.climbable; b.safe = t.safe; b.physical = t.physical; b.replaceable = t.replaceable
+      b.liquid = t.liquid; b.canFall = t.canFall; b.openable = t.openable; b.height = y + t.top
+      if (t.door) {
+        const pr = t.door
         if (pr.open === true || pr.open === 'true') { b.safe = true; b.physical = false; b.openable = false } else if (pr.half === 'upper') { b.safe = true; b.physical = false } else { b.openable = true }
       }
-      if (this.walkOnly && b?.openable) b.openable = false
-      if (preclear(b)) b.safe = false // nie przechodzi przez to – usuwa
+      if (this.walkOnly && b.openable) b.openable = false
+      if (t.danger && preclear(b)) b.safe = false // nie przechodzi przez to – usuwa
       return b
+    }
+    // istoty na drodze: biblioteka składała tekst „x,y,z” dla każdego sprawdzanego kroku (kilka razy na krok).
+    // Teraz liczba z pozycji względem bota (istoty są zawsze blisko) – ten sam wynik, bez tworzenia napisów.
+    updateCollisionIndex () {
+      super.updateCollisionIndex()
+      const me = this.bot.entity && this.bot.entity.position
+      const base = this._entBase = me ? { x: Math.floor(me.x), z: Math.floor(me.z) } : { x: 0, z: 0 }
+      const idx = this._entIdx = new Map()
+      for (const k in this.entityIntersections) {
+        const [x, y, z] = k.split(',').map(Number)
+        const key = entKey(x - base.x, y, z - base.z)
+        if (key != null) idx.set(key, this.entityIntersections[k])
+      }
+    }
+    clearCollisionIndex () { super.clearCollisionIndex(); this._entIdx = null }
+    getNumEntitiesAt (pos, dx, dy, dz) {
+      if (this.allowEntityDetection === false || !pos) return 0
+      const idx = this._entIdx
+      if (!idx) return super.getNumEntitiesAt(pos, dx, dy, dz)
+      if (!idx.size) return 0
+      const key = entKey(pos.x + dx - this._entBase.x, pos.y + dy, pos.z + dz - this._entBase.z)
+      return key == null ? super.getNumEntitiesAt(pos, dx, dy, dz) : idx.get(key) ?? 0
     }
     safeToBreak (block) { return !this.walkOnly && (preclear(block) || super.safeToBreak(block)) }
     // PRZEJŚCIE PO SKOSIE: biblioteka puszcza ruch po przekątnej, gdy wolna jest tylko JEDNA strona – ciało (0,6 bloku)
@@ -49,7 +124,8 @@ function createMove (bot, world, sharedTick) {
     m.canOpenDoors = true
     m.allowParkour = false
     m.allowFreeMotion = false
-    m.allowSprinting = true
+    // 3.3 (nadzór): sprint na długich trasach zjadał resztę głodu – przy głodzie < 12 chodzi (ucieczka i tak sprintuje osobno)
+    Object.defineProperty(m, 'allowSprinting', { get: () => !(bot.food < 12), set: () => {}, configurable: true })
     m.digCost = 12 // kopanie terenu bardzo drogie -> obchodzi, wchodzi drzwiami
     m.placeCost = 4
     m.maxDropDown = 3
@@ -60,9 +136,9 @@ function createMove (bot, world, sharedTick) {
     m.blocksToAvoid.delete(reg.blocksByName.cobweb && reg.blocksByName.cobweb.id)
     for (const [n, cost] of Object.entries(DANGER)) { const b = reg.blocksByName[n]; if (b && cost === Infinity) m.blocksToAvoid.add(b.id) }
     // (sprawdzane przy każdym kroku, więc przełączenie algorytmów w zakładce „Alfa” działa od razu; 2.1 = praktycznie zakaz)
-    m.exclusionAreasStep.push((b) => { const c = b && DANGER[b.name]; return !c || c === Infinity || preclear(b) ? 0 : (U.flag('danger') ? c : 1e6) })
+    m.exclusionAreasStep.push((b) => { const c = b && DANGER[b.name]; if (c && c !== Infinity && bot.health <= 6) return 1e6; return !c || c === Infinity || preclear(b) ? 0 : (U.flag('danger') ? c : 1e6) }) // 3.3: mało HP = omijaj zawsze (bot zginął w krzaku jagód)
     // „nie wchodź do domu”: środek budowli z zakazem jest dla pathfindera nie do przejścia
-    m.exclusionAreasStep.push((b) => { if (!b || !b.position) return 0; const bd = world.buildingAt(b.position, 0); return bd && bd.noEnter ? 1e6 : 0 })
+    m.exclusionAreasStep.push((b) => !b || !b.position ? 0 : world.noEnterAt(b.position) ? 1e6 : 0)
     // rusztowanie po drodze: ziemia (i kamienie), NIGDY deski – deski to materiał domu (wstawione w ścianę/podłogę
     // wyglądały jak dom, a sprzątanie robiło potem dziury) i rusztowanie od razu widać jako „nie budowla”
     m.scafoldingBlocks = Object.values(reg.itemsByName).filter(i => SCAFFOLD_RE.test(i.name)).map(i => i.id)
@@ -90,7 +166,9 @@ function createMove (bot, world, sharedTick) {
     work: mk({ canDig: true, allow1by1towers: true }) // tylko gdy zadanie ma zgodę
   }
   bot.pathfinder.thinkTimeout = 10000
-  bot.pathfinder.tickTimeout = 35
+  // 3.4: najwyżej 15 ms szukania drogi na tick (było 35 ms = do 70% rdzenia i zacięcia ~50 ms przy każdej trudnej trasie).
+  // Sprawdzanie bloków jest teraz ~2–3× szybsze, więc trasa liczy się mniej więcej tak samo szybko jak wcześniej.
+  bot.pathfinder.tickTimeout = 15
   M.state = { moving: false, target: null, why: null }
 
   // ---------- pływanie: sprint w wodzie, bezczynnie utrzymuj się na powierzchni ----------
@@ -545,6 +623,15 @@ function createMove (bot, world, sharedTick) {
       let r = await PF(sig, goalFor(T, range), M.moves.safe, { maxMs: o.maxMs || 90000 })
       if (r.ok) { tried.push('droga'); return { ok: true, tried } }
       tried.push('droga: ' + r.why)
+      // 3.3 (nadzór): model podawał cele 14 bloków nad terenem (zła wysokość) i „idź” padało w sekundę. Brak drogi do punktu →
+      // dojdź do tego miejsca na mapie (X/Z) i uznaj, jeśli jesteś najwyżej 3 bloki w pionie od celu.
+      if (r.why === 'nie widzę drogi' && Math.hypot(T.x - me().x, T.z - me().z) > range + 1) {
+        const rx = await PF(sig, new goals.GoalNearXZ(T.x, T.z, Math.max(range, 1)), M.moves.safe, { maxMs: 60000 })
+        const dy = Math.abs(me().y - T.y)
+        tried.push('do miejsca na mapie' + (rx.ok ? ` (różnica wysokości ${Math.round(dy)})` : ': ' + rx.why))
+        if (rx.ok && dy <= 3) return { ok: true, tried }
+        if (rx.ok) r = { ok: false, why: `doszedłem nad/pod cel – różnica wysokości ${Math.round(dy)} bloków` }
+      }
       // 4) przez drzwi (do budowli albo z niej)
       const b = thereB || hereB
       if (b && (b.doors || []).length) {
@@ -575,7 +662,7 @@ function createMove (bot, world, sharedTick) {
   }
 
   M.stop = () => { try { bot.pathfinder.setGoal(null) } catch (e) {} bot.clearControlStates() }
-  M.dispose = () => { clearTimeout(afterOpen); clearInterval(doorTimer); forgetDoors?.(); bot.off('chunkColumnLoad', invalidateDoors); bot.removeListener('physicsTick', onTick) }
+  M.dispose = () => { clearTimeout(afterOpen); clearInterval(doorTimer); forgetDoors?.(); bot.off('chunkColumnLoad', invalidateDoors); bot.off('chunkColumnLoad', dropCol); bot.off('chunkColumnUnload', dropCol); bot.removeListener('physicsTick', onTick) }
   M.goals = goals
   return M
 }

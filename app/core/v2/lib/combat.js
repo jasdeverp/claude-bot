@@ -23,7 +23,7 @@ function createCombat (bot, ctx) {
 
   C.isEnemy = (e) => {
     if (!e || !e.position || e === bot.entity) return false
-    if (e.type === 'player' || e.name === 'player') return false // nigdy gracze
+    if (e.type === 'player' || e.name === 'player') return !!(e.username && C.hostile(e.username)) // gracz tylko, gdy nas atakuje (obrona)
     const n = e.name
     if (K.ALWAYS_HOSTILE.has(n)) return true
     if ((n === 'spider' || n === 'cave_spider') && bot.time && !bot.time.isDay) return true // pająki w nocy są wrogie
@@ -59,11 +59,45 @@ function createCombat (bot, ctx) {
     return best
   }
 
+  // BROŃ (zasada Piotrka): na jednego wroga siekiera (mocny cios + krytyk), chyba że wróg trzyma miecz → miecz
+  // (szybsze ciosy, nie da się go „przeczekać”); na grupę miecz (szybciej, cios obszarowy). Brak pasującej → najlepszy DPS.
+  C.pickWeapon = (target) => {
+    const items = bot.inventory.items().filter(it => K.WEAPONS[it.name] && /_(sword|axe)$|^(trident|mace)$/.test(it.name))
+    const best = (re) => items.filter(it => re.test(it.name)).sort((a, b) => K.weaponStats(b.name).dmg - K.weaponStats(a.name).dmg)[0]
+    const crowd = near(5).length
+    const foeSword = target && target.heldItem && /_sword$/.test(target.heldItem.name)
+    const want = crowd >= 2 || foeSword ? best(/_sword$/) || best(/_axe$/) : best(/_axe$/) || best(/_sword$/)
+    if (want) return want
+    let pick = null, bestDps = K.dps(null)
+    for (const it of bot.inventory.items()) { const v = K.dps(it.name); if (K.WEAPONS[it.name] && v > bestDps) { bestDps = v; pick = it } }
+    return pick
+  }
   C.equipBest = () => {
-    const items = bot.inventory.items()
-    let best = null, bestDps = K.dps(null)
-    for (const it of items) { const v = K.dps(it.name); if (K.WEAPONS[it.name] && v > bestDps) { bestDps = v; best = it } }
+    const best = C.pickWeapon(C.target)
     if (best && heldName() !== best.name) bot.equip(best, 'hand').catch(() => {})
+  }
+
+  // ---------- OBRONA PRZED GRACZAMI (właściciel nietykalny) ----------
+  // 1. cios od gracza → „mógł to być przypadek” (traktuję jako przypadek); 2. kolejny w ciągu minuty → bronię się
+  // (2 min); zabity jednym ciosem → proszę o zwrot rzeczy, odmowa/śmiech → atak. Gdy obrona wyłączona – odchodzę i ostrzegam.
+  const P = C.players = {}
+  C.hostile = (name) => { const p = P[name]; return !!(p && p.until > Date.now()) }
+  C.markHostile = (name, why) => {
+    if (!name || U.isOwner(name) || name === bot.username) return false
+    const p = P[name] = P[name] || { hits: 0 }
+    p.until = Date.now() + 120000; p.why = why
+    return true
+  }
+  C.forgive = (name) => { if (P[name]) P[name].until = 0 }
+  C.playerHit = (name) => {
+    if (!name || U.isOwner(name) || name === bot.username) return null
+    const p = P[name] = P[name] || { hits: 0 }
+    const now = Date.now()
+    if (now - (p.lastHit || 0) > 60000) p.hits = 0
+    p.hits++; p.lastHit = now
+    if (p.hits === 1) return 'accident'
+    if (ctx.selfDefense && !ctx.selfDefense()) return 'leave'
+    C.markHostile(name, 'bije mnie'); return 'defend'
   }
 
   C.engage = (e, reason) => {
@@ -368,6 +402,7 @@ function createCombat (bot, ctx) {
     const h = { by, via: direct && direct !== cause ? direct.name : null, from: src ? U.arr(new Vec3(src.x, src.y, src.z)) : null, hp: Math.round(bot.health), t: Date.now() }
     pushCap(S.hurt, h, 20)
     if (cause && C.isEnemy(cause)) S.attacker = { id: cause.id, t: C.t }
+    if (cause && cause.type === 'player' && cause.username && ctx.onPlayerHit) ctx.onPlayerHit(cause.username, C.playerHit(cause.username), cause)
     if (Date.now() - (S._emitT || 0) > 4000) { S._emitT = Date.now(); U.emit('hurt', h) }
   }
   const onHealth = () => { lastHp = bot.health }
@@ -377,7 +412,6 @@ function createCombat (bot, ctx) {
   if (cl) for (const [name, handler] of Object.entries(packets)) cl.on(name, handler)
   bot.on('health', onHealth)
   C.physics = onMove
-  if (!ctx.sharedTick) bot.on('physicsTick', onMove)
   /** Krótko dla AI i dziennika: co słyszę i co mnie ostatnio zraniło. */
   C.perception = () => {
     const now = Date.now()

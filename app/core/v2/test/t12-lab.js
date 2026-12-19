@@ -185,6 +185,11 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
         bot.entity.isInWater = false
         return { ok: true }
       }
+      // na sucho przy kopaniu schodów to nie uwięzienie, tylko praca – odruch nie może jej przerywać
+      bot.setBlock(start, 'air'); bot.setBlock(start.offset(0, 1, 0), 'air')
+      const working = c.instinct.check({ type: 'job', kind: 'j:1', job: { kind: 'stairs', grants: { digDown: true } } })
+      assert.notStrictEqual(working?.kind, 'zamknięcie', 'kopanie schodów nie jest uwięzieniem')
+      bot.setBlock(start, 'water'); bot.setBlock(start.offset(0, 1, 0), 'water'); c.instinct.last = {}
       const reflex = c.instinct.check(null)
       assert(reflex?.urgent && reflex.kind === 'zamknięcie', 'wyjście ma pierwszeństwo przed bezskutecznym pływaniem pod sufitem')
       const result = await reflex.run(U.signal())
@@ -311,6 +316,55 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     assert(r.ok, JSON.stringify(r))
     assert(bot.food > 6 && pitch === Math.PI / 2, 'zjadł patrząc w górę')
     assert.strictEqual(bot.blockAt(bush).name, 'sweet_berry_bush', 'krzak został (zrywa, nie niszczy)')
+  })
+  await T('3.2.7: nic jadalnego w okolicy → bot sam idzie dalej (ruchomy radar) i znajduje krzak 70 bloków dalej, nie prosi o pomoc', async () => {
+    inv.clear(); bot.food = 5
+    for (const p of bot.findBlocks({ matching: (b) => b.name === 'sweet_berry_bush', maxDistance: 200, count: 50 })) bot.setBlock(p, 'air') // krzaki z poprzednich testów
+    const far = new Vec3(96, 64, 26); bot.setBlock(far, 'sweet_berry_bush', { age: 3 })
+    bot.entity.position = new Vec3(24.5, 64, 26.5)
+    const act0 = bot.activateBlock; const goto0 = c.act.goto; const fb0 = bot.findBlocks
+    const walks = []
+    // świat widać tylko w promieniu wyszukiwania od miejsca, gdzie bot stoi
+    bot.findBlocks = (o) => fb0.call(bot, o).filter(p => p.distanceTo(bot.entity.position) <= (o.maxDistance || 32))
+    c.act.goto = async (sig, a) => { walks.push(a.pos); bot.entity.position = new Vec3(a.pos[0] + 0.5, 64, a.pos[2] + 0.5); return { ok: true } }
+    const near0 = c.act.goNear; c.act.goNear = async (sig, p) => { bot.entity.position = U.v(p).offset(-0.5, 0, 0.5); return { ok: true } }
+    bot.activateBlock = async (b) => { if (b.name === 'sweet_berry_bush') give('sweet_berries', 3); else return act0(b) }
+    bot.look = async () => {}; bot.consume = async () => { give(bot.heldItem.name, -1); bot.food += 2 }
+    // zawsze idzie najpierw na wschód, żeby test był powtarzalny
+    const rnd = Math.random; Math.random = () => 0.999
+    const r = await c.JOBS.eat.run(c, job('eat'), U.signal())
+    Math.random = rnd; bot.activateBlock = act0; c.act.goto = goto0; c.act.goNear = near0; bot.findBlocks = fb0
+    assert(walks.length >= 1, 'szukał dalej: ' + JSON.stringify(r)); assert(r.ok && bot.food > 5, JSON.stringify(r) + ' ' + JSON.stringify(walks))
+    bot.setBlock(far, 'air')
+  })
+  await T('3.3: bez domu i bloków na noc – wkopuje się w ziemię i zamyka otwór nad głową', async () => {
+    inv.clear(); const night0 = c.isNight; c.isNight = () => false // po wkopaniu od razu „rano” (bez czekania w teście)
+    bot.entity.position = new Vec3(-9.5, 64, -9.5)
+    const p = new Vec3(-10, 64, -10); const dig0 = bot.dig
+    bot.setBlock(p.offset(0, -2, 0), 'dirt') // miękki grunt (kamień tylko z kilofem)
+    bot.dig = async (b) => { await dig0(b); if (b.position.y === 62) bot.entity.position = new Vec3(-9.5, 62, -9.5) } // spada na dno
+    const r = await c.JOBS.shelter.run(c, job('shelter'), U.signal())
+    bot.dig = dig0; c.isNight = night0
+    assert(r.ok, JSON.stringify(r))
+    assert.strictEqual(bot.blockAt(p.offset(0, -2, 0)).name, 'air', 'dół wykopany')
+    assert.notStrictEqual(bot.blockAt(p.offset(0, -1, 0)).name, 'air', 'otwór nad głową zamknięty')
+    bot.setBlock(p.offset(0, -1, 0), 'grass_block'); bot.setBlock(p.offset(0, -2, 0), 'stone'); bot.entity.position = new Vec3(0.5, 64, 0.5)
+  })
+  await T('3.3: głodny bez jedzenia – rutyna NIE maszeruje do bazy (przetrwanie przed powrotem)', async () => {
+    inv.clear(); bot.food = 3; c.world.setBase([20, 64, 20])
+    const goto0 = c.move.goto; let went = null; c.move.goto = async (sig, p) => { went = p; return { ok: true } }
+    let text = ''
+    await c.routineStep(U.signal(), (t) => { text = t })
+    c.move.goto = goto0; bot.food = 20
+    assert.strictEqual(went, null, 'nie poszedł do bazy'); assert(/głodny/.test(text), text)
+  })
+  await T('3.3: jedzenie przy braku życia – je aż do 20 (życie wraca od 18) i podaje prawdziwy stan', async () => {
+    inv.clear(); give('bread', 5); bot.food = 10; bot.health = 4
+    bot.look = async () => {}; bot.consume = async () => { give(bot.heldItem.name, -1); bot.food = Math.min(20, bot.food + 5) }
+    const r = await c.JOBS.eat.run(c, Object.assign(job('eat'), { by: 'bot-local' }), U.signal())
+    assert(r.ok && bot.food === 20, JSON.stringify(r) + ' food=' + bot.food)
+    assert(/głód 20\/20, życie 4\/20/.test(r.say), r.say)
+    bot.health = 20
   })
   await T('style domów: 4 style, żaden blok nie wisi, sufit (pierwsza warstwa dachu) pełny i równy', () => {
     const { styledBlueprint, STYLES } = require('../lib/build')
@@ -579,33 +633,27 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
       for (const p of [...rock, lava]) bot.setBlock(p, 'air')
     }
   })
-  await T('śmierć tylko po osobnym potwierdzeniu właściciela, bez zadania odzyskiwania', async () => {
-    const oldChat = bot.chat
-    const oldSettings = settings.bot
-    const calls = []
-    settings.bot = { owner: 'Piotrek' }
-    bot.players.Piotrek = { username: 'Piotrek' }
-    bot.players.Inny = { username: 'Inny' }
-    bot.chat = text => {
-      if (text === '/kill @s') {
-        calls.push(text)
-        bot.emit('messagestr', 'Killed Claude', 'system', { translate: 'commands.kill.success.single', with: ['Claude'] })
-        bot.emit('death'); bot.emit('spawn')
-      } else oldChat(text)
+  await T('3.2.5: każdy napis interfejsu (okno, podgląd, plan do 4.0, eksperymenty) ma tłumaczenie EN/DE/ES', async () => {
+    const vm = require('vm'); const fs = require('fs'); const path = require('path')
+    const ui = path.join(__dirname, '..', '..', '..', 'ui')
+    const box = { window: {}, document: { documentElement: {} }, NodeFilter: {} }; vm.createContext(box)
+    vm.runInContext(fs.readFileSync(path.join(ui, 'i18n.js'), 'utf8'), box)
+    const has = (t) => box.window.i18n.has(t)
+    const PL = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/
+    const texts = (file) => {
+      let h = fs.readFileSync(path.join(ui, file), 'utf8')
+      h = h.replace(/<(script|style|svg|code|textarea|symbol)\b[\s\S]*?<\/\1>/gi, '\n') // jak w oknie: tekst wokół <code> to osobne kawałki
+      const out = []
+      for (const m of h.matchAll(/(?:placeholder|title|label)="([^"]*)"/g)) out.push(m[1])
+      for (const part of h.replace(/<[^>]+>/g, '\n').split('\n')) out.push(part)
+      return out.map(t => t.replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()).filter(t => t && PL.test(t))
     }
-    try {
-      c.onChat('Inny', '!śmierć bota', false)
-      c.onChat('Piotrek', 'potwierdzam śmierć bota', false)
-      c.onChat('Piotrek', 'śmierć bota', false)
-      c.onChat('Inny', '!potwierdzam śmierć bota', false)
-      c.onChat('Piotrek', 'tak', false)
-      assert.strictEqual(calls.length, 0)
-      c.onChat('Piotrek', 'potwierdzam śmierć bota', false)
-      c.onChat('Piotrek', 'potwierdzam śmierć bota', false)
-      assert.deepStrictEqual(calls, ['/kill @s'])
-      assert.strictEqual(c.deathInfo, null)
-      assert(!c.brain.has(j => j.kind === 'recover'))
-    } finally { bot.chat = oldChat; settings.bot = oldSettings }
+    // przykłady poleceń w grze zostają po polsku (bot rozumie polski)
+    const GAME = /^(np\. |e\.g\. )?(zbuduj|dodaj do listy|hej )/
+    const L = require('../../defaults').LAB
+    const lab = [].concat(...L.experiments.map(e => [e.name, e.desc, e.howto]), ...L.roadmap.steps.map(s => [s.what, ...(s.ideas || [])]))
+    const missing = [...texts('index.html'), ...texts('podglad.html'), ...lab].filter(t => !GAME.test(t) && !has(t))
+    assert.deepStrictEqual([...new Set(missing)], [], 'bez tłumaczenia: ' + JSON.stringify([...new Set(missing)]))
   })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)

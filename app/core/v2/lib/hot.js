@@ -10,7 +10,7 @@ const path = require('path')
 const U = require('./util')
 
 function createHot (ctx) {
-  // wtyczki wbudowane (obok rdzenia) + wtyczki dopisane w grze (~/ClaudeBotBridge/wtyczki – przeżywają aktualizacje)
+  // wtyczki wbudowane (obok rdzenia) + wtyczki dopisane w grze (~/CraftmateBridge/wtyczki – przeżywają aktualizacje)
   const BUILTIN = path.join(__dirname, '..', 'plugins')
   const PLUG = path.join(U.BRIDGE, 'wtyczki')
   fs.mkdirSync(PLUG, { recursive: true })
@@ -46,7 +46,7 @@ function createHot (ctx) {
   const watchers = []
   const watch = (dir, fn) => { try { watchers.push(fs.watch(dir, (ev, f) => { if (!f || !f.endsWith('.js')) return; clearTimeout(timers[dir + f]); timers[dir + f] = setTimeout(() => fn(f), 400) }).on('error', e => U.log('watch: ' + e.message))) } catch (e) { U.log('watch ' + dir + ': ' + e.message) } }
   watch(PLUG, load)
-  // tryb dewelopera: rdzeń w ~/ClaudeBotBridge/kod – zmiana pliku = bot przeładowuje się, gdy nic nie robi
+  // tryb dewelopera: rdzeń w ~/CraftmateBridge/kod – zmiana pliku = bot przeładowuje się, gdy nic nie robi
   if (ctx.devMode) { watch(__dirname, (f) => { coreChanged = 'lib/' + f }); watch(BUILTIN, load) }
   const t = setInterval(() => {
     for (const p of Object.values(plugins)) if (p.tick) { try { p.tick() } catch (e) {} }
