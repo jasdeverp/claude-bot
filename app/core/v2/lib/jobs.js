@@ -70,13 +70,19 @@ J.escapeUp = {
 J.eat = {
   label: () => 'jem',
   run: async (ctx, job, sig) => {
+    const bot = () => ctx.bot
     let r = await ctx.act.eat(sig, { urgent: job.args.urgent })
     if (!r.ok && /nie mam nic do jedzenia/.test(r.why) && U.flag('food')) { // problem: brak jedzenia → rozwiązanie: zdobądź
       const g = await getFood(ctx, job, sig)
       if (!g.ok) return { ok: false, why: 'nie mam jedzenia i nie dałem rady zdobyć: ' + g.why }
       r = await ctx.act.eat(sig, { urgent: job.args.urgent })
     }
-    return r.ok ? { ok: true, say: job.by === 'bot-local' ? 'Zjadłem ' + (r.ate || '') + '.' : null } : r
+    // 3.3 (nadzór): bot z 1 HP i głodem 15 mówił „najedzony”, a życie odnawia się dopiero od głodu 18 → przy braku życia jedz do 20
+    const want = bot().health < 20 ? 20 : 15
+    for (let n = 0; r.ok && n < 6 && bot().food < want; n++) { const more = await ctx.act.eat(sig, { urgent: job.args.urgent, noChest: true }); if (!more.ok) break }
+    if (!r.ok) return r
+    const st = `głód ${bot().food}/20, życie ${Math.round(bot().health)}/20`
+    return { ok: true, say: job.by === 'bot-local' ? 'Zjadłem ' + (r.ate || '') + ' (' + st + ').' : null, result: { food: bot().food, hp: Math.round(bot().health) } }
   }
 }
 // ZDOBYWANIE JEDZENIA – po kolei od najprostszego: krzaki jagód → chleb z pszenicy → dojrzałe uprawy (marchew, ziemniaki,
@@ -97,7 +103,7 @@ async function getFood (ctx, job, sig) {
   // jedna runda szukania w promieniu r wokół miejsca, gdzie bot teraz stoi
   async function round (r) {
     // a) dojrzałe krzaki jagód: zrywanie (prawy klik), krzak zostaje
-    for (const p of bot.findBlocks({ matching: (b) => b.name === 'sweet_berry_bush' && (b.getProperties().age || 0) >= 2, maxDistance: r, count: 6 })) {
+    for (const p of bot.findBlocks({ matching: bot.registry.blocksByName.sweet_berry_bush?.id ?? -1, useExtraInfo: b => (b.getProperties().age || 0) >= 2, maxDistance: r, count: 6 })) {
       U.check(sig); ctx.brain.step('zrywam jagody'); tried.add('jagody')
       const b = bot.blockAt(p); if (!b) continue
       if (!(await act.goNear(sig, p)).ok) continue
@@ -105,7 +111,7 @@ async function getFood (ctx, job, sig) {
       if (enough()) return true
     }
     // b) dojrzałe uprawy (też w wioskach) – zbiór i od razu zasianie z powrotem
-    const ripe = bot.findBlocks({ matching: (b) => CROPS[b.name] && (b.getProperties().age || 0) >= CROPS[b.name].age, maxDistance: r, count: 12 })
+    const ripe = bot.findBlocks({ matching: Object.keys(CROPS).map(n => bot.registry.blocksByName[n]?.id).filter(Number.isInteger), useExtraInfo: b => (b.getProperties().age || 0) >= CROPS[b.name].age, maxDistance: r, count: 12 })
     for (const p of ripe) {
       U.check(sig); const b = bot.blockAt(p); if (!b || !CROPS[b.name]) continue
       ctx.brain.step('zbieram ' + b.name); tried.add('uprawy')
@@ -138,6 +144,18 @@ async function getFood (ctx, job, sig) {
   if (await round(32)) return { ok: true }
   // e) własne pole
   if (world.places().farm) { ctx.brain.step('zbieram z pola'); tried.add('pole'); await ctx.JOBS.farm.run(ctx, Object.assign({}, job, { args: { harvest: true }, cp: {} }), sig).catch(() => {}); await bread(); if (edible() > start) return { ok: true } }
+  // e2) 3.3 (nadzór): krowy 50–60 bloków dalej były widoczne, a bot szedł losowo w drugą stronę – najpierw idź do zwierząt, które już widać
+  for (let n = 0; n < 2; n++) {
+    U.check(sig)
+    const all = Object.values(bot.entities).filter(e => FOOD_ANIMAL.test(e.name || '') && e.position.distanceTo(bot.entity.position) < 128)
+    const seen = all.filter(e => all.filter(x => x.name === e.name).length >= 3 && !nearFence(e.position) && !world.buildingAt(e.position, 1))
+      .sort((x, y) => x.position.distanceTo(bot.entity.position) - y.position.distanceTo(bot.entity.position))[0]
+    if (!seen) break
+    ctx.brain.step('idę do zwierząt, które widzę: ' + seen.name); tried.add('zwierzęta w zasięgu wzroku')
+    const t = seen.position.floored()
+    await act.goto(sig, { pos: [t.x, t.y, t.z], range: 6 }, job).catch(() => {})
+    if (await round(32)) return { ok: true }
+  }
   // f) ruchomy radar: idź w nowe strony coraz dalej i szukaj od nowa (zwierzęta widać dopiero z bliska)
   const home = bot.entity.position.clone()
   const dirs = [0, 1, 2, 3, 4, 5, 6, 7].map(i => i * Math.PI / 4).sort(() => Math.random() - 0.5)
@@ -419,6 +437,28 @@ async function removeScaffold (ctx, job, sig) {
 }
 
 // ---------- SCHRONIENIE NA NOC: słaby (bez broni i zbroi) i bez łóżka – jak gracz: do domu albo budka 1×1 do rana ----------
+// schronienie bez niczego: dół 1×2 w naturalnym gruncie (ściany z ziemi/kamienia dookoła), otwór zamknięty wykopanym blokiem
+const SOFT = /^(dirt|grass_block|coarse_dirt|podzol|rooted_dirt|mud|sand|red_sand|gravel|clay|snow_block)$/
+const ROCK = /^(stone|deepslate|andesite|diorite|granite|tuff)$/
+async function digIn (ctx, job, sig) {
+  const { bot, act } = ctx
+  const p = bot.entity.position.floored()
+  const at = (q) => bot.blockAt(q)
+  const solid = (q) => { const b = at(q); return !!b && b.boundingBox === 'block' && !/lava|water/.test(b.name) }
+  const holes = [p.offset(0, -1, 0), p.offset(0, -2, 0)]
+  const sidesOk = holes.every(h => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => solid(h.offset(dx, 0, dz))))
+  const pick = !!act.findItem(/_pickaxe$/) // kamień tylko z kilofem (bez niego bot utknąłby w połowie dołu)
+  if (!holes.every(h => { const b = at(h); return b && (SOFT.test(b.name) || (pick && ROCK.test(b.name))) }) || !solid(p.offset(0, -3, 0)) || !sidesOk) return false
+  ctx.brain.step('wkopuję się w ziemię na noc')
+  for (const h of holes) { U.check(sig); const r = await act.dig(sig, { pos: U.arr(h), grants: { digDown: true } }, Object.assign({}, job, { grants: { digDown: true } })).catch(e => ({ ok: false, why: e.message })); if (!r.ok) { U.log('wkopanie: ' + r.why); return false } }
+  await U.wait(sig, 700) // spadnij na dno
+  const item = act.findItem(/^(dirt|cobblestone|cobbled_deepslate|sand|red_sand|gravel|andesite|diorite|granite|tuff|netherrack)$/)
+  if (!item) return false
+  const top = p.offset(0, -1, 0) // otwór nad głową (bot stoi 2 niżej)
+  await act.place(sig, { pos: U.arr(top), item: item.name, tag: 'temp' }, job).catch(() => {})
+  return solid(top)
+}
+
 J.shelter = {
   label: () => 'chowam się na noc',
   run: async (ctx, job, sig) => {
@@ -448,7 +488,9 @@ J.shelter = {
         inside = cells.every(q => { const b = bot.blockAt(q); return b && b.boundingBox === 'block' })
       }
     }
-    if (!inside) return { ok: false, why: 'nie mam domu w pobliżu ani bloków na budkę – trzymam się blisko i bronię' }
+    // 3) 3.3 (nadzór): bez domu i bez bloków – wkop się w ziemię: 2 bloki w dół i zamknij otwór nad głową wykopaną ziemią
+    if (!inside) inside = await digIn(ctx, job, sig)
+    if (!inside) return { ok: false, why: 'nie mam domu w pobliżu, bloków na budkę ani miękkiego gruntu do wkopania – trzymam się blisko i bronię' }
     // 3) do rana: siedzę, jem, gdy trzeba
     ctx.brain.step('czekam do rana w schronieniu')
     while (ctx.isNight()) { U.check(sig); await U.wait(sig, 3000); if (bot.health < 12 && bot.food < 18) await act.eat(sig, {}).catch(() => {}) }
@@ -648,7 +690,7 @@ J.farm = {
     const P = world.places()
     const center = job.args.pos ? U.v(job.args.pos) : P.farm ? U.v(P.farm) : (world.base() || bot.entity.position)
     if (bot.entity.position.distanceTo(center) > 24) await ctx.move.goto(sig, center, 4)
-    const water = bot.findBlock({ matching: (b) => b.name === 'water', maxDistance: 20, point: center })
+    const water = bot.findBlock({ matching: bot.registry.blocksByName.water?.id ?? -1, maxDistance: 20, point: center })
     if (!water && !job.args.harvest) return { ok: false, why: 'nie widzę wody w pobliżu — pole musi być przy wodzie' }
     if (!P.farm) { P.farm = U.arr(water.position); store.mark('miejsca') }
     const W = water ? water.position : center
@@ -657,13 +699,13 @@ J.farm = {
     let harvested = 0, planted = 0, tilled = 0
     // 1) całe pole (do 14 bloków od pola): zbiór dojrzałej (age 7) + sadzenie od razu; puste grządki obsiewa
     const onField = (p) => p.distanceTo(F) <= 14
-    for (const p of bot.findBlocks({ matching: (b) => b.name === 'wheat' && b.getProperties().age === 7, maxDistance: 20, count: 300, point: F }).filter(onField).sort((a, b) => a.distanceTo(bot.entity.position) - b.distanceTo(bot.entity.position))) {
+    for (const p of bot.findBlocks({ matching: bot.registry.blocksByName.wheat?.id ?? -1, useExtraInfo: b => b.getProperties().age === 7, maxDistance: 20, count: 300, point: F }).filter(onField).sort((a, b) => a.distanceTo(bot.entity.position) - b.distanceTo(bot.entity.position))) {
       U.check(sig)
       const r = await act.dig(sig, { pos: U.arr(p), collect: false }, job); if (r.ok) harvested++
       if (act.count('wheat_seeds')) { const r2 = await act.place(sig, { pos: U.arr(p), item: 'wheat_seeds', tag: 'pole' }, job); if (r2.ok) planted++ }
       if (harvested % 8 === 0) await act.pickup(sig, { near: U.arr(p), radius: 8, maxMs: 6000 })
     }
-    for (const p of bot.findBlocks({ matching: (b) => b.name === 'farmland', maxDistance: 20, count: 300, point: F }).filter(onField)) {
+    for (const p of bot.findBlocks({ matching: bot.registry.blocksByName.farmland?.id ?? -1, maxDistance: 20, count: 300, point: F }).filter(onField)) {
       U.check(sig); if (!act.count('wheat_seeds')) break
       const u = bot.blockAt(p.offset(0, 1, 0)); if (!u || u.name !== 'air') continue
       const r2 = await act.place(sig, { pos: U.arr(p.offset(0, 1, 0)), item: 'wheat_seeds', tag: 'pole' }, job); if (r2.ok) planted++

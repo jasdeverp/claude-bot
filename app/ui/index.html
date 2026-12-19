@@ -293,6 +293,17 @@
 </section>
   <section class="tab" id="tab-lab">
 <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-flask"></use></svg></div><div><h1>Alfa</h1><p class="muted">Eksperymenty, tryb dewelopera i droga do 4.0</p></div></header>
+<div>
+<details id="perf" class="card wide">
+  <summary class="card-title" style="cursor:pointer">Wydajność</summary>
+  <p id="perf-info" class="muted">Połącz bota z serwerem i poczekaj 5 sekund na pomiar.</p>
+  <table style="width:100%;text-align:right;font-variant-numeric:tabular-nums" id="perf-table" hidden>
+    <thead><tr><th style="text-align:left">Moduł</th><th>Wywołania</th><th>ms / wywołanie</th><th>ms / s</th><th>Szczyt ms / s</th></tr></thead>
+    <tbody id="perf-rows"></tbody>
+  </table>
+  <p class="muted">Szczyt to najwyższa średnia z 5 s od połączenia. Pomiar obejmuje pracę synchroniczną.</p>
+</details>
+</div>
 <div class="card wide">
 <div class="card-title">Droga do 4.0 <span class="muted right" id="road-count"></span></div>
 <div class="road-big"><i id="road-big"></i></div>

@@ -109,6 +109,7 @@ function createActions (ctx) {
       .flatMap(([x, z]) => [0, -1, 1].map(y => target.offset(x, y, z)))
       .filter(p => move.fits(p) && bot.entity.position.distanceTo(p) > 1)
       .sort((a, b) => a.distanceTo(bot.entity.position) - b.distanceTo(bot.entity.position))
+    if (!candidates.length) return fail(bot.blockAt(target) ? 'wokół celu nie ma gdzie stanąć' : 'cel jest poza widocznym terenem – nie zgaduję dojścia z boku')
     for (const pos of candidates.slice(0, 3)) {
       U.check(sig)
       const r = await move.goto(sig, pos, 0, { noCrumbs: true, maxMs: 12000 })
@@ -131,7 +132,7 @@ function createActions (ctx) {
       if (escape.ok && escape.climbed) r = await move.goto(sig, a.pos, range, options)
     }
     const note = escape && !escape.ok ? ' · wyjście: ' + escape.why : ''
-    return r.ok ? { ok: true, pos: U.arr(bot.entity.position) } : fail((r.why || 'nie doszedłem') + note,
+    return r.ok ? { ok: true, pos: U.arr(bot.entity.position) } : fail((r.why || (r.tried && r.tried.length ? r.tried[r.tried.length - 1] : 'nie doszedłem')) + note,
       { tried: r.tried, blocked: !options.walkOnly ? { kind: 'route', pos: U.arr(U.v(a.pos).floored()), range } : undefined })
   }
 
@@ -984,7 +985,12 @@ function createActions (ctx) {
     U.check(sig)
     const before = bot.food
     const watch = sig && setInterval(() => { if (sig.aborted && bot.usingHeldItem) bot.deactivateItem() }, 50)
-    try { await bot.consume() } catch (e) { U.check(sig); throw new Error('nie zjadłem: ' + e.message) } finally {
+    try { await bot.consume() } catch (e) {
+      U.check(sig)
+      // 3.3 (nadzór): „Promise timed out” przy jedzeniu – druga próba z ponownym wzięciem do ręki
+      await U.sleep(300); await bot.equip(food, 'hand').catch(() => {})
+      try { await bot.consume() } catch (e2) { U.check(sig); throw new Error('nie zjadłem: ' + e2.message) }
+    } finally {
       if (watch) clearInterval(watch)
     }
     U.check(sig)

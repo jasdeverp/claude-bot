@@ -13,7 +13,7 @@ const DANGER = { lava: Infinity, fire: Infinity, soul_fire: Infinity, campfire: 
 const BREAKABLE_DANGER_RE = /^(sweet_berry_bush|cobweb|wither_rose)$/
 const SCAFFOLD_RE = /^(dirt|coarse_dirt|cobblestone|cobbled_deepslate|netherrack|andesite|diorite|granite|tuff)$/
 
-function createMove (bot, world) {
+function createMove (bot, world, sharedTick) {
   const reg = bot.registry
   const doorIds = new Set(Object.values(reg.blocksByName).filter(b => world.isOpenableDoor(b.name)).map(b => b.id))
 
@@ -49,7 +49,8 @@ function createMove (bot, world) {
     m.canOpenDoors = true
     m.allowParkour = false
     m.allowFreeMotion = false
-    m.allowSprinting = true
+    // 3.3 (nadzór): sprint na długich trasach zjadał resztę głodu – przy głodzie < 12 chodzi (ucieczka i tak sprintuje osobno)
+    Object.defineProperty(m, 'allowSprinting', { get: () => !(bot.food < 12), set: () => {}, configurable: true })
     m.digCost = 12 // kopanie terenu bardzo drogie -> obchodzi, wchodzi drzwiami
     m.placeCost = 4
     m.maxDropDown = 3
@@ -60,7 +61,7 @@ function createMove (bot, world) {
     m.blocksToAvoid.delete(reg.blocksByName.cobweb && reg.blocksByName.cobweb.id)
     for (const [n, cost] of Object.entries(DANGER)) { const b = reg.blocksByName[n]; if (b && cost === Infinity) m.blocksToAvoid.add(b.id) }
     // (sprawdzane przy każdym kroku, więc przełączenie algorytmów w zakładce „Alfa” działa od razu; 2.1 = praktycznie zakaz)
-    m.exclusionAreasStep.push((b) => { const c = b && DANGER[b.name]; return !c || c === Infinity || preclear(b) ? 0 : (U.flag('danger') ? c : 1e6) })
+    m.exclusionAreasStep.push((b) => { const c = b && DANGER[b.name]; if (c && c !== Infinity && bot.health <= 6) return 1e6; return !c || c === Infinity || preclear(b) ? 0 : (U.flag('danger') ? c : 1e6) }) // 3.3: mało HP = omijaj zawsze (bot zginął w krzaku jagód)
     // „nie wchodź do domu”: środek budowli z zakazem jest dla pathfindera nie do przejścia
     m.exclusionAreasStep.push((b) => { if (!b || !b.position) return 0; const bd = world.buildingAt(b.position, 0); return bd && bd.noEnter ? 1e6 : 0 })
     // rusztowanie po drodze: ziemia (i kamienie), NIGDY deski – deski to materiał domu (wstawione w ścianę/podłogę
@@ -94,33 +95,48 @@ function createMove (bot, world) {
   M.state = { moving: false, target: null, why: null }
 
   // ---------- pływanie: sprint w wodzie, bezczynnie utrzymuj się na powierzchni ----------
-  const onTick = () => {
+  const onTick = (headName) => {
     const e = bot.entity; if (!e) return
-    const head = bot.blockAt(e.position.offset(0, 1, 0))
-    const inWater = e.isInWater || (head && head.name === 'water')
+    const inWater = e.isInWater || (headName === undefined ? bot.blockAt(e.position.offset(0, 1, 0))?.name : headName) === 'water'
     if (inWater) {
       if (bot.getControlState('forward')) bot.setControlState('sprint', true)
       if (!bot.pathfinder.isMoving() && !M.diving) bot.setControlState('jump', true)
       M._swim = true
     } else if (M._swim) { M._swim = false; if (!bot.pathfinder.isMoving()) bot.setControlState('jump', false) }
   }
-  bot.on('physicsTick', onTick)
+  M.physics = onTick
+  if (!sharedTick) bot.on('physicsTick', onTick)
 
   // ---------- zamykanie drzwi za sobą ----------
+  let afterOpen
   const doorWatch = new Map() // klucz -> {closedSeen, openedByMe, t, pos}
   // drzwi otwarte przez bota (także przez pathfinder) – zapamiętaj, żeby na pewno zamknąć za sobą
   if (bot.activateBlock && !bot.activateBlock.__doors) {
     const origA = bot.activateBlock.bind(bot)
     const wa = async (b, ...rest) => {
       try { if (b && doorIds.has(b.type)) { const pr = b.getProperties(); const base = pr.half === 'upper' ? b.position.offset(0, -1, 0) : b.position; if (!pr.open) doorWatch.set(U.key(base), { pos: base, t: Date.now(), closedSeen: true, openedByMe: true, byMe: true }) } } catch (e) {}
+      if (sharedTick && doorWatch.size && !afterOpen) {
+        afterOpen = setTimeout(() => { afterOpen = null; M.doors(Date.now()) }, doorInterval)
+      }
       return origA(b, ...rest)
     }
     wa.__doors = true; bot.activateBlock = wa
   }
-  const doorTimer = setInterval(() => {
+  let doorOrigin, nearbyDoors, nextCheck = 0
+  const invalidateDoors = () => { doorOrigin = null }
+  const forgetDoors = world.onBlockChanged?.(p => {
+    if (doorOrigin && p.distanceTo(doorOrigin) <= 5) invalidateDoors()
+  })
+  bot.on('chunkColumnLoad', invalidateDoors)
+  function checkDoors () {
     if (!bot.entity || M.handsBusy) return
     const me = bot.entity.position
-    for (const p of bot.findBlocks({ matching: [...doorIds], maxDistance: 3, count: 6 })) {
+    if (!doorOrigin || !me.equals(doorOrigin) || Date.now() >= nextCheck) {
+      nearbyDoors = bot.findBlocks({ matching: [...doorIds], maxDistance: 3, count: 6 })
+      doorOrigin = me.clone()
+      nextCheck = Date.now() + (nearbyDoors.length ? 3000 : 15000)
+    }
+    for (const p of nearbyDoors) {
       const bl = bot.blockAt(p); if (!bl) continue
       const pr = bl.getProperties(); if (pr.half === 'upper') continue
       const k = U.key(p); const w = doorWatch.get(k) || { pos: p, t: Date.now() }
@@ -141,7 +157,17 @@ function createMove (bot, world) {
         if (work) { doorWatch.delete(k); work.catch(() => {}) }
       }
     }
-  }, U.flag('doors') ? 150 : 300)
+  }
+  const doorInterval = U.flag('doors') ? 150 : 300
+  let nextDoorTick = 0
+  M.doors = now => {
+    if (now < nextDoorTick) return
+    nextDoorTick = now + doorInterval
+    if (!doorWatch.size && doorOrigin && bot.entity?.position.equals(doorOrigin) && now < nextCheck) return
+    if (M.prof) M.prof.measure('Drzwi', checkDoors)
+    else checkDoors()
+  }
+  const doorTimer = sharedTick ? null : setInterval(checkDoors, doorInterval)
   const ownerNear = (p, r) => Object.values(bot.players).some(pl => pl.entity && pl.username !== bot.username && pl.entity.position.distanceTo(p.offset(0.5, 0, 0.5)) < r)
 
   // ---------- CIAŁO 2 bloki wysokości: jedna miara „czy się tu zmieszczę” dla całego bota ----------
@@ -520,6 +546,15 @@ function createMove (bot, world) {
       let r = await PF(sig, goalFor(T, range), M.moves.safe, { maxMs: o.maxMs || 90000 })
       if (r.ok) { tried.push('droga'); return { ok: true, tried } }
       tried.push('droga: ' + r.why)
+      // 3.3 (nadzór): model podawał cele 14 bloków nad terenem (zła wysokość) i „idź” padało w sekundę. Brak drogi do punktu →
+      // dojdź do tego miejsca na mapie (X/Z) i uznaj, jeśli jesteś najwyżej 3 bloki w pionie od celu.
+      if (r.why === 'nie widzę drogi' && Math.hypot(T.x - me().x, T.z - me().z) > range + 1) {
+        const rx = await PF(sig, new goals.GoalNearXZ(T.x, T.z, Math.max(range, 1)), M.moves.safe, { maxMs: 60000 })
+        const dy = Math.abs(me().y - T.y)
+        tried.push('do miejsca na mapie' + (rx.ok ? ` (różnica wysokości ${Math.round(dy)})` : ': ' + rx.why))
+        if (rx.ok && dy <= 3) return { ok: true, tried }
+        if (rx.ok) r = { ok: false, why: `doszedłem nad/pod cel – różnica wysokości ${Math.round(dy)} bloków` }
+      }
       // 4) przez drzwi (do budowli albo z niej)
       const b = thereB || hereB
       if (b && (b.doors || []).length) {
@@ -550,7 +585,7 @@ function createMove (bot, world) {
   }
 
   M.stop = () => { try { bot.pathfinder.setGoal(null) } catch (e) {} bot.clearControlStates() }
-  M.dispose = () => { clearInterval(doorTimer); bot.removeListener('physicsTick', onTick) }
+  M.dispose = () => { clearTimeout(afterOpen); clearInterval(doorTimer); forgetDoors?.(); bot.off('chunkColumnLoad', invalidateDoors); bot.removeListener('physicsTick', onTick) }
   M.goals = goals
   return M
 }

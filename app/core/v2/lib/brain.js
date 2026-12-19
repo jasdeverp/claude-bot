@@ -71,6 +71,8 @@ function createBrain (ctx) {
   const S = store.get('zadania', () => ({ jobs: [], hist: [], nextId: 1 }))
   // po restarcie: to, co trwało, jest wstrzymane (wznowi się samo)
   for (const j of S.jobs) if (j.status === 'trwa') j.status = 'wstrzymane'
+  // 3.3: polecenia chwili (czekaj, chodź, za mną) nie wracają po restarcie – nadzór: bot z 1 HP stał w starym „czekam tutaj”
+  S.jobs = S.jobs.filter(j => !(j.status === 'wstrzymane' && /^(wait|come|follow)$/.test(j.kind)))
   const save = () => store.mark('zadania')
   const B = { cur: null, lastFail: null, stepText: null, stepT: 0, lastFailSay: {} }
   // komunikaty o stanie (przed / w trakcie / po zadaniu) – ustawienie „Zachowanie → meldunki”, domyślnie włączone
@@ -191,12 +193,13 @@ function createBrain (ctx) {
   const instinct = ctx.instinct
   let kickT = null
   const kick = () => { if (stopped) return; clearTimeout(kickT); kickT = setTimeout(() => tick().catch(e => U.log('brain: ' + (e.stack || e.message))), 0) }
-  async function tick () {
+  function tick () { return ctx.prof ? ctx.prof.measure('Mózg', decide) : decide() }
+  async function decide () {
     if (stopped || switching || !bot.entity || bot.isAlive === false) return
     // potwierdzenia, które wiszą za długo
     for (const j of S.jobs) if (j.status === 'pyta' && Date.now() - j.askT > 180000) { endJob(j, 'anulowane', 'brak odpowiedzi na pytanie'); chat.say('Nie dostałem odpowiedzi — nie robię: ' + j.label + '.', { to: j.for }) }
     let want = null
-    const currentReflex = instinct && instinct.check(B.cur)
+    const currentReflex = instinct && (ctx.prof ? ctx.prof.measure('Instynkt', () => instinct.check(B.cur)) : instinct.check(B.cur))
     const r = currentReflex?.urgent ? currentReflex : pendingReflex || currentReflex
     if (r) want = { type: 'reflex', key: 'r:' + r.kind, label: r.label, run: r.run, kind: r.kind }
     else {
@@ -398,10 +401,28 @@ function createBrain (ctx) {
     }
   }
 
-  const timer = setInterval(() => tick().catch(e => U.log('brain: ' + (e.stack || e.message))), 200)
+  // Spokojny postój bez innych istot. Nowe zadania nadal budzą mózg przez kick().
+  let lastCheck = 0, lastPos
+  const poll = () => {
+    const e = bot.entity
+    if (!e || stopped) return
+    const now = Date.now()
+    if (B.cur?.type === 'routine' && !B.cur.done && !pendingReflex && !S.jobs.length &&
+        now - lastCheck < 950 && lastPos?.equals(e.position) && e.onGround &&
+        !e.onFire && !e.isInWater && !e.isInLava && (bot.oxygenLevel ?? 20) >= 20 && bot.health >= 20 && bot.food >= 15 &&
+        !bot.isSleeping && !Object.values(bot.entities).some(other => other !== e)) return
+    lastCheck = now
+    lastPos = e.position.clone()
+    tick().catch(e => U.log('brain: ' + (e.stack || e.message)))
+  }
+  const wake = () => { lastCheck = 0 }
+  const off = ctx.world?.onBlockChanged?.(p => {
+    if (bot.entity && p.distanceTo(bot.entity.position) <= 6) wake()
+  })
+  const timer = setInterval(poll, 200)
   B.stop = () => {
     stopped = true
-    clearTimeout(kickT); clearInterval(timer)
+    off?.(); clearTimeout(kickT); clearInterval(timer)
     if (B.cur && !B.cur.done) { B.cur.sig.abort('wyłączam się'); move.stop() }
     ctx.channels?.stop()
   }

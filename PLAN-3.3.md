@@ -1,5 +1,7 @@
 # Plan: Craftmate 3.3 – Optymalizacja
 
+**Status: wydane w 3.3.0** – optymalizacja od jasdeverp (PR #9) + naprawy przetrwania z testu na prawdziwej grze.
+
 **Status:** następna (potwierdzona). Kolejność może się zmienić, cel nie.
 **Zasada:** najpierw zmierzyć, potem przyspieszyć. Bez zmian w zachowaniu bota – ten sam bot, tylko lżejszy.
 Każda zmiana ma test, który pokazuje „przed / po”.

@@ -1,8 +1,10 @@
 'use strict'
-// Po spakowaniu: zostaw w minecraft-data tylko dane dla Minecrafta 26.1.x (aplikacja chudnie z ~770 MB do ~290 MB).
+// Po spakowaniu usuń zbędne dane i pliki deweloperskie.
 const fs = require('fs')
 const path = require('path')
 const app = process.argv[2]
+const modules = path.join(app, 'Contents/Resources/app/node_modules')
+if (fs.lstatSync(modules).isSymbolicLink()) throw Error('Oczekiwano kopii node_modules')
 const base = path.join(app, 'Contents/Resources/app/node_modules/minecraft-data/minecraft-data/data')
 const dp = JSON.parse(fs.readFileSync(path.join(base, 'dataPaths.json'), 'utf8'))
 // Wersje obsługiwane przez Mineflayera (1.8–26.1) – bot działa na prawie każdym serwerze. Reszta to zbędne dane.
@@ -20,3 +22,21 @@ for (const d of fs.readdirSync(path.join(base, 'bedrock'))) {
   if (d !== 'common') fs.rmSync(path.join(base, 'bedrock', d), { recursive: true }) // bedrock/common jest wymagane przy starcie
 }
 console.log(`minecraft-data: usunięto ${removed} folderów, zostało ${keep.size} (wersje ${VERSIONS[0]}–${VERSIONS[VERSIONS.length - 1]})`)
+
+// Tylko paczka produkcyjna. Zostaw pliki licencji, kod CommonJS i wszystkie obsługiwane wersje gry.
+for (const part of ['src', 'dist/bundles', 'dist/esm', 'dist/esm5', 'dist/types']) {
+  fs.rmSync(path.join(modules, 'rxjs', part), { recursive: true, force: true })
+}
+function compact (dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name)
+    if (entry.isDirectory()) compact(file)
+    else if (entry.isFile() && /\.(js\.map|d\.ts|d\.ts\.map)$/.test(entry.name)) fs.unlinkSync(file)
+    else if (entry.isFile() && file.startsWith(base + path.sep) && file.endsWith('.json')) {
+      const raw = fs.readFileSync(file, 'utf8')
+      const data = JSON.stringify(JSON.parse(raw))
+      if (data.length < raw.length) fs.writeFileSync(file, data)
+    }
+  }
+}
+compact(modules)

@@ -277,7 +277,7 @@ $('btn-pull-model').onclick = () => pull($('ollamaModel').value.trim(), val('oll
 
 // moc komputera: opis + nowy polecany model od razu
 const POWER_DESC = {
-  low: 'Lżejszy polecany model, krótsza pamięć rozmowy i krótsze odpowiedzi, mniej rund myślenia, bez „myśl dłużej”. Szybciej i mniej RAM – trochę mniej mądrze.',
+  low: 'Mniejszy model i krótsze odpowiedzi. Ollama ładuje model przy pierwszym pytaniu i zwalnia go po 2 minutach bezczynności. Pierwsza odpowiedź może potrwać dłużej.',
   balanced: 'Ustawienia domyślne – dobry kompromis szybkości i mądrości.',
   high: 'Większy polecany model (jeśli zmieści się w RAM), dłuższa pamięć rozmowy i odpowiedzi, więcej rund myślenia. Mądrzej, ale wolniej i więcej RAM.'
 }
@@ -382,7 +382,27 @@ const STATE = { offline: ['Offline', 'bad'], watching: ['Czeka na Ciebie', 'warn
 const esc = (t) => String(t == null ? '' : t)
 function li (ul, text, cls) { const x = document.createElement('li'); x.textContent = text; if (cls) x.className = cls; ul.appendChild(x) }
 let lastPanel = ''
-claude.onStatus(s => {
+let perf, lastStatus
+function showPerformance () {
+  if (!$('perf').open) return
+  $('perf-table').hidden = !perf
+  $('perf-info').textContent = perf
+    ? 'CPU ' + perf.cpuPercent + '% · RAM ' + perf.rss + ' MiB · ' + perf.seconds + ' s'
+    : 'Połącz bota z serwerem i poczekaj 5 sekund na pomiar.'
+  $('perf-rows').replaceChildren()
+  for (const row of perf?.rows || []) {
+    const tr = $('perf-rows').insertRow()
+    for (const value of [row.name, row.calls, row.mean, row.rate, row.peak]) tr.insertCell().textContent = value
+    tr.cells[0].style.textAlign = 'left'
+  }
+}
+$('perf').ontoggle = showPerformance
+function renderStatus (s) {
+  perf = s.performance
+  showPerformance()
+  const statusKey = JSON.stringify({ ...s, performance: undefined })
+  if (statusKey === lastStatus) return
+  lastStatus = statusKey
   const [label, cls] = STATE[s.state] || [s.state, '']
   $('bot-state').innerHTML = `<span class="dot ${cls}"></span>${label}`
   $('side-state').textContent = label + (s.dev ? ' · DEV' : '')
@@ -435,7 +455,9 @@ claude.onStatus(s => {
   $('places').textContent = `baza: ${f(P.base)} · moje łóżko: ${f(P.beds && P.beds.mine)} · twoje łóżko: ${f(P.beds && P.beds.owner)} · skrzynie: ${P.chests || 0}` + (P.farm ? ` · pole: ${f(P.farm)}` : '') + (P.named && P.named.length ? ` · miejsca: ${P.named.join(', ')}` : '')
   const b = $('buildings'); b.innerHTML = ''
   for (const x of s.buildings || []) li(b, `${x.name} (${x.owner}${x.status ? ', ' + x.status : ''})`)
-})
+}
+claude.onStatus(renderStatus)
+claude.invoke('bot:status').then(renderStatus)
 
 $('btn-selftest').onclick = async () => {
   $('selftest').textContent = 'Sprawdzam…'
@@ -509,7 +531,7 @@ $('btn-dev-open').onclick = () => claude.invoke('dev:open')
 // formularze zgłoszeń na GitHubie: wersja i system wpisują się same (pola formularza po id)
 const ghRepo = () => (S && S.app.updateRepo) || 'piotrekkulik2014-byte/craftmate'
 const OS = /Mac/i.test(navigator.platform) ? 'macOS' : /Win/i.test(navigator.platform) ? 'Windows' : 'Linux'
-document.querySelectorAll('.gh-form').forEach(b => { b.onclick = () => { const q = new URLSearchParams({ template: b.dataset.form }); if (b.dataset.form === '1-blad.yml') { q.set('wersja', codeVersion || ''); q.set('system', OS) } claude.openUrl(`https://github.com/${ghRepo()}/issues/new?${q}`) } })
+document.querySelectorAll('.gh-form').forEach(b => { b.onclick = () => { const q = new URLSearchParams({ template: b.dataset.form }); if (b.dataset.form === '1-blad.yml') { q.set('wersja', codeVersion || ''); q.set('system', OS); if (perf) q.set('pliki', 'RAM procesu ' + perf.rss + ' MiB\n' + perf.rows.map(r => r.name + ' ' + r.rate + ' ms/s, max ' + r.peak).join('\n')) } claude.openUrl(`https://github.com/${ghRepo()}/issues/new?${q}`) } })
 $('btn-gh-issues').onclick = () => claude.openUrl(`https://github.com/${ghRepo()}/issues`)
 $('btn-bridge-files').onclick = () => claude.invoke('bridge:open')
 

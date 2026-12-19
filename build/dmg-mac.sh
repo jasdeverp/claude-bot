@@ -44,5 +44,11 @@ if [ -z "$gotowe" ]; then
   hdiutil convert "$temp_dir/hfs.dmg" -ov -format UDZO -o "$image"
   gotowe="prosty"
 fi
+# Po utworzeniu okna instalatora skompresuj cały obraz LZMA. Przy błędzie zachowaj oryginał.
+if hdiutil convert "$image" -format ULMO -o "$temp_dir/compact.dmg" &&
+   hdiutil verify "$temp_dir/compact.dmg" &&
+   [ "$(stat -f %z "$temp_dir/compact.dmg")" -lt "$(stat -f %z "$image")" ]; then
+  mv "$temp_dir/compact.dmg" "$image"
+fi
 hdiutil verify "$image"
 echo "DMG gotowy ($gotowe): $image"

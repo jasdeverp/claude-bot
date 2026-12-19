@@ -337,6 +337,35 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     assert(walks.length >= 1, 'szukał dalej: ' + JSON.stringify(r)); assert(r.ok && bot.food > 5, JSON.stringify(r) + ' ' + JSON.stringify(walks))
     bot.setBlock(far, 'air')
   })
+  await T('3.3: bez domu i bloków na noc – wkopuje się w ziemię i zamyka otwór nad głową', async () => {
+    inv.clear(); const night0 = c.isNight; c.isNight = () => false // po wkopaniu od razu „rano” (bez czekania w teście)
+    bot.entity.position = new Vec3(-9.5, 64, -9.5)
+    const p = new Vec3(-10, 64, -10); const dig0 = bot.dig
+    bot.setBlock(p.offset(0, -2, 0), 'dirt') // miękki grunt (kamień tylko z kilofem)
+    bot.dig = async (b) => { await dig0(b); if (b.position.y === 62) bot.entity.position = new Vec3(-9.5, 62, -9.5) } // spada na dno
+    const r = await c.JOBS.shelter.run(c, job('shelter'), U.signal())
+    bot.dig = dig0; c.isNight = night0
+    assert(r.ok, JSON.stringify(r))
+    assert.strictEqual(bot.blockAt(p.offset(0, -2, 0)).name, 'air', 'dół wykopany')
+    assert.notStrictEqual(bot.blockAt(p.offset(0, -1, 0)).name, 'air', 'otwór nad głową zamknięty')
+    bot.setBlock(p.offset(0, -1, 0), 'grass_block'); bot.setBlock(p.offset(0, -2, 0), 'stone'); bot.entity.position = new Vec3(0.5, 64, 0.5)
+  })
+  await T('3.3: głodny bez jedzenia – rutyna NIE maszeruje do bazy (przetrwanie przed powrotem)', async () => {
+    inv.clear(); bot.food = 3; c.world.setBase([20, 64, 20])
+    const goto0 = c.move.goto; let went = null; c.move.goto = async (sig, p) => { went = p; return { ok: true } }
+    let text = ''
+    await c.routineStep(U.signal(), (t) => { text = t })
+    c.move.goto = goto0; bot.food = 20
+    assert.strictEqual(went, null, 'nie poszedł do bazy'); assert(/głodny/.test(text), text)
+  })
+  await T('3.3: jedzenie przy braku życia – je aż do 20 (życie wraca od 18) i podaje prawdziwy stan', async () => {
+    inv.clear(); give('bread', 5); bot.food = 10; bot.health = 4
+    bot.look = async () => {}; bot.consume = async () => { give(bot.heldItem.name, -1); bot.food = Math.min(20, bot.food + 5) }
+    const r = await c.JOBS.eat.run(c, Object.assign(job('eat'), { by: 'bot-local' }), U.signal())
+    assert(r.ok && bot.food === 20, JSON.stringify(r) + ' food=' + bot.food)
+    assert(/głód 20\/20, życie 4\/20/.test(r.say), r.say)
+    bot.health = 20
+  })
   await T('style domów: 4 style, żaden blok nie wisi, sufit (pierwsza warstwa dachu) pełny i równy', () => {
     const { styledBlueprint, STYLES } = require('../lib/build')
     for (const st of Object.keys(STYLES)) for (const [W, D] of [[5, 5], [7, 6], [9, 7]]) {

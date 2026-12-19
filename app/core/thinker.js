@@ -32,13 +32,13 @@ const OLLAMA_REPLY = {
 const OLLAMA_EXAMPLES = `
 SKILLS MAP (one example each – copy the shape exactly):
 - craft:   "zrób 4 pochodnie" → {"say":"Robię pochodnie.","ops":[{"op":"do","do":"craft","item":"torch","count":4}],"done":true}
-- collect: "zbierz drewno" → {"say":"Idę po drewno.","ops":[{"op":"job","kind":"collect","args":{"count":16}}],"done":true}
-- goto:    "idź do bazy" → {"say":"Idę.","ops":[{"op":"job","kind":"goto","args":{"name":"baza"}}],"done":true}
-- build:   "zbuduj dom" → {"say":"Buduję dom.","ops":[{"op":"job","kind":"build","args":{"plan":"dom"}}],"done":true}
-- smelt:   "upiecz mięso" → {"say":"Piekę.","ops":[{"op":"do","do":"smelt","item":"cooked_beef","count":4}],"done":true}
-- find:    "gdzie jest żelazo?" → {"say":"","ops":[{"op":"query","q":"find","name":"iron_ore"}],"done":false}
-- places:  "zanieś rzeczy do bazy" (base unknown) → {"say":"","ops":[{"op":"query","q":"places"}],"done":false}
-- chat:    "jak się masz?" → {"say":"Dobrze, kopię sobie. A ty?","ops":[],"done":true}
+More ops (wrap in ops as above):
+collect wood {"op":"job","kind":"collect","args":{"count":16}}
+home {"op":"job","kind":"goto","args":{"name":"baza"}}
+build {"op":"job","kind":"build","args":{"plan":"dom"}}
+smelt {"op":"do","do":"smelt","item":"cooked_beef","count":4}
+query (done=false) {"op":"query","q":"find","name":"iron_ore"} or {"op":"query","q":"places"}
+chat {"say":"Kopię. A ty?","ops":[],"done":true}
 COMMON ERRORS → WHAT TO DO:
 - "nie mam: X" / "brakuje: X" → collect or craft X first, then repeat the step.
 - "do X potrzebuję kilofa" → craft wooden_pickaxe (or stone_pickaxe), then dig again.
@@ -81,9 +81,9 @@ function lessons (c) {
 }
 
 // UMIEJĘTNOŚCI nauczone w grze (udane plany) – gotowe wzory; pozycje były dla tamtego miejsca, trzeba je dopasować
-function skills (c) {
+function skills (c, local) {
   const K = c.store ? (c.store.get('umiejetnosci', () => ({ list: [] })).list || []) : []
-  const top = K.slice().sort((a, b) => (b.uses - a.uses) || (b.t - a.t)).slice(0, 6)
+  const top = K.slice().sort((a, b) => (b.uses - a.uses) || (b.t - a.t)).slice(0, local ? 2 : 6)
   return top.length ? 'LEARNED SKILLS (plans that worked before – reuse the shape, adapt positions):\n' + top.map(x => `- "${x.goal}" (×${x.uses}): ${JSON.stringify(x.steps).slice(0, 400)}`).join('\n') : ''
 }
 // DZIENNIK DECYZJI: sytuacja (krótko) → odpowiedź modelu → czy się udało. Z tego kiedyś douczymy mały model (Instinct++).
@@ -137,7 +137,7 @@ RULES
 ${t.enabled ? THINK_HINT[t.level] || THINK_HINT.medium : ''}
 ${cfg.ai.provider === 'ollama' ? OLLAMA_EXAMPLES : '\nKNOWLEDGE\n' + require('./v2/lib/knowledge').describe()}
 ${lessons(c)}
-${skills(c)}
+${skills(c, cfg.ai.provider === 'ollama')}
 ${cfg.ai.customPrompt ? 'Extra instructions from the owner:\n' + cfg.ai.customPrompt : ''}`
 }
 
@@ -243,15 +243,15 @@ class Thinker {
   ollamaContext (note) {
     const s = this.c.situation() || {}
     const goal = this.c.brain.brief().doing
-    const inventory = Object.entries(s.inv || {}).slice(0, 30).map(([name, count]) => count + ' ' + name)
+    const inventory = Object.entries(s.inv || {}).slice(0, 18).map(([name, count]) => count + ' ' + name)
     const coords = (pos) => Array.isArray(pos) ? pos.join(' ') : '?'
     return [
       `Cel bota: ${goal || 'brak'}`,
       `Pozycja: ${coords(s.pos)}. Życie: ${s.hp ?? '?'}. Głód: ${s.food ?? '?'}. Pora: ${s.night ? 'noc' : 'dzień'}.`,
-      `Bloki przy mnie (pod stopami, stopy, głowa): ${s.below}, ${s.feet}, ${s.head}. Budowla: ${s.in_building || 'brak'}.`,
+      `Podłoże/stopy/głowa: ${s.below}, ${s.feet}, ${s.head}. Budowla: ${s.in_building || 'brak'}.`,
       `Baza: ${coords(s.base)}. Właściciel: ${coords(s.owner?.pos)}. Wrogowie: ${(s.enemies || []).slice(0, 8).join(', ') || 'brak'}.`,
       `Ekwipunek: ${inventory.join(', ') || 'pusty'}. Użyj inv, by zobaczyć pełny ekwipunek.`,
-      'Wokół (zamiast zdjęcia): ' + describeAround(this.c),
+      'Wokół: ' + describeAround(this.c),
       note ? 'Notatka właściciela: ' + note : ''
     ].filter(Boolean).join('\n')
   }

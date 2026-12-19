@@ -48,15 +48,21 @@ function createWorld (bot, store, opts) {
   //  1. PAMIĘĆ CHUNKÓW (bloki bez patrzenia)
   // ============================================================
   const CDIR = path.join(store.dir, 'chunki')
-  const colIndex = new Map() // 'dim/cx,cz' -> seen (ms)
+  const colIndex = new Set() // dim/cx,cz
   const colCache = new Map() // klucz -> {seen, minY, height, data}
   const dirtyCols = new Set()
-  const snapQueue = []
+  const snapQueue = new Map()
+  let snapTimer, closed = false
+  function enqueue (cx, cz, delay) {
+    const dim = dimName()
+    snapQueue.set(ck(dim, cx, cz), { cx, cz, dim, ready: Date.now() + delay })
+    if (!snapTimer && !closed) snapTimer = setTimeout(drain, 250)
+  }
   const ck = (dim, cx, cz) => `${dim}/${cx},${cz}`
   try {
     for (const dim of fs.readdirSync(CDIR)) for (const f of fs.readdirSync(path.join(CDIR, dim))) {
       const m = /^(-?\d+)_(-?\d+)\.bin$/.exec(f); if (!m) continue
-      colIndex.set(ck(dim, +m[1], +m[2]), fs.statSync(path.join(CDIR, dim, f)).mtimeMs)
+      colIndex.add(ck(dim, +m[1], +m[2]))
     }
   } catch (e) {}
   const known = store.get('znane', () => ({ cols: {} })) // klucz kolumny -> {seen, n:{nazwa:[[x,y,z]]}, trees:{gatunek:n}}
@@ -73,6 +79,16 @@ function createWorld (bot, store, opts) {
     const data = new Uint16Array(raw.buffer.slice(raw.byteOffset + 16, raw.byteOffset + 16 + 512 * height))
     return { seen, minY, height, data }
   }
+
+  // Sekcje powietrza powyżej ostatniego bloku nie wymagają miejsca w pamięci.
+  // Plik CK1 zachowuje pełną wysokość, także przy ujemnym minY.
+  const air = Buffer.alloc(8192)
+  function compact (data) {
+    let end = data.length
+    while (end >= 4096 && Buffer.from(data.buffer, data.byteOffset + 2 * (end - 4096), 8192).equals(air)) end -= 4096
+    return end === data.length ? data : data.slice(0, end)
+  }
+  W.cachedBytes = () => Array.from(colCache.values()).reduce((sum, c) => sum + c.data.byteLength, 0)
 
   /** Zrób zdjęcie kolumny chunka (wszystkie bloki) i zapisz na dysku. */
   function snapshot (cx, cz) {
@@ -106,8 +122,15 @@ function createWorld (bot, store, opts) {
     }
     const seen = Date.now()
     const k = ck(dim, cx, cz)
-    colCache.set(k, { seen, minY, height, data }); trimCache()
-    colIndex.set(k, seen)
+    const packed = compact(data)
+    const previous = colCache.get(k)
+    if (previous && previous.minY === minY && previous.height === height &&
+        Buffer.from(previous.data.buffer).equals(Buffer.from(packed.buffer))) {
+      previous.seen = seen
+      return true
+    }
+    colCache.set(k, { seen, minY, height, data: packed }); trimCache()
+    colIndex.add(k)
     for (const t in trees) trees[t] = Math.max(1, Math.round(trees[t] / 5)) // ~5 kłód na drzewo
     known.cols[k] = { seen, n, trees }
     store.mark('znane')
@@ -117,18 +140,18 @@ function createWorld (bot, store, opts) {
     })
     return true
   }
-  function trimCache () { while (colCache.size > 64) colCache.delete(colCache.keys().next().value) }
+  function trimCache () { while (colCache.size > 32) colCache.delete(colCache.keys().next().value) }
   function memColumn (dim, cx, cz) {
     const k = ck(dim, cx, cz)
     let c = colCache.get(k)
     if (c) return c
     if (!colIndex.has(k)) return null
     try { c = decode(fs.readFileSync(path.join(CDIR, dim, `${cx}_${cz}.bin`))) } catch (e) { return null }
-    if (c) { colCache.set(k, c); trimCache() }
+    if (c) { c.data = compact(c.data); colCache.set(k, c); trimCache() }
     return c
   }
 
-  const onColLoad = (p) => { const cx = Math.floor(p.x / 16), cz = Math.floor(p.z / 16); setTimeout(() => snapQueue.push([cx, cz]), 1500) }
+  const onColLoad = (p) => { const cx = Math.floor(p.x / 16), cz = Math.floor(p.z / 16); enqueue(cx, cz, 1500) }
   const blockListeners = new Set()
   W.onBlockChanged = (fn) => {
     blockListeners.add(fn)
@@ -146,18 +169,31 @@ function createWorld (bot, store, opts) {
   bot.on('chunkColumnLoad', onColLoad)
   bot.on('blockUpdate', onBlockUpdate)
   // kolejka zdjęć: po 2 kolumny co 250 ms (nie blokuje gry), zmienione — co 20 s
-  let lastDirty = Date.now()
-  const snapTimer = setInterval(() => {
+  const dirtyTimer = setInterval(() => {
+    for (const k of dirtyCols) {
+      const [x, z] = k.split(',').map(Number)
+      enqueue(x, z, 0)
+    }
+    dirtyCols.clear()
+  }, 20000)
+  function drain () {
+    snapTimer = null
+    if (closed) return
     try {
-      if (!bot.entity) return
-      if (Date.now() - lastDirty > 20000) {
-        lastDirty = Date.now()
-        for (const k of dirtyCols) { const [x, z] = k.split(',').map(Number); snapQueue.push([x, z]) }
-        dirtyCols.clear()
+      let left = 2
+      const now = Date.now()
+      if (bot.entity) for (const [k, item] of snapQueue) {
+        if (item.ready > now) continue
+        snapQueue.delete(k)
+        if (item.dim !== dimName()) continue
+        const work = () => snapshot(item.cx, item.cz)
+        if (store.prof) store.prof.measure('Migawki', work)
+        else work()
+        if (!--left) break
       }
-      for (let j = 0; j < 2 && snapQueue.length; j++) { const [x, z] = snapQueue.shift(); snapshot(x, z) }
     } catch (e) { U.log('snapshot: ' + e.message) }
-  }, 250)
+    if (snapQueue.size) snapTimer = setTimeout(drain, 250)
+  }
 
   /** Blok w danym miejscu: na żywo (live:true) albo z pamięci (live:false, seen = kiedy widziany). */
   W.blockAt = (pos) => {
@@ -166,7 +202,7 @@ function createWorld (bot, store, opts) {
     if (b) return { name: b.name, stateId: b.stateId, pos: v, live: true, seen: Date.now(), block: b }
     const c = memColumn(dimName(), Math.floor(v.x / 16), Math.floor(v.z / 16))
     if (!c || v.y < c.minY || v.y >= c.minY + c.height) return null
-    const s = c.data[((v.y - c.minY) * 16 + (v.z & 15)) * 16 + (v.x & 15)]
+    const s = c.data[((v.y - c.minY) * 16 + (v.z & 15)) * 16 + (v.x & 15)] ?? 0
     let name = stateName[s] || 'unknown'
     // zmiany zapisane po dacie zdjęcia (np. przez bota) są nowsze niż pamięć chunka
     const ch = lastChange.get(U.key(v)); if (ch && ch.t > c.seen) name = ch.to
@@ -339,7 +375,7 @@ function createWorld (bot, store, opts) {
       if (W.buildingAt(p, 1)) continue
       const d = W.detectBuilding(p)
       if (!d || W.buildingAt(U.v(d.min).plus(U.v(d.max)).scaled(0.5), 0)) continue
-      const near = bot.findBlocks({ matching: (bl) => bl.name === 'bell', maxDistance: 32, count: 1, point: p }).length
+      const near = bot.findBlocks({ matching: bot.registry.blocksByName.bell?.id ?? -1, maxDistance: 32, count: 1, point: p }).length
       added.push(W.addBuilding({ name: near ? 'dom w wiosce' : 'budowla przy ' + U.fmt(p), owner: near ? 'wioska' : '?', made: 'wykryta', min: d.min, max: d.max, doors: d.doors }))
     }
     return added
@@ -623,15 +659,20 @@ function createWorld (bot, store, opts) {
   W.trails = () => T.list.map(q => ({ id: q.id, from: q.pts[0], to: q.pts[q.pts.length - 1], len: q.pts.length * 3, uses: q.uses }))
   W.crumbs = () => crumbs.slice()
   W.clearCrumbs = () => { crumbs = [] }
-  const trailTimer = setInterval(() => {
+  let lastTrail, checked = 0
+  const trailTimer = setInterval(() => store.prof ? store.prof.measure('Ślady', trail) : trail(), 500)
+  function trail () {
     if (!bot.entity) return
     const p = U.arr(bot.entity.position)
     if (rec) { const l = rec.pts[rec.pts.length - 1]; if (U.d3(p, l) >= 3) rec.pts.push(p); if (rec.pts.length > 800) rec.pts.shift() }
+    if (lastTrail && U.d3(p, lastTrail) < 0.1 && Date.now() - checked < 3000 && crumbs.length) return
+    lastTrail = p
+    checked = Date.now()
     try {
       if (W.openSky(bot.entity.position) && !W.buildingAt(bot.entity.position, 0)) crumbs = [p]
       else if (!crumbs.length || U.d3(p, crumbs[crumbs.length - 1]) >= 2) { crumbs.push(p); if (crumbs.length > 400) crumbs.shift() }
     } catch (e) {}
-  }, 500)
+  }
 
   // ============================================================
   //  7. PODSUMOWANIE i ZAPYTANIA (dla Sonneta i komend czatu)
@@ -676,7 +717,7 @@ function createWorld (bot, store, opts) {
   }
 
   W.stop = () => {
-    clearInterval(snapTimer); clearInterval(trailTimer)
+    closed = true; clearTimeout(snapTimer); clearInterval(dirtyTimer); snapQueue.clear(); clearInterval(trailTimer)
     blockListeners.clear()
     bot.removeListener('chunkColumnLoad', onColLoad); bot.removeListener('blockUpdate', onBlockUpdate)
     CH.ownerPlaced = [...ownerPlaced].slice(-20000); store.mark('zmiany')

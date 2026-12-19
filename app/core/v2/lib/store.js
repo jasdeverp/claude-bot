@@ -14,16 +14,22 @@ function createStore (dir) {
     if (!cache[name]) cache[name] = U.readJson(file(name)) || (typeof def === 'function' ? def() : (def || {}))
     return cache[name]
   }
-  function set (name, val) { cache[name] = val; dirty.add(name) }
-  function mark (name) { dirty.add(name) }
+  let timer
+  function set (name, val) { cache[name] = val; mark(name) }
+  function mark (name) {
+    dirty.add(name)
+    if (!timer) timer = setTimeout(() => store.prof ? store.prof.measure('Pamięć', flush) : flush(), 3000)
+  }
   function flush () {
+    clearTimeout(timer)
+    timer = null
     for (const n of [...dirty]) {
       dirty.delete(n)
       try { U.writeJson(file(n), cache[n]) } catch (e) { U.log('store ' + n + ': ' + e.message) }
     }
   }
-  const timer = setInterval(flush, 3000)
-  return { get, set, mark, flush, dir, stop: () => { clearInterval(timer); flush() } }
+  const store = { get, set, mark, flush, dir, stop: flush }
+  return store
 }
 
 /** Przenosi pamięć z wersji 1 (tylko raz; stare pliki zostają nietknięte). */

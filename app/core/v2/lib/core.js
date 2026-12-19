@@ -24,6 +24,8 @@ function createCore (bot, store, o) {
   const { CFG, flags } = o
   if (o.settings) U.useSettings(o.settings)
   const c = { bot, store, flags, CFG, BRIDGE: U.BRIDGE, exit: o.exit || (() => {}), settings: o.settings || (() => ({})), devMode: !!o.devMode }
+  c.prof = require('./profile')(store)
+  store.prof = c.prof
   c.channels = createChannels()
   const enableChannels = () => U.flag('channels29') || c.channels.active()
   let lastCarried = null
@@ -55,7 +57,8 @@ function createCore (bot, store, o) {
 
   c.chat = createChat(bot, store, { settings: c.settings, owner: () => c.ownerName() })
   c.world = createWorld(bot, store, { ownerPos: c.ownerPos })
-  c.move = createMove(bot, c.world)
+  c.move = createMove(bot, c.world, true)
+  c.move.prof = c.prof
   const schedule = (target, method, lanes, label) => {
     const run = target[method]
     target[method] = (sig, ...args) => enableChannels()
@@ -91,7 +94,6 @@ function createCore (bot, store, o) {
   // TRYB KREATYWNY: nieśmiertelny – bez odruchów walki/ucieczki/jedzenia/spania, bez zbierania; materiały z ekwipunku
   // twórczego, a z eksperymentem „komendy” (i OP) budowa /fill i podróż /tp. Jedno miejsce prawdy dla całego bota.
   c.creative = () => !!(bot.game && /creative|spectator/.test(bot.game.gameMode))
-  bot.on('physicsTick', () => { if (c.creative() || (c.move.handsBusy && !c.combat.target)) return; try { c.combat.tick() } catch (e) { U.log('combat: ' + e.message) } })
   c.act = createActions(c)
   const actionLanes = {
     look: ['head'],
@@ -222,16 +224,56 @@ function createCore (bot, store, o) {
   c.hot = createHot(c)
 
   // auto-jedzenie poza walką (bez osobnej biblioteki: zadanie „jem” przez mózg)
-  // lawa: szybciej niż tick mózgu
-  bot.on('physicsTick', () => { const f = bot.blockAt(bot.entity.position); if (f && f.name === 'lava') c.brain.kick() })
   // 3.2.7: z powrotem zwykły czat Mineflayera – rozpoznawanie po typie wiadomości (parseChat z 3.2.4) na serwerze Piotrka
   // brało prawdziwe wiadomości za komendy i bot nie odpowiadał. Wyłączone, dopóki nie sprawdzimy formatu czatu tego serwera.
   bot.on('chat', (username, message) => onChat(c, username, message, false))
   bot.on('whisper', (username, message) => onChat(c, username, message, true))
   c.onChat = (u, m, d) => onChat(c, u, m, d)
-  bot.on('physicsTick', () => {
-    if (bot.isAlive !== false && bot.health > 0) lastCarried = { items: c.act.carriedInventory(), t: Date.now() }
+  let inventoryChanged = true
+  const markInventory = () => { inventoryChanged = true }
+  const inventory = bot.inventory
+  inventory.on?.('updateSlot', markInventory)
+  let feet, head, blockPos, refreshAt = 0
+  const refresh = () => { refreshAt = 0 }
+  const offBlocks = c.world.onBlockChanged(p => {
+    if (blockPos && p.x === blockPos.x && p.z === blockPos.z && (p.y === blockPos.y || p.y === blockPos.y + 1)) refresh()
   })
+  bot.on('respawn', refresh)
+  bot.on('chunkColumnLoad', refresh)
+  bot.on('chunkColumnUnload', refresh)
+  const phases = [
+    ['Odruchy', () => {
+      c.instinct.physics()
+      const pos = bot.entity.position
+      const now = Date.now()
+      if (now >= refreshAt || blockPos.x !== Math.floor(pos.x) || blockPos.y !== Math.floor(pos.y) || blockPos.z !== Math.floor(pos.z)) {
+        blockPos = pos.floored()
+        feet = bot.blockAt(blockPos)?.name
+        head = bot.blockAt(blockPos.offset(0, 1, 0))?.name
+        refreshAt = feet && head ? now + 500 : 0
+      }
+      if (feet === 'lava' || head === 'lava') c.brain.kick()
+    }],
+    ['Walka', () => {
+      c.combat.physics()
+      if (!c.creative() && (!c.move.handsBusy || c.combat.target)) c.combat.tick()
+    }],
+    ['Ruch', () => { c.move.physics(head); c.move.doors(Date.now()) }],
+    ['Ekwipunek', () => {
+      if (bot.isAlive === false || bot.health <= 0) return
+      if (inventoryChanged || !inventory.on || bot.inventory !== inventory || !lastCarried || Date.now() - lastCarried.t >= 1000) {
+        lastCarried = { items: c.act.carriedInventory(), t: Date.now() }
+        inventoryChanged = false
+      }
+    }]
+  ]
+  function physics () {
+    if (!bot.entity || c.dead) return
+    for (const [name, run] of phases) {
+      try { c.prof.measure(name, run) } catch (e) { U.log(name + ': ' + e.message) }
+    }
+  }
+  bot.on('physicsTick', physics)
   bot.on('death', () => onDeath(c, lastCarried))
   bot.on('spawn', () => { U.emit('bot_spawn', { pos: U.arr(bot.entity.position) }); onRespawn(c) })
   let lastMode = bot.game && bot.game.gameMode
@@ -239,9 +281,39 @@ function createCore (bot, store, o) {
   bot.on('wake', () => { if (bot.isSleeping === false) U.log('wstałem') })
 
   U.emit('bot_ready', { version: bot.version, pos: U.arr(bot.entity.position), memory: c.world.summary(), jobs: c.brain.jobs().map(j => j.label) })
-  setTimeout(() => { try { c.world.scanBuildings() } catch (e) {} }, 8000)
-  c.scanTimer = setInterval(() => { try { c.world.scanBuildings() } catch (e) {} }, 20000)
-  c.stop = () => { c.dead = true; bot.removeListener('entitySpawn', onItemSpawn); bot.removeListener('playerCollect', onCollect); clearTimeout(picked.timer); c.chat.dispose(); clearInterval(c.scanTimer); clearInterval(c.gainTimer); clearInterval(c.progressTimer); for (const k of ['hot', 'brain', 'world']) { try { c[k].stop() } catch (e) {} } try { c.move.dispose() } catch (e) {} try { c.combat.dispose && c.combat.dispose() } catch (e) {} }
+  let lastScan, changed = true
+  const invalidate = () => { changed = true }
+  const unsubscribe = c.world.onBlockChanged(p => {
+    if (lastScan && p.distanceTo(lastScan) <= 40) invalidate()
+  })
+  bot.on('chunkColumnLoad', invalidate)
+  bot.on('respawn', invalidate)
+  c.scanIfNeeded = () => {
+    const p = bot.entity?.position
+    if (!p || c.dead || (!changed && lastScan && p.distanceTo(lastScan) <= 16)) return
+    try {
+      c.prof.measure('Budowle', () => c.world.scanBuildings())
+      lastScan = p.clone()
+      changed = false
+    } catch (e) { U.log('Skan: ' + e.message) }
+  }
+  const firstScan = setTimeout(c.scanIfNeeded, 8000)
+  c.scanTimer = setInterval(c.scanIfNeeded, 20000)
+  c.stop = () => {
+    clearTimeout(firstScan)
+    unsubscribe()
+    bot.removeListener('chunkColumnLoad', invalidate)
+    bot.removeListener('respawn', invalidate)
+    bot.removeListener('physicsTick', physics)
+    offBlocks()
+    bot.off('respawn', refresh)
+    bot.off('chunkColumnLoad', refresh)
+    bot.off('chunkColumnUnload', refresh)
+    inventory.off?.('updateSlot', markInventory)
+    c.prof.stop()
+    store.prof = null
+    c.dead = true
+    bot.removeListener('entitySpawn', onItemSpawn); bot.removeListener('playerCollect', onCollect); clearTimeout(picked.timer); c.chat.dispose(); clearInterval(c.scanTimer); clearInterval(c.gainTimer); clearInterval(c.progressTimer); for (const k of ['hot', 'brain', 'world']) { try { c[k].stop() } catch (e) {} } try { c.move.dispose() } catch (e) {} try { c.combat.dispose && c.combat.dispose() } catch (e) {} }
   setTimeout(() => { if (!c.dead) selfTest(c).then(r => { U.log(r.summary); if (!r.ok) U.emit('selftest', r) }).catch(e => U.log('autotest: ' + e.message)) }, 10000)
   const resumed = c.brain.jobs().filter(j => j.status === 'wstrzymane')
   if (resumed.length) U.log('Wznawiam po restarcie: ' + resumed.map(j => j.label).join(', '))
@@ -342,8 +414,8 @@ function needs (c, top) {
   if (c.creative()) return null // kreatywny: nie je, nie śpi, nie chowa się
   if (c.brain.has(j => j.kind === 'sleep' || j.kind === 'eat')) return null
   // głód: zjedz, gdy jest co
-  const hasFood = bot.inventory.items().some(i => c.act.FOOD_RE.test(i.name) && !/rotten|spider_eye|poisonous|pufferfish|^chicken$/.test(i.name))
-  const walkingMeal = U.flag('channels29') && bot.food > 6 && c.act.walkingFood() && top &&
+  const hasFood = bot.food <= 14 && bot.inventory.items().some(i => c.act.FOOD_RE.test(i.name) && !/rotten|spider_eye|poisonous|pufferfish|^chicken$/.test(i.name))
+  const walkingMeal = top && bot.food <= 14 && bot.food > 6 && U.flag('channels29') && c.act.walkingFood() &&
     (/^(goto|come)$/.test(top.kind) || c.move.handsBusy === 'eat')
   if (!walkingMeal && bot.food <= 14 && Date.now() - (c._eatT || 0) > 30000 && hasFood) {
     c._eatT = Date.now(); return { kind: 'eat', args: {}, meta: { by: 'bot', for: 'ja', why: 'jestem głodny', label: 'jem (głód)' } }
@@ -382,6 +454,10 @@ function needs (c, top) {
 async function routineStep (c, sig, setText) {
   const bot = c.bot; const CFG = c.CFG; const flags = c.flags
   const me = bot.entity.position
+  // 3.3 (nadzór): przy 1 HP i głodzie 0 bot ruszył nocą 560 bloków do bazy, gdzie nie było jedzenia, i sprint zjadł mu resztę głodu.
+  // Przetrwanie przed powrotem: głodny bez jedzenia albo ranny nocą – stoi i czeka na zadanie jedzenia/schronienia z needs().
+  const starving = bot.food <= 6 && !bot.inventory.items().some(i => c.act.FOOD_RE.test(i.name))
+  if (starving || (bot.health < 8 && c.isNight())) { setText(starving ? 'jestem głodny – szukam jedzenia, nie wracam teraz do bazy' : 'mam mało życia – czekam, aż wróci'); await U.wait(sig, 3000); return true }
   const o = c.ownerPos()
   if (o && o.pos.distanceTo(me) > CFG.leashFar) {
     setText('wracam bliżej ciebie (' + Math.round(o.pos.distanceTo(me)) + ' bloków)')
@@ -461,13 +537,13 @@ function idleWork (c, setText) {
   // 3) farma: zbiór dojrzałej pszenicy, obsiewanie (tylko w dzień)
   const P = c.world.places()
   if (!P.farm) { // pole, które już jest (np. zrobione wcześniej) — przejmij opiekę
-    const w = bot.findBlock({ matching: (b) => b.name === 'wheat' || b.name === 'farmland', maxDistance: 48, point: c.world.base() || bot.entity.position })
+    const w = bot.findBlock({ matching: [bot.registry.blocksByName.wheat.id, bot.registry.blocksByName.farmland.id], maxDistance: 48, point: c.world.base() || bot.entity.position })
     if (w) { P.farm = U.arr(w.position); c.store.mark('miejsca') }
   }
   if (day && P.farm && ready('harvest', 180000)) {
     c._idle.harvest = now
-    const ripe = bot.findBlocks({ matching: (b) => b.name === 'wheat' && b.getProperties().age === 7, maxDistance: 16, count: 6, point: U.v(P.farm) }).length
-    const empty = bot.findBlocks({ matching: (b) => b.name === 'farmland', maxDistance: 16, count: 40, point: U.v(P.farm) }).filter(p => { const u = bot.blockAt(p.offset(0, 1, 0)); return u && u.name === 'air' }).length
+    const ripe = bot.findBlocks({ matching: bot.registry.blocksByName.wheat?.id ?? -1, useExtraInfo: b => b.getProperties().age === 7, maxDistance: 16, count: 6, point: U.v(P.farm) }).length
+    const empty = bot.findBlocks({ matching: bot.registry.blocksByName.farmland?.id ?? -1, maxDistance: 16, count: 40, point: U.v(P.farm) }).filter(p => { const u = bot.blockAt(p.offset(0, 1, 0)); return u && u.name === 'air' }).length
     if (ripe >= 3 || (empty >= 3 && cnt(/^wheat_seeds$/))) return go('harvest', 'farm', { harvest: true }, 'dbam o pole: zbiór i sadzenie', 'zapas jedzenia')
   }
   if (day && ready('farm', 900000) && (P.farm || cnt(/^wheat_seeds$/) >= 4)) return go('farm', 'farm', {}, P.farm ? 'dbam o pole (sadzę, powiększam)' : 'zakładam pole przy wodzie', 'żeby było jedzenie')

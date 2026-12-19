@@ -46,9 +46,9 @@ module.exports.LAB = {
     { v: '3.2.1', what: 'Koniec starej nazwy, nowa ikona, ładny instalator .dmg, więcej personalizacji, nowy podgląd', status: 'done' },
     { v: '3.2.5', what: 'Pełne tłumaczenie (PL/EN/DE/ES), moc komputera dla lokalnego AI, większy tekst bez przybliżania, porządki w pamięci świata', status: 'done' },
     // ideas = SUGESTIE do rozważenia, nic nie jest zatwierdzone (w aplikacji oznaczone „sugestia”)
-    { v: '3.3', what: 'Optymalizacja: pomiary każdego modułu, jeden wspólny tick, szybsze szukanie bloków, rzadsze skany (cel: −40% CPU)', status: 'next',
+    { v: '3.3', what: 'Optymalizacja: pomiary każdego modułu, jeden wspólny tick, szybsze szukanie bloków, rzadsze skany (cel: −40% CPU)', status: 'done',
       ideas: ['Szybki podgląd na localhoście: mapa rysowana w osobnym wątku, bez przycinania bota', 'Zakładka „Wydajność” w Alfie: ile ms zjada każdy moduł', 'Krótsze podpowiedzi dla modelu lokalnego (szybsze odpowiedzi)', 'Szybszy start aplikacji i mniejszy instalator'] },
-    { v: '3.4', what: 'Niezawodność: test na prawdziwym serwerze przy każdym wydaniu, przycisk „Zgłoś problem” z dziennikiem', status: 'planned',
+    { v: '3.4', what: 'Niezawodność: test na prawdziwym serwerze przy każdym wydaniu, przycisk „Zgłoś problem” z dziennikiem', status: 'next',
       ideas: ['Ucieczka z pułapek (zamknięcie w ziemi, woda przy nogach) – test w CI', 'Mniej rozłączeń: powód rozłączenia w zgłoszeniu i automatyczna naprawa znanych przyczyn', 'Status zawsze zgodny z tym, co bot naprawdę robi', 'Sprzątanie po budowie usuwa wszystkie bloki robocze'] },
     { v: '3.5', what: 'Wersja na Windowsa (potem Linux)', status: 'planned',
       ideas: ['Instalator .exe z tym samym wyglądem', 'Wspólne ustawienia i pamięć świata między komputerami', 'Linux (AppImage) po Windowsie'] },
