@@ -6,7 +6,13 @@
 kanal: jasdeverp
 rodzaj: poprawka
 
-# Co nowego – optymalizacja w akcjach (kanał jasdeverp, autor: Jaś)
+# Co nowego – mniejsza aplikacja (kanał jasdeverp, autor: Jaś)
+- Pobieranie pełnej aplikacji mniejsze o ok. 15% (ZIP 108 → 91 MB, po rozpakowaniu 305 → 252 MB): z Electrona usunięte
+  52 języki, których Craftmate nie ma (zostały polski, angielski, niemiecki, hiszpański), i programowa karta graficzna
+  SwiftShader (Craftmate nie używa grafiki 3D)
+- Przy języku „auto” i systemie w innym języku (np. francuskim) aplikacja włącza się po angielsku
+
+# Wcześniej – optymalizacja w akcjach (kanał jasdeverp, autor: Jaś)
 Pomiar na prawdziwym serwerze 26.1.2 (lokalnie, Apple Silicon, po 2 przebiegi przed i po):
 - Szukanie drogi zużywa o połowę mniej CPU: przy powrocie z daleka 80% → 38% rdzenia, przy ścinaniu drzew 78% → 34%,
   w walce 31% → 8%. Bot sprawdzał każdy krok trasy, budując pełny blok (biom, światło); teraz bierze gotowy szablon
