@@ -84,6 +84,19 @@ cfg.server.host = 'mojserwer.pl'; cfg.bot.owner = 'Piotrek'; cfg.ai.bridgeDir = 
     cfg.server.viewDistance = 12
     r2.dispose()
   })
+  await T('LAN: świat na tym komputerze znaleziony bez ogłoszeń (macOS blokuje sieć lokalną), zwykły serwer pominięty', async () => {
+    const lan = require('../../lan')
+    assert.deepStrictEqual(lan.parsePorts('p15463\ncjava\nf91\nn*:53809\nn127.0.0.1:25612\nn[::1]:53809\n'), [53809, 25612])
+    assert.strictEqual(lan.motdText({ text: '', extra: [{ text: 'Piotrek' }, ' - Świat'] }), 'Piotrek - Świat')
+    const mc = require('minecraft-protocol')
+    const mk = (motd) => new Promise(res => { const s = mc.createServer({ 'online-mode': false, host: '127.0.0.1', port: 0, motd, version: '1.21.11' }); s.on('listening', () => res(s)) })
+    const world = await mk('Piotrek - Nowy świat'); const plain = await mk('A Minecraft Server')
+    try {
+      const found = await lan.local(3000, [world.socketServer.address().port, plain.socketServer.address().port, 1])
+      assert.deepStrictEqual(found.map(w => [w.motd, w.host, w.port]), [['Piotrek - Nowy świat', '127.0.0.1', world.socketServer.address().port]])
+      assert.strictEqual(lan.pick(found, 'piotrek').port, world.socketServer.address().port)
+    } finally { world.close(); plain.close() }
+  })
   r.dispose()
   console.log(`\n${ok} testów OK`)
   setTimeout(() => process.exit(process.exitCode || 0), 100)
