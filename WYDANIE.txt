@@ -5,9 +5,14 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: poprawka
-wersja: 3.3.2
 
-# Co nowego – Craftmate 3.3.2 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.3.3 (kanał jasdeverp, autor: Jaś)
+- Świat LAN na tym samym Macu jest znowu widoczny: macOS potrafi po cichu blokować ogłoszenia LAN (Prywatność →
+  Sieć lokalna), więc „Szukaj światów LAN” i dołączanie pokazywały „nie widzę otwartego świata LAN”, chociaż świat był
+  otwarty. Teraz Craftmate pyta też wprost grę na tym komputerze (jak lista serwerów) – bez zgody na sieć lokalną
+- Gdy świata dalej nie widać, podpowiedź mówi, gdzie włączyć „Sieć lokalna” dla gry na innym komputerze
+
+# Wcześniej – Craftmate 3.3.2 (kanał jasdeverp, autor: Jaś)
 - Zasięg widzenia bota: więcej wyborów – 4, 6, 8, 10, 12 (domyślnie), 16, 20, 24, 32 chunki albo „jak serwer”
 - Bot nigdy nie prosi o więcej, niż pozwala serwer: np. ustawione 20, a serwer ma 16 → bot sam bierze 16
   (sprawdzone na serwerze 26.1.2 z zasięgiem 10: ustawione 20 i 12 → 10). Gdy serwer zmieni zasięg w trakcie gry, bot też

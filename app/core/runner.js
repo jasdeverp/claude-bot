@@ -184,7 +184,7 @@ class BotRunner extends EventEmitter {
     if (!cfg.server.lan) return this._connect()
     this._setState('connecting')
     const w = lan.pick(await lan.scan(3500), cfg.bot.owner)
-    if (!w) { U.log('Nie widzę otwartego świata LAN. W grze: Esc → Otwórz w sieci LAN.'); this.wanted = false; this._setState(this.auto ? 'watching' : 'offline'); return }
+    if (!w) { U.log('Nie widzę otwartego świata LAN. W grze: Esc → Otwórz w sieci LAN. Gra na innym komputerze? Zezwól Craftmate na „Sieć lokalna” (Ustawienia systemowe → Prywatność i ochrona).'); this.wanted = false; this._setState(this.auto ? 'watching' : 'offline'); return }
     this.lanWorld = w
     U.log(`Świat LAN: ${w.motd} (${w.host}:${w.port})`)
     this._connect()
