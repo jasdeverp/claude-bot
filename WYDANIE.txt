@@ -5,8 +5,13 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: poprawka
+wersja: 3.3.1
 
-# Co nowego – zasięg widzenia bota (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.3.1 (kanał jasdeverp, autor: Jaś)
+- Numer kanału jasdeverp równa się z main: po 3.0.8 jest 3.3.1 (w środku to samo co 3.0.8 – Craftmate 3.3.0 z main
+  i ulepszenia Jasia niżej). Kolejne wersje kanału: 3.3.2, 3.3.3…
+
+# Wcześniej – zasięg widzenia bota (kanał jasdeverp, autor: Jaś)
 - Serwer → „Zasięg widzenia bota”: daleko 12 chunków (domyślnie, jak dotąd), średnio 8, blisko 6. Mniej chunków = mniej
   pamięci i mniej danych z serwera, ale bot widzi i szuka materiałów bliżej. Zmiana działa od razu, bez ponownego łączenia
 - Pomiar na serwerze 26.1.2 (zasięg serwera 10): przy 6 bot trzyma 213 chunków zamiast 473, RAM ok. 160 → 140 MB;
