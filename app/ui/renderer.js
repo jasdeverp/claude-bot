@@ -136,7 +136,7 @@ document.querySelectorAll('input[name=provider]').forEach(r => r.addEventListene
 function fill () {
   const { server, bot, ai, behavior, app } = S
   $('lan').checked = !!server.lan
-  $('host').value = server.host; $('port').value = server.port; $('version').value = server.version || 'auto'; $('viewDistance').value = String(server.viewDistance || 12); $('auth').value = bot.auth || 'offline'
+  $('host').value = server.host; $('port').value = server.port; $('version').value = server.version || 'auto'; $('viewDistance').value = String(server.viewDistance ?? 12); $('auth').value = bot.auth || 'offline'
   $('username').value = bot.username; $('owner').value = bot.owner; $('obeyOthers').checked = bot.obeyOthers
   const models = ai.models || {}
   const keys = ai.keys || {}
@@ -191,7 +191,7 @@ function collect () {
   const fbp = $('fb-provider').value
   return {
     ...S,
-    server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan'), viewDistance: Number($('viewDistance').value) || 12 },
+    server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan'), viewDistance: Number.isFinite(Number($('viewDistance').value)) ? Number($('viewDistance').value) : 12 },
     bot: { ...S.bot, username: val('username') || 'Craftmate', owner: val('owner'), obeyOthers: chk('obeyOthers'), auth: $('auth').value, aliases: list('aliases') },
     ai: {
       ...S.ai, provider: p, models, keys,
@@ -397,6 +397,7 @@ function showPerformance () {
   }
 }
 $('perf').ontoggle = showPerformance
+const chunks = (n) => n + (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? ' chunki' : ' chunków')
 function renderStatus (s) {
   perf = s.performance
   showPerformance()
@@ -410,6 +411,7 @@ function renderStatus (s) {
     ? `❤ ${s.health}/20 · 🍗 ${s.food}/20 · ${s.pos}`
     : s.state === 'watching' ? (S && S.server.lan ? 'Dołączy, gdy otworzysz świat w sieci LAN' : `Dołączy, gdy ${S ? S.bot.owner : 'właściciel'} wejdzie na serwer`) : '—'
   renderTasks(s.todo || [])
+  $('view-now').textContent = s.view && s.view.server ? (s.view.chosen && s.view.chosen > s.view.server ? `Teraz: ${chunks(s.view.used)} – serwer pozwala na ${s.view.server}` : `Teraz: ${chunks(s.view.used)} (serwer pozwala na ${s.view.server})`) : ''
   // paski życia i głodu, etap gry, lekcje
   const online = s.state === 'online'
   $('bot-bars').classList.toggle('hidden', !online)

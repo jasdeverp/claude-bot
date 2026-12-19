@@ -239,8 +239,9 @@
 <label class="field"><em class="f-name">Port</em><input id="port" placeholder="25565" type="number"/></label>
 </div>
         <label class="field"><em class="f-name">Wersja Minecrafta</em><select id="version"><option value="auto">automatycznie (wykryj z serwera)</option><option value="26.1.2">26.1.2</option><option value="26.1">26.1</option><option value="1.21.11">1.21.11</option><option value="1.21.8">1.21.8</option><option value="1.21.4">1.21.4</option><option value="1.21.1">1.21.1</option><option value="1.20.6">1.20.6</option><option value="1.20.4">1.20.4</option><option value="1.20.1">1.20.1</option><option value="1.19.4">1.19.4</option><option value="1.18.2">1.18.2</option><option value="1.16.5">1.16.5</option><option value="1.12.2">1.12.2</option><option value="1.8.9">1.8.9</option></select></label>
-        <label class="field"><em class="f-name">Zasięg widzenia bota</em><select id="viewDistance"><option value="12">daleko – 12 chunków (domyślnie)</option><option value="8">średnio – 8 chunków</option><option value="6">blisko – 6 chunków (mniej pamięci)</option></select></label>
-        <p class="muted hint">Mniej chunków = mniej pamięci (przy 6 ok. 20 MB) i mniej danych z serwera, ale bot widzi i szuka materiałów bliżej. Działa od razu, bez ponownego łączenia.</p>
+        <label class="field"><em class="f-name">Zasięg widzenia bota</em><select id="viewDistance"><option value="0">jak serwer (tyle, ile pozwala)</option><option value="32">32 chunki (bardzo dużo pamięci)</option><option value="24">24 chunki</option><option value="20">20 chunków</option><option value="16">16 chunków</option><option value="12">12 chunków (domyślnie)</option><option value="10">10 chunków</option><option value="8">8 chunków</option><option value="6">6 chunków (mniej pamięci)</option><option value="4">4 chunki (najmniej pamięci)</option></select></label>
+        <p class="muted hint">Mniej chunków = mniej pamięci (przy 6 ok. 20 MB) i mniej danych z serwera, ale bot widzi i szuka materiałów bliżej. Więcej, niż pozwala serwer, nie dostanie – wtedy bot bierze zasięg serwera. Działa od razu, bez ponownego łączenia.</p>
+        <p class="muted hint" id="view-now"></p>
       </div></div>
     </div>
 <div class="form show section">
