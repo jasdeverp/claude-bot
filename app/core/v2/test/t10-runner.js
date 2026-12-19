@@ -45,6 +45,12 @@ cfg.server.host = 'mojserwer.pl'; cfg.bot.owner = 'Piotrek'; cfg.ai.bridgeDir = 
     assert(st.state === 'online' && st.situation && st.situation.pos && st.memory, 'stan: ' + JSON.stringify(st).slice(0, 200))
     const png = await fetch('http://127.0.0.1:38117/api/mapa?tryb=top')
     assert(png.ok && png.headers.get('content-type') === 'image/png')
+    const tag = png.headers.get('etag')
+    assert(tag)
+    await png.arrayBuffer()
+    const same = await fetch('http://127.0.0.1:38117/api/mapa?tryb=top', { headers: { 'If-None-Match': tag } })
+    assert.equal(same.status, 304)
+    assert.equal((await same.arrayBuffer()).byteLength, 0)
     const html = await (await fetch('http://127.0.0.1:38117/')).text()
     assert(/Co widzi AI/.test(html))
     // na żywo: rozmowa z modelem trafia na stronę

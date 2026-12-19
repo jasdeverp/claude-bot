@@ -82,6 +82,8 @@ const wh = () => bot._whispers || []
   await T('myśliciel: rozmowa → model → plan w mózgu bota → wynik wraca do tego, kto prosił', async () => {
     const calls = []
     global.fetch = async (url, o) => {
+      if (url.endsWith('/api/version')) return { ok: true }
+      if (url.endsWith('/api/generate')) return { ok: true, json: async () => ({}) }
       const body = JSON.parse(o.body); calls.push(body)
       const last = body.messages[body.messages.length - 1].content
       const reply = /Result of your job/.test(last) ? { say: 'Gotowe, stoję przy tobie.', ops: [], done: true }

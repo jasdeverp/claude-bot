@@ -92,12 +92,44 @@ U.hhmm = (t) => new Date(t || Date.now()).toTimeString().slice(0, 5)
 class Abort extends Error { constructor (why) { super(why || 'przerwane'); this.abort = true } }
 U.Abort = Abort
 /** Sygnał zadania: aborted + powód. */
-U.signal = () => { const s = { aborted: false, why: null, abort (why) { s.aborted = true; s.why = why || 'przerwane' } }; return s }
+U.signal = () => {
+  const waiters = new Set()
+  return {
+    aborted: false, why: null,
+    onAbort (fn) { waiters.add(fn); return () => waiters.delete(fn) },
+    abort (why) {
+      this.aborted = true
+      this.why = why || 'przerwane'
+      for (const fn of waiters) fn()
+      waiters.clear()
+    }
+  }
+}
 U.check = (sig) => { if (sig && sig.aborted) throw new Abort(sig.why) }
 /** Czekaj ms, ale przerwij od razu, gdy sygnał zostanie przerwany. */
-U.wait = async (sig, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { U.check(sig); await U.sleep(Math.min(100, ms)) } U.check(sig) }
-/** Promise z limitem czasu. */
-U.timeout = (p, ms, why) => Promise.race([p, new Promise((resolve, reject) => setTimeout(() => reject(new Error(why || 'za długo')), ms))])
+U.wait = async (sig, ms) => {
+  U.check(sig)
+  if (ms <= 0) return
+  if (!sig) return U.sleep(ms)
+  if (sig.onAbort) {
+    await new Promise(resolve => {
+      const timer = setTimeout(finish, ms)
+      const off = sig.onAbort(finish)
+      function finish () { clearTimeout(timer); off(); resolve() }
+    })
+  } else {
+    const end = Date.now() + ms
+    while (!sig.aborted && Date.now() < end) await U.sleep(Math.min(100, end - Date.now()))
+  }
+  U.check(sig)
+}
+U.timeout = (p, ms, why) => {
+  let timer
+  const limit = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(why || 'za długo')), ms)
+  })
+  return Promise.race([p, limit]).finally(() => clearTimeout(timer))
+}
 
 // odmiana i nazwy
 U.plural = (n, one, few, many) => n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? few : many

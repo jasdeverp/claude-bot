@@ -411,7 +411,7 @@ function createCombat (bot, ctx) {
   const packets = { sound_effect: onSound, named_sound_effect: onSound, entity_sound_effect: onEntSound, explosion: onExplosion, damage_event: onDamage }
   if (cl) for (const [name, handler] of Object.entries(packets)) cl.on(name, handler)
   bot.on('health', onHealth)
-  bot.on('physicsTick', onMove)
+  C.physics = onMove
   /** Krótko dla AI i dziennika: co słyszę i co mnie ostatnio zraniło. */
   C.perception = () => {
     const now = Date.now()

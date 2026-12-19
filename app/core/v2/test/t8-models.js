@@ -7,7 +7,7 @@ const { systemPrompt } = require('../../thinker')
 let ok = 0
 const T = async (name, fn) => { try { await fn(); ok++; console.log('✓ ' + name) } catch (e) { console.log('✗ ' + name + ': ' + (e.stack || e.message).split('\n').slice(0, 3).join(' | ')); process.exitCode = 1 } }
 const okJson = JSON.stringify({ say: 'ok', ops: [], done: true })
-function fake (reply) { const calls = []; global.fetch = async (url, o) => { calls.push({ url, body: JSON.parse(o.body) }); return typeof reply === 'function' ? reply(url) : { ok: true, json: async () => reply } }; return calls }
+function fake (reply) { const calls = []; global.fetch = async (url, o) => { if (url.endsWith('/api/version')) return { ok: true }; calls.push({ url, body: JSON.parse(o.body) }); return typeof reply === 'function' ? reply(url) : { ok: true, json: async () => reply } }; return calls }
 
 ;(async () => {
   await T('Claude API: myślenie z budżetem, bez temperatury', async () => {
@@ -120,7 +120,7 @@ function fake (reply) { const calls = []; global.fetch = async (url, o) => { cal
     assert((await models.ready({ provider: 'ollama', model: 'gemma4:12b' })).ok)
     assert((await models.ready({ provider: 'ollama', model: 'qwen3' })).ok)
     const miss = await models.ready({ provider: 'ollama', model: 'llama9' }); assert(!miss.ok && /llama9.*pobierz/.test(miss.why))
-    global.fetch = async () => { throw new Error('ECONNREFUSED') }
+    global.fetch = async url => { if (url.endsWith('/api/version')) return { ok: true }; throw new Error('ECONNREFUSED') }
     const off = await models.ready({ provider: 'ollama', model: 'gemma4:12b', ollamaUrl: 'http://192.168.1.50:11434' }); assert(!off.ok && /nie odpowiada/.test(off.why))
     global.fetch = real
   })
@@ -157,6 +157,8 @@ function fake (reply) { const calls = []; global.fetch = async (url, o) => { cal
     const real = global.fetch; let body = null
     global.fetch = async (url, o) => url.endsWith('/api/version') ? { ok: true } : (body = JSON.parse(o.body), { ok: true, json: async () => ({ message: { content: '{"say":"","ops":[],"done":true}' } }) })
     await models.ask({ ai: { provider: 'ollama', model: 'x', localPower: 'low', thinking: { enabled: true } } }, [{ role: 'user', content: 'u' }])
+    assert.strictEqual(body.keep_alive, '2m')
+    assert.strictEqual(await models.warmUp({ provider: 'ollama', model: 'x', localPower: 'low' }), false)
     assert.strictEqual(body.options.num_ctx, 4096); assert.strictEqual(body.options.num_predict, 400); assert.strictEqual(body.think, undefined, 'mniej zasobów = bez myślenia dłużej')
     await models.ask({ ai: { provider: 'ollama', model: 'x', localPower: 'high' } }, [{ role: 'user', content: 'u' }])
     assert.strictEqual(body.options.num_ctx, 16384); assert.strictEqual(body.keep_alive, '60m')

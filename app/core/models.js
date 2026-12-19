@@ -12,7 +12,7 @@ const OLLAMA_DEFAULT = 'http://localhost:11434'
  * ile rund myślenia na sprawę i czy wolno „myśleć dłużej”.
  */
 const POWER = {
-  low: { shift: -1, ctx: 4096, predict: 400, keep: '10m', rounds: 3, think: false },
+  low: { shift: -1, ctx: 4096, predict: 400, keep: '2m', rounds: 3, think: false },
   balanced: { shift: 0, ctx: 8192, predict: 700, keep: '30m', rounds: 6, think: true },
   high: { shift: 1, ctx: 16384, predict: 1200, keep: '60m', rounds: 8, think: true }
 }
@@ -209,7 +209,7 @@ function ollamaChat (ai, messages, extra, signal) {
 /** wczytaj model do pamięci zawczasu (bot wszedł do gry) – pierwsze pytanie nie czeka na wczytanie */
 const warmed = {}
 async function warmUp (ai) {
-  if (!ai || ai.provider !== 'ollama' || !ai.model) return false
+  if (!ai || ai.enabled === false || ai.localPower === 'low' || ai.provider !== 'ollama' || !ai.model) return false
   const base = baseOf(ai.ollamaUrl); const key = base + '|' + ai.model
   if (Date.now() - (warmed[key] || 0) < 20 * 60000) return true
   warmed[key] = Date.now()

@@ -678,7 +678,7 @@ function createBuildJob () {
       if (!act.count(/_bed$/)) {
         const wool = enoughWool(act) || await getBedWool(ctx, job, sig)
         if (!wool) return { ok: false, why: 'potrzebuję trzech sztuk wełny jednego koloru' }
-        const table = act.count('crafting_table') || bot.findBlock({ matching: b => b.name === 'crafting_table', maxDistance: 32 })
+        const table = act.count('crafting_table') || bot.findBlock({ matching: bot.registry.blocksByName.crafting_table?.id ?? -1, maxDistance: 32 })
         const planks = table ? 3 : 7
         if (act.count(/_planks$/) < planks && !act.count(/_log$|_stem$/) && !job.cp.woodTried) {
           const cp = job.cp.bedWood ||= {}

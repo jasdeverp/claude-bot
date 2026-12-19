@@ -107,7 +107,7 @@ nav button { transition: background .12s; margin-bottom: 2px; }
 .bar span { display: block; height: 100%; border-radius: 4px; transition: width .4s; }
 .bar.hp span { background: linear-gradient(90deg, #ff453a, #ff6b5e); }
 .bar.food span { background: linear-gradient(90deg, #c98a3a, #e0a458); }
-.bar.low span { animation: pulse 1s infinite alternate; }
+.bar.low span { animation: pulse 1s 4 alternate; }
 @keyframes pulse { from { opacity: 1 } to { opacity: .45 } }
 .stage { font-weight: 500; line-height: 1.4; }
 .stage.behind { color: var(--warn); }
