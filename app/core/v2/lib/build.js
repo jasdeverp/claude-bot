@@ -309,7 +309,8 @@ function createBuildJob () {
       // --- miejsce ---
       if (!cp.origin) {
         const near = a.near ? U.v(a.near) : (ctx.ownerPos() ? ctx.ownerPos().pos : bot.entity.position)
-        const o = findSite(ctx, plan, near); if (!o) return { ok: false, why: 'nie znalazłem płaskiego, wolnego miejsca w pobliżu (spróbuj stanąć gdzie indziej)' }
+        const o = findSite(ctx, plan, near); if (!o) return { ok: false, why: 'nie znalazłem miejsca w pobliżu – nawet do wyrównania (spróbuj stanąć gdzie indziej)' }
+        if (o.leveling && job.by !== 'sonnet') ctx.chat.say(`Teren nierówny – najpierw wyrównam${o.leveling.trees ? ' i zetnę drzewa' : ''}, potem buduję.`, { to: job.for })
         cp.origin = U.arr(o)
         const b = world.addBuilding({ name: (PLAN_PL[a.plan] || 'dom') + ' z ' + W, owner: U.owner(), made: 'Claude', plan: a.plan || 'dom', wood: W, origin: cp.origin,
           design: { style: cp.style || null, size: cp.size || null, palette: cp.palette },
@@ -425,15 +426,15 @@ function createBuildJob () {
       }
 
       // --- nowe budowanie: pustki pod podłogą wypełnij do gruntu (dom nie wisi nad dziurą, nic się pod nim nie spawnuje) ---
-      if (v2 && !cp.filled) {
+      if (!cp.filled) {
         brain.step('dopełniam fundament do gruntu')
         for (let x = 0; x < plan.W; x++) for (let z = 0; z < plan.D; z++) {
-          for (let dy = 1; dy <= 4; dy++) {
+          // od dna dołka w górę (każdy blok ma podparcie pod sobą) – po wyrównaniu terenu dołki mają do 3–4 bloków
+          let depth = 0; while (depth < 4) { const b = bot.blockAt(O.offset(x, -depth - 1, z)); if (!b || b.boundingBox === 'block') break; depth++ }
+          for (let dy = depth; dy >= 1; dy--) {
             U.check(sig)
-            const p = O.offset(x, -dy, z); const b = bot.blockAt(p)
-            if (!b || b.boundingBox === 'block') break
             if (!act.count('SCAFFOLD')) break
-            await act.place(sig, { pos: U.arr(p), item: 'SCAFFOLD', tag: 'fundament' }, job)
+            await act.place(sig, { pos: U.arr(O.offset(x, -dy, z)), item: 'SCAFFOLD', tag: 'fundament' }, job)
           }
         }
         cp.filled = true
@@ -505,7 +506,7 @@ function createBuildJob () {
         if (r.ok && f.m === 'CHEST') cp.chest = true
       }
       // --- za każde ścięte drzewo sadzonka kawałek od domu (wygląd), nie na drodze do drzwi ---
-      if (cp.removedTrees?.length && !cp.replanted) {
+      if (cp.removedTrees?.length && !cp.replanted && ((ctx.settings && ctx.settings().behavior) || {}).replant !== false) {
         for (const t of cp.removedTrees) {
           U.check(sig)
           const sap = act.findItem(new RegExp('^' + t.species + '_sapling$')) || act.findItem(/_sapling$/); if (!sap) break
@@ -562,39 +563,59 @@ function createBuildJob () {
     // GRUNT = naturalny teren pod gołym niebem: nie kupa ziemi postawiona przez kogoś, nie podłoga ani dach
     // innego domu, nie rusztowanie. (Historia: bot postawił dom na kupie ziemi w środku innego domu.)
     const NATURAL_RE = /^(grass_block|dirt|coarse_dirt|podzol|mycelium|rooted_dirt|moss_block|mud|sand|red_sand|gravel|clay|snow_block|stone|andesite|diorite|granite|tuff|deepslate|calcite|dripstone_block|.*terracotta|sandstone|red_sandstone)$/
+    // drzewa nie przekreślają miejsca (budowa i tak ścina całe drzewa przy domu) – grunt szukamy pod nimi
     const groundY = (x, z, y0) => {
       for (let y = y0 + 8; y >= y0 - 8; y--) {
         const b = bot.blockAt(new Vec3(x, y, z)); if (!b) return null
         if (/water|lava/.test(b.name)) return null
-        if (/_log$|_stem$/.test(b.name)) return null
-        if (b.boundingBox === 'block' && !/_leaves$/.test(b.name)) {
+        if (/_log$|_stem$|_leaves$/.test(b.name)) continue
+        if (b.boundingBox === 'block') {
           if (!NATURAL_RE.test(b.name) || world.placedAt(b.position)) return null // postawione / budowla – to nie grunt
-          if (world.openSky && !world.openSky(new Vec3(x, y + 1, z))) return null // pod dachem / w jaskini
           return y
         }
       }
       return null
     }
+    const TREE_RE = /_log$|_stem$|_leaves$|vine|bee_nest/
     const cx = Math.floor(near.x), cz = Math.floor(near.z), cy = Math.floor(near.y)
-    for (let r = 4; r <= 24; r++) {
-      for (let k = 0; k < 16; k++) {
-        const x0 = Math.round(cx + Math.cos(k / 16 * Math.PI * 2) * r) - Math.floor(plan.W / 2)
-        const z0 = Math.round(cz + Math.sin(k / 16 * Math.PI * 2) * r) - Math.floor(plan.D / 2)
-        const hs = []; let bad = false
-        for (let x = x0 - 1; x <= x0 + plan.W && !bad; x++) for (let z = z0 - 1; z <= z0 + plan.D && !bad; z++) {
-          const g = groundY(x, z, cy); if (g == null) { bad = true; break }
-          hs.push(g)
-          if (world.buildingAt(new Vec3(x, g + 1, z), 3)) bad = true // z odstępem od innych domów
-          for (let y = g + 1; y <= g + plan.top + 1 && !bad; y++) { const b = bot.blockAt(new Vec3(x, y, z)); if (b && b.boundingBox === 'block' && !/_leaves$/.test(b.name)) bad = true }
+    // dwa przejścia: najpierw płasko i bez drzew (jak dotąd), potem z WYRÓWNANIEM terenu (różnica do 3 bloków, drzewa
+    // do ścięcia) – wybór miejsca z najmniejszą robotą ziemną; poziom podłogi = ten, przy którym trzeba najmniej kopać i sypać
+    for (const relaxed of [false, true]) {
+      let best = null
+      for (let r = 4; r <= 24; r++) {
+        for (let k = 0; k < 16; k++) {
+          const x0 = Math.round(cx + Math.cos(k / 16 * Math.PI * 2) * r) - Math.floor(plan.W / 2)
+          const z0 = Math.round(cz + Math.sin(k / 16 * Math.PI * 2) * r) - Math.floor(plan.D / 2)
+          const hs = []; let bad = false; let trees = 0
+          for (let x = x0 - 1; x <= x0 + plan.W && !bad; x++) for (let z = z0 - 1; z <= z0 + plan.D && !bad; z++) {
+            const g = groundY(x, z, cy); if (g == null) { bad = true; break }
+            hs.push(g)
+            if (world.buildingAt(new Vec3(x, g + 1, z), 3)) bad = true // z odstępem od innych domów
+            for (let y = g + 1; y <= g + plan.top + 1 && !bad; y++) {
+              const b = bot.blockAt(new Vec3(x, y, z)); if (!b || b.boundingBox !== 'block') continue
+              if (TREE_RE.test(b.name)) { if (!relaxed) bad = true; else trees++ } else bad = true
+            }
+            if (!relaxed && world.openSky && !world.openSky(new Vec3(x, g + 1, z))) bad = true // pod dachem / w jaskini
+          }
+          // nie buduj na sobie ani na Piotrku
+          for (const e of [bot.entity, ctx.ownerEntity()].filter(Boolean)) if (e.position.x >= x0 - 2 && e.position.x <= x0 + plan.W + 1 && e.position.z >= z0 - 2 && e.position.z <= z0 + plan.D + 1) bad = true
+          if (bad) continue
+          const lo = Math.min(...hs), hi = Math.max(...hs)
+          if (hi - lo > (relaxed ? 3 : 1)) continue
+          let g = lo, cost = Infinity
+          for (let lvl = lo; lvl <= hi; lvl++) { const c = hs.reduce((a, h) => a + (h > lvl ? h - lvl : (lvl - h) * 1.5), 0); if (c < cost) { cost = c; g = lvl } }
+          if (!relaxed) { const freq = {}; for (const h of hs) freq[h] = (freq[h] || 0) + 1; g = +Object.entries(freq).sort((p, q) => q[1] - p[1])[0][0] }
+          const score = cost + trees * 0.5 + r * 0.3
+          if (!best || score < best.score) best = { x0, z0, g, score, diff: hi - lo, trees, dig: hs.filter(h => h > g).reduce((a, h) => a + h - g, 0), fill: hs.filter(h => h < g).reduce((a, h) => a + g - h, 0) }
+          if (!relaxed) break // płaskie miejsce bez roboty – bierz pierwsze najbliższe
         }
-        // nie buduj na sobie ani na Piotrku
-        for (const e of [bot.entity, ctx.ownerEntity()].filter(Boolean)) if (e.position.x >= x0 - 2 && e.position.x <= x0 + plan.W + 1 && e.position.z >= z0 - 2 && e.position.z <= z0 + plan.D + 1) bad = true
-        if (bad || Math.max(...hs) - Math.min(...hs) > 1) continue
-        const freq = {}; for (const h of hs) freq[h] = (freq[h] || 0) + 1
-        const g = +Object.entries(freq).sort((p, q) => q[1] - p[1])[0][0]
-        const site = new Vec3(x0, g + 1, z0)
-        U.log(`miejsce na dom: ${U.fmt(site)} – naturalny grunt, płasko (różnica ${Math.max(...hs) - Math.min(...hs)}), wolne niebo`)
-        bot.emit('claude_photo', { name: 'miejsce-budowy', at: [x0 + Math.floor(plan.W / 2), g + 1, z0 + Math.floor(plan.D / 2)], r: Math.max(plan.W, plan.D) + 6 })
+        if (best && !relaxed) break
+      }
+      if (best) {
+        const site = new Vec3(best.x0, best.g + 1, best.z0)
+        U.log(`miejsce na dom: ${U.fmt(site)} – ${relaxed ? `wyrównuję teren (różnica ${best.diff}, kopię ~${best.dig}, sypię ~${best.fill}, drzewa: ${best.trees ? 'tak' : 'nie'})` : 'naturalny grunt, płasko'}`)
+        bot.emit('claude_photo', { name: 'miejsce-budowy', at: [best.x0 + Math.floor(plan.W / 2), best.g + 1, best.z0 + Math.floor(plan.D / 2)], r: Math.max(plan.W, plan.D) + 6 })
+        site.leveling = relaxed ? { dig: best.dig, fill: best.fill, trees: best.trees } : null
         return site
       }
     }
@@ -827,6 +848,7 @@ function createBuildJob () {
     }
   }
   { const inner = J.build.run; J.build.run = async (ctx, job, sig) => { try { return await inner(ctx, job, sig) } finally { if (ctx.move) ctx.move.noPlaceZone = null } } } // strefa „nie stawiaj” tylko na czas budowy
+  J._findSite = findSite // do testów
   return J
 }
 

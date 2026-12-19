@@ -1,4 +1,4 @@
-// MODEL ŚWIATA — jedna baza wiedzy bota (zapis w claude-bridge/claude-pamiec/):
+// MODEL ŚWIATA — jedna baza wiedzy bota (zapis w claude-bridge/pamiec/):
 //  • bloki bez patrzenia: każdy widziany chunk zapisany na dysku (chunki/<wymiar>/<cx>_<cz>.bin) z datą widzenia;
 //    blockAt() = na żywo, gdy chunk załadowany; inaczej z pamięci (z polem seen — przed oparciem się sprawdź na żywo)
 //  • dziennik zmian: co bot postawił/zniszczył (kto, kiedy, po co) — na stałe; zmiany innych — ostatnie 3000
@@ -269,6 +269,7 @@ function createWorld (bot, store, opts) {
       if (since && e.t < since) break
       if (seen.has(k)) continue
       seen.add(k)
+      const last = lastChange.get(k); if (last && last !== e && last.t > e.t) continue // ktoś zmienił ten blok po mnie – już nie mój
       if (isHelper(e) && !AIR_RE.test(e.to)) out.push(e)
     }
     return out
@@ -482,9 +483,41 @@ function createWorld (bot, store, opts) {
     const p = U.v(pos)
     return B.list.some(b => !b.demolish && inBox(b, p, 24))
   }
-  W.place = (name) => {
+  // ---------- MIEJSCA GŁOSEM: „tu jest dom kowala / kuźnia / dom Janka [w wiosce X]” ----------
+  // Każde miejsce ma rodzaj (tekst Piotrka) i wioskę, w której stoi. Szukanie: jedno takie na świecie → od razu (bez
+  // skanowania); kilka → najpierw wioska, w której jesteśmy, potem ~500 bloków wokół; dalej kilka → pytanie „które?”.
+  P.spots = P.spots || []
+  const stem = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').trim().split(/\s+/).map(w => w.slice(0, Math.max(3, w.length - 2))).join(' ')
+  W.addSpot = (label, pos, town) => {
+    const p = U.v(pos).floored(); const t = (town && String(town).trim()) || W.townAt(p) || null
+    const s = stem(label)
+    const old = P.spots.find(x => stem(x.label) === s && U.v(x.pos).distanceTo(p) < 12)
+    if (old) { old.pos = U.arr(p); old.town = t; old.t = Date.now() } else P.spots.push({ label: String(label).trim(), pos: U.arr(p), town: t, t: Date.now() })
+    const b = W.buildingAt(p, 2); if (b && (b.made === 'wykryta' || /^budowla przy|^dom w wiosce/.test(b.name))) W.updateBuilding(b.id, { name: String(label).trim(), owner: /^dom (\S+)$/i.test(label) ? label.split(/\s+/)[1] : b.owner })
+    store.mark('miejsca')
+    return { label: String(label).trim(), town: t }
+  }
+  W.spots = () => P.spots
+  W.findSpot = (query, from) => {
+    const q = stem(query); if (!q) return null
+    const all = P.spots.filter(x => { const s = stem(x.label); return s === q || s.startsWith(q) || q.startsWith(s) })
+      .concat(Object.entries(P.named).filter(([k]) => stem(k) === q).map(([k, v]) => ({ label: k, pos: v, town: W.townAt(v) })))
+    if (!all.length) return null
+    if (all.length === 1) return all[0]
+    const here = from ? U.v(from) : null
+    const town = here && W.townAt(here)
+    const inTown = town ? all.filter(x => String(x.town || '').toLowerCase() === town) : []
+    if (inTown.length === 1) return inTown[0]
+    const close = here ? all.filter(x => U.v(x.pos).distanceTo(here) <= 500) : []
+    if (close.length === 1) return close[0]
+    const pool = inTown.length ? inTown : close.length ? close : all
+    return { ask: 'Które? ' + pool.slice(0, 5).map(x => x.label + (x.town ? ' w ' + x.town : '') + ' (' + x.pos.join(' ') + ')').join('; ') + '.' }
+  }
+  W.place = (name, from) => {
     const s = String(name || '').toLowerCase().trim()
     if (P.named[s]) return { name: s, pos: P.named[s] }
+    const sp = W.findSpot(s, from || ownerPos()?.pos || bot.entity?.position)
+    if (sp) return sp.ask ? sp : { name: sp.label + (sp.town ? ' (' + sp.town + ')' : ''), pos: sp.pos }
     // odmiana: „kopalni” -> „kopalnia”
     for (const [k, v] of Object.entries(P.named)) if (k.slice(0, Math.max(4, k.length - 2)) === s.slice(0, Math.max(4, k.length - 2))) return { name: k, pos: v }
     return null

@@ -8,7 +8,7 @@
 const fs = require('fs'); const os = require('os'); const path = require('path')
 const { spawnSync } = require('child_process')
 
-const MARK = '<!-- claude-bot-automat -->'
+const MARK = '<!-- craftmate-automat -->'
 const MAX = 3 * 1024 * 1024
 const HOSTS = /^(github\.com|objects\.githubusercontent\.com|user-images\.githubusercontent\.com)$/
 
@@ -78,7 +78,7 @@ function checkPlugin (name, code) {
 function checkLog (name, text) {
   const lines = text.split(/\r?\n/)
   const hit = lines.filter(l => /Error|TypeError|❌|✗|nie wyszło|utknąłem|zawieszenie|kick|wyrzucon/i.test(l))
-  const v = (text.match(/Claude Bot v?(\d+\.\d+\.\d+)/) || [])[1]
+  const v = (text.match(/Craftmate v?(\d+\.\d+\.\d+)/) || [])[1]
   const L = [`\`${name}\`: ${lines.length} linii, ${hit.length} z błędami/porażkami` + (v ? `, wersja w dzienniku ${v}` : '') + '.']
   if (hit.length) L.push('```\n' + hit.slice(-15).map(l => l.slice(0, 220).replace(/```/g, "'''")).join('\n') + '\n```')
   if (/(sk-|api[_-]?key|token)[^\n]{0,4}[:=]\s*\S{12,}/i.test(text)) L.push('⚠️ W dzienniku może być klucz albo token – usuń go z załącznika i wygeneruj nowy.')
@@ -101,7 +101,7 @@ async function check ({ body, labels, repo, title }) {
   if (kind === 'błąd') {
     const v = field(body, 'Wersja aplikacji'); const last = await latest(repo)
     if (v && last && /^\d+\.\d+\.\d+$/.test(v) && cmpV(v, last) < 0) out.push(`ℹ️ Masz wersję ${v}, najnowsza to **${last}** – może to już naprawione. Aplikacja → Sprawdź teraz.`)
-    if (!files.some(f => /\.(txt|log)$/i.test(f.name))) out.push('ℹ️ Dołącz `~/ClaudeBotBridge/bot/bot-log.txt` – z dziennika widać, co bot myślał i robił.')
+    if (!files.some(f => /\.(txt|log)$/i.test(f.name))) out.push('ℹ️ Dołącz `~/CraftmateBridge/bot/bot-log.txt` – z dziennika widać, co bot myślał i robił.')
   }
   let schemCount = 0
   const codeBlocks = kind === 'wtyczka' ? [...body.matchAll(/```(?:js|javascript)?\n([\s\S]*?)```/g)].map(m => m[1]) : []
@@ -144,7 +144,7 @@ module.exports = { check, checkSchem, checkPlugin, checkLog, attachments }
 if (require.main === module) {
   (async () => {
     const env = process.env
-    const text = await check({ body: env.BODY || '', labels: JSON.parse(env.LABELS || '[]'), title: env.TITLE || '', repo: env.REPO || 'piotrekkulik2014-byte/claude-bot' })
+    const text = await check({ body: env.BODY || '', labels: JSON.parse(env.LABELS || '[]'), title: env.TITLE || '', repo: env.REPO || 'piotrekkulik2014-byte/craftmate' })
     if (!text) return console.log('nic do sprawdzenia')
     if (process.argv.includes('--podglad') || !env.GITHUB_TOKEN) return console.log(text)
     await comment(env.REPO, env.NUMBER, text, env.GITHUB_TOKEN); console.log('skomentowane')

@@ -21,27 +21,6 @@ function createCommands (ctx) {
   const R = []
   const on = (re, fn) => R.push([re, fn])
 
-  // Ta zgoda jest lokalna, imienna i wygasa. Ogólne „tak”, model i lista zadań jej nie udzielają.
-  let deathRequest = null
-  const deathOwner = () => {
-    const owner = ctx.settings?.().bot?.owner
-    return !!ctx._asker && !!owner && ctx._asker.toLowerCase() === String(owner).trim().toLowerCase()
-  }
-  on(/^(?:[śs]mier[ćc] bota|zabij si[ęe]|pop[ełl]nij samob[óo]jstwo)[.!]*$/iu, () => {
-    if (!deathOwner()) return 'Śmierć bota może zlecić właściciel wpisany w ustawieniach.'
-    deathRequest = { owner: ctx._asker, until: Date.now() + 30000 }
-    return 'Po śmierci nie wrócę po te przedmioty. W ciągu 30 s napisz „potwierdzam śmierć bota”.'
-  })
-  on(/^potwierdzam (?:[śs]mier[ćc] bota|samob[óo]jstwo bota)[.!]*$/iu, () => {
-    if (!deathOwner() || deathRequest?.owner !== ctx._asker) return 'Tylko właściciel, który zlecił śmierć bota, może ją potwierdzić.'
-    const order = deathRequest
-    deathRequest = null
-    if (Date.now() > order.until) return 'Potwierdzenie wygasło. Wpisz ponownie „śmierć bota”.'
-    ctx.killSelf(order.owner).then(ok => {
-      if (!ok) chat.say('Serwer nie potwierdził śmierci bota. Sprawdź, czy bot ma uprawnienie do /kill.', { to: order.owner })
-    }).catch(err => U.log('śmierć bota: ' + err.message))
-    return null
-  })
   on(/^(?:wykop|wygrzeb) si[ęe] (?:na powierzchni[ęe]|spod ziemi)[.!]*$/iu, () => {
     brain.add('escapeUp', {}, L())
     return 'Szukam bezpiecznej drogi schodami na powierzchnię.'
@@ -52,7 +31,7 @@ function createCommands (ctx) {
   on(/^(nie|nie rób|anuluj|stop,? nie|jednak nie)[.!]*$/iu, () => { const j = brain.answer(false); return j ? 'OK, nie robię tego.' : false })
 
   // --- przerwij / tryby ---
-  on(/^(stop|przesta[nń]|anuluj( wszystko)?|zostaw to|nie r[óo]b tego|koniec)(?![\p{L}\d])/iu, () => { if (deathOwner()) deathRequest = null; const c = brain.cancel('all', 'stop od ' + (ctx._asker || U.owner())); return c.length ? 'Przerywam: ' + c.join(', ') + '.' : 'OK, nic nie robię — pilnuję bazy.' })
+  on(/^(stop|przesta[nń]|anuluj( wszystko)?|zostaw to|nie r[óo]b tego|koniec)(?![\p{L}\d])/iu, () => { const c = brain.cancel('all', 'stop od ' + (ctx._asker || U.owner())); return c.length ? 'Przerywam: ' + c.join(', ') + '.' : 'OK, nic nie robię — pilnuję bazy.' })
   on(/^(chod[źz]|cho[ćc]|do mnie|za mn[ąa]|follow|id[źz] za mn[ąa])(?![\p{L}\d])/iu, () => { brain.add('follow', {}, L()); return 'Idę za tobą.' })
   on(/^(czekaj|st[óo]j|zosta[nń]( tu)?|wait|poczekaj)(?![\p{L}\d])/iu, () => { brain.add('wait', {}, L()); return 'Czekam tu.' })
   on(/^(r[óo]b swoje|wzn[óo]w|kontynuuj|wracaj do pracy|r[óo]b dalej|luz|ju[żz] starczy|starczy|swobodnie|mo[żz]esz i[śs][ćc])(?![\p{L}\d])/iu, () => {
@@ -105,6 +84,7 @@ function createCommands (ctx) {
     if (ctx._asker && !U.isOwner(ctx._asker)) return 'Komend używam tylko na polecenie ' + U.owner() + '.'
     ctx.chat.cmd(m[2].trim()); return 'Wysłane: /' + m[2].trim()
   })
+  on(/^(jak nam idzie|etap gry|jak idzie gra|gdzie jeste[śs]my w grze|jak nam posz[łl]o)\??$/iu, () => ctx.gameStage ? ctx.gameStage().text : false)
   on(/^(wersja|jaka wersja|jak[aą] masz wersj[eę])\??$/iu, () => 'Mam wersję ' + (ctx.appVersion || 'nieznaną') + '.')
   on(/^(pomoc|co umiesz|komendy|help)\??$/iu, () => 'Rozumiem od razu: chodź, czekaj, stop, rób swoje, przyjdź, co robisz, co masz, zbierz drewno [ile] [gatunek], zrób kilof, jedz, śpij, tu jest baza, wracaj do bazy, zapamiętaj miejsce X, idź do X, tu jest twoje łóżko, to moje łóżko, to mój dom, jakie pokoje, co się zmieniło, kop schody w dół, usuń bloki robocze, zniszcz/rozwal (dom), zaatakuj. Resztę po prostu napisz — pomyślę.')
 
@@ -112,15 +92,7 @@ function createCommands (ctx) {
   on(/^(tu jest baza|to (jest )?nasza baza|ustaw baz[eę]|pilnuj tu)(?![\p{L}\d])/iu, () => { world.setBase(ownerSpot(), ctx._asker || U.owner()); return 'OK, to nasza baza — pilnuję jej.' })
   on(/^(wracaj do bazy|do bazy|wr[óo][ćc] do bazy|id[źz] do bazy)(?![\p{L}\d])/iu, () => { const b = world.base(); if (!b) return 'Nie mam jeszcze bazy — powiedz „tu jest baza”.'; brain.add('goto', { pos: U.arr(b), range: 2, name: 'baza' }, L()); return 'Wracam do bazy.' })
   on(/^(zapami[ęe]taj|zapisz) miejsce (.+)$/iu, (m) => { world.setPlace(m[2].trim(), ownerSpot().floored()); return `Zapamiętałem miejsce „${m[2].trim()}”.` })
-  on(/^id[źz] (?:do|na) (-?\d+) (-?\d+) (-?\d+) i powiedz[: ]+(.+)$/iu, (m) => {
-    const pos = m.slice(1, 4).map(Number)
-    if (!pos.every(n => Number.isSafeInteger(n) && Math.abs(n) <= 30000000)) return 'Podaj poprawne współrzędne.'
-    const steps = [{ do: 'goto', pos }, { do: 'say', text: m[4] }]
-    brain.add('plan', { goal: 'idę i mówię', steps: [{ do: 'parallel', steps }] }, L())
-    return null
-  })
-
-  on(/^(id[źz]|chod[źz]|wr[óo][ćc]) (do|na) (.+)$/iu, (m) => { const p = world.place(m[3]); if (!p) return false; brain.add('goto', { pos: p.pos, range: 2, name: p.name }, L()); return 'Idę: ' + p.name + '.' })
+  on(/^(id[źz]|chod[źz]|wr[óo][ćc]) (do|na) (.+)$/iu, (m) => { const p = world.place(m[3]); if (!p) return false; if (p.ask) return p.ask; brain.add('goto', { pos: p.pos, range: 2, name: p.name }, L()); return 'Idę: ' + p.name + '.' })
   on(/(tu|tutaj|to)( jest)? (twoje|dla ciebie) (łóżko|lozko)|^twoje (łóżko|lozko)/iu, () => {
     const b = ctx.bot.findBlock({ matching: (x) => ctx.bot.isABed(x) && !world.isOwnerBed(x.position), maxDistance: 6, point: ownerSpot() })
     if (!b) return 'Nie widzę wolnego łóżka obok ciebie.'
@@ -154,6 +126,13 @@ function createCommands (ctx) {
     return l.map(e => `${U.hhmm(e.t)} ${e.who}: ${e.from}→${e.to} ${e.p.join(' ')}${e.why ? ' (' + e.why + ')' : ''}`).slice(-5).join(' | ')
   })
 
+  // „tu jest dom kowala”, „tutaj jest kuźnia w wiosce Gugunule”, „to dom Janka” – miejsce z wioską, bez pytania „gdzie?”
+  on(/^(?:tu|tutaj|to)(?: jest| to)? ((?:dom|domek|chat[aka]|ku[źz]nia|piekarnia|ko[śs]ci[óo][łl]|wie[żz]a|stajnia|farma|sklep|biblioteka|zamek|port|kopalnia|magazyn|warsztat|plac|studnia|most|ratusz)(?: [\p{L}\d-]+){0,2}?)(?: w (?:wiosce|mie[śs]cie|wsi|osadzie) (.+?))?[.!]*$/iu, (m) => {
+    if (!owner()) return 'Miejsca zapisuje tylko ' + U.owner() + '.'
+    const r = world.addSpot(m[1], ownerSpot(), m[2])
+    return `Zapamiętałem: ${r.label}` + (r.town ? ` (${r.town})` : '') + '. Jak powiesz „idź do …” – wiem, które.'
+  })
+
   // --- zadania ---
 
   on(/^(?:zr[óo]b|skraf[ćc]|wytw[óo]rz)(?: sobie)? (?:(drewnian[yaą]|kamienn[yaą]|miedzian[yaą]|[żz]elazn[yaą]|z[łl]ot[yaą]|diamentow[yaą]) )?(kilof|siekier[ęe]|[łl]opat[ęe]|miecz)[.!]*$/iu, (m) => {
@@ -182,6 +161,23 @@ function createCommands (ctx) {
     const b = world.buildingAt(ownerSpot(), 3) || (/(m[óo]j|nasz)/i.test(m[2] || '') ? world.buildings().find(x => x.owner === U.owner()) : null)
     if (!b) return 'Nie wiem, który budynek — stań w nim albo obok i powtórz.'
     brain.add('demolish', { id: b.id, name: b.name }, L({ grants: { breakBuildings: true, area: [b.min, b.max] } })); return null
+  })
+  // „spal dom Janka” / „podpal kuźnię” / „spal ten dom” – tylko właściciel, zawsze jedno „na pewno?” (za zasady serwera
+  // odpowiada ten, kto wydał polecenie). Budowla: po nazwie/miejscu głosem, inaczej ta, przy której stoisz.
+  on(/^(spal|podpal)( ten| tamten| m[óo]j| nasz)? (.+?)[.!]*$/iu, (m) => {
+    if (!owner()) return 'Podpalam tylko na polecenie ' + U.owner() + '.'
+    const q = m[3].trim(); const here = ownerSpot()
+    let b = null
+    if (/^(dom|domek|budynek|budowl[ęe]|chat[ęe])$/i.test(q)) b = world.buildingAt(here, 3)
+    if (!b) {
+      const stem = (t) => String(t).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').split(/\s+/).map(w => w.slice(0, Math.max(3, w.length - 2))).join(' ')
+      const sq = stem(q)
+      b = world.buildings().filter(x => !x.demolish && (stem(x.name || '').startsWith(sq) || (x.owner && sq.includes(stem(x.owner)))))
+        .sort((x, y) => U.v(x.min).distanceTo(here) - U.v(y.min).distanceTo(here))[0] || null
+      if (!b) { const sp = world.findSpot(q, here); if (sp && sp.ask) return sp.ask; if (sp) b = world.buildingAt(sp.pos, 3) || { id: null, name: sp.label, min: U.arr(U.v(sp.pos).offset(-4, -1, -4)), max: U.arr(U.v(sp.pos).offset(4, 6, 4)) } }
+    }
+    if (!b) return 'Nie wiem, który to budynek — powiedz przy nim „tu jest ' + q + '” albo stań obok i napisz „spal ten dom”.'
+    brain.add('burn', { id: b.id, name: b.name, min: b.min, max: b.max }, L()); return null
   })
   on(/^(zaatakuj|atakuj|bij|walcz)( si[ęe])?( z)? ?(.*)$/iu, (m) => {
     const t = (m[4] || '').trim().toLowerCase()
@@ -231,7 +227,7 @@ function createCommands (ctx) {
   on(/^gdzie (jest|s[ąa]|znajd[ęe]|widzia[łl]e[śs]) (.+?)\??$/iu, (m) => {
     const q = m[2].toLowerCase().replace(/^(jaka[śs]|jaki[śs]|najbli[żz]sz\p{L}*) /u, '')
     const st = world.structures().filter(x => x.name.includes(q.slice(0, 5))); if (st.length) return st.slice(0, 3).map(x => `${x.name}: ${x.pos.join(' ')} (${x.dist} bl.)`).join(' | ')
-    const p = world.place(q); if (p) return `${p.name}: ${p.pos.join(' ')}`
+    const p = world.place(q); if (p) return p.ask || `${p.name}: ${p.pos.join(' ')}`
     const MAP = { skrzyni: 'chest', skrzynia: 'chest', stół: 'crafting_table', stol: 'crafting_table', piec: 'furnace', łóżko: '.*_bed', lozko: '.*_bed', żelazo: '(deepslate_)?iron_ore', zelazo: '(deepslate_)?iron_ore', diament: '(deepslate_)?diamond_ore', węgiel: '(deepslate_)?coal_ore', wegiel: '(deepslate_)?coal_ore', drzwi: '.*_door' }
     const key = Object.keys(MAP).find(k => q.startsWith(k.slice(0, 4))); if (!key) return false
     const f = world.findKnown(new RegExp('^' + MAP[key] + '$'), { n: 3 })

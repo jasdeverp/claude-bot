@@ -18,6 +18,27 @@ Zrobione w 2.1.0 (12.12): punkty 1–5 poniżej (testy: t11-tools.js, t10-runner
    nie obsługuje 26.1), zdarzenia na bieżąco oraz ostatnie pytanie do modelu i jego odpowiedź (prompt + JSON).
    Zrobić przez rozbudowę istniejących części (widok.js, status w runner.js, zdarzenia z U.bus), nie osobny program.
 
+## Lista z 18.12
+1. **Instalator .dmg – wygląd jeszcze nie idealny** (3.1.0, test Piotrka): ikony stoją w dobrych miejscach i okno
+   ma stały rozmiar, ale **tło ze strzałką i napisami się nie pokazuje** – okno jest ciemne i puste, a okno jest
+   większe niż tło. Sprawdzić: czy appdmg wkleja tło (.background, @2x → TIFF) tak, jak czyta je Finder na
+   nowym macOS; rozmiar okna = rozmiar tła (660×420 pt); czy ciemny motyw systemu czegoś nie zasłania.
+   W razie potrzeby zrobić .dmg innym sposobem (np. create-dmg albo własny .DS_Store). Cel: wygląd jak w innych
+   aplikacjach – tło, strzałka „przeciągnij do Aplikacji”, ładne ikony.
+
+2. **Podgląd na localhoście ładuje się bardzo wolno** (zgłoszone po 3.2.3 – na razie tylko zapisane).
+   Podejrzana przyczyna: mapa rysuje się w tym samym procesie co bot (widok.js → PNG przez dysk) przy każdym
+   odświeżeniu, a /api/stan liczy za każdym razem podsumowanie pamięci świata. Pomysł: rysowanie w osobnym
+   wątku (worker) + pamięć kafelków terenu, PNG w pamięci zamiast przez plik, /api/stan z pamięci podręcznej.
+   To też może przycinać bota (te same milisekundy) – część planu 3.3 (optymalizacja).
+3. **Bot czasem się rozłącza** – od 3.2.4 log pokazuje „Dlaczego: …” (powód po ludzku). Następnym razem
+   przepisać tę linijkę (albo „Rozłączono: …”) i naprawić konkretną przyczynę.
+
+4. **Komendy i ich wynik brane za pytania** – poprawka z 3.2.4 (rozpoznawanie po typie wiadomości, `parseChat` w chat.js)
+   na serwerze Piotrka brała też prawdziwe wiadomości graczy za komendy, więc bot nie odpowiadał. W 3.2.7 wyłączona
+   (wróciło zwykłe rozpoznawanie Mineflayera). Zanim wróci: sprawdzić, jaki format czatu wysyła serwer (wtyczka/mod czatu?),
+   zapisać kilka prawdziwych wiadomości do testu i dopiero wtedy filtrować.
+
 ## Zasady pracy (Piotrek)
 - Patrz na problem całościowo: „napraw A” = napraw PRZYCZYNĘ, żeby znikł każdy błąd z tej samej przyczyny,
   także taki, który objawia się inaczej – nie pojedynczy przypadek.

@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         W grze: stań w rogu i napisz „róg 1”, w drugim „róg 2”, potem „zapisz wzór NAZWA”.
-        Plik jest w `~/ClaudeBotBridge/claude-pamiec/…/wzory/NAZWA.json`. Schematy pobrane stąd wrzuć do `~/ClaudeBotBridge/schematy` i napisz „zbuduj NAZWA”.
+        Plik jest w `~/CraftmateBridge/pamiec/…/wzory/NAZWA.json`. Schematy pobrane stąd wrzuć do `~/CraftmateBridge/schematy` i napisz „zbuduj NAZWA”.
   - type: input
     id: nazwa
     attributes:

@@ -1,6 +1,6 @@
 'use strict'
 // SKĄD WCZYTAĆ KOD APLIKACJI (core/ + ui/):
-//   1. tryb dewelopera: ~/ClaudeBotBridge/kod – Claude może go poprawiać w locie,
+//   1. tryb dewelopera: ~/CraftmateBridge/kod – Claude może go poprawiać w locie,
 //   2. poprawka z GitHuba: <dane aplikacji>/poprawka – mały plik z nowym kodem zamiast całego programu,
 //   3. paczka .app – zawsze jest, na nią wracamy, gdy coś pójdzie nie tak.
 // Biblioteki (mineflayer itd.) i Electron są zawsze z paczki; poprawka pasuje tylko do tych samych bibliotek.
@@ -63,7 +63,7 @@ function copyCode (fromRoot, toRoot, meta) {
     fs.cpSync(path.join(fromRoot, sub), path.join(toRoot, sub), { recursive: true, filter: (src) => !/[\\/](test|data)([\\/]|$)/.test(src.slice(fromRoot.length)) })
   }
   fs.writeFileSync(path.join(toRoot, 'poprawka.json'), JSON.stringify(Object.assign({ fp: FP }, meta), null, 1))
-  fs.writeFileSync(path.join(toRoot, 'CZYTAJ.md'), '# Kod aplikacji Claude Bot (tryb dewelopera)\n\n' +
+  fs.writeFileSync(path.join(toRoot, 'CZYTAJ.md'), '# Kod aplikacji Craftmate (tryb dewelopera)\n\n' +
     'Zmiany tutaj działają od razu: core/v2/lib – rdzeń bota (przeładuje się, gdy bot nic nie robi), core/*.js – łączenie, myśliciel, most (aplikacja przeładuje kod), ui/ – okno (odświeży się samo).\n' +
     'Żeby wrócić do kodu z aplikacji: wyłącz tryb dewelopera. Żeby zacząć od nowa: usuń ten folder i włącz tryb ponownie.\n')
 }

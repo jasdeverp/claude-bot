@@ -1,7 +1,99 @@
-kanal: jasdeverp
-rodzaj: poprawka
+# RODZAJ WYDANIA – numer wersji nadaje GitHub sam (od ostatniego wydania w Releases):
+#   poprawka      → np. 2.5.2 → 2.5.3   (same naprawy błędów)
+#   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
+#   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
+#   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
+rodzaj: aktualizacja
+wersja: 3.3.0
 
-# Co nowego
-- Wspólny cykl fizyki bota, rzadsze skany i oszczędniejszy zapis pamięci świata.
-- Widok mapy z góry renderowany w osobnym wątku oraz pamięć podręczna niezmienionych obrazów.
-- Panel Wydajność w zakładce Alfa pokazuje CPU, RAM i czas pracy modułów.
+# Co nowego – Craftmate 3.3.0
+Optymalizacja – autor: jasdeverp (Jaś), PR #9. Dzięki!
+- Bot w spoczynku zużywa ok. 59% mniej CPU (pomiar na Apple Silicon, szczegóły w WYNIKI-3.3.md): jeden wspólny tick
+  fizyki dla ruchu, walki i odruchów, mózg sprawdza rzadziej, gdy jest spokojnie, a most do Claude reaguje na pliki od razu
+- Alfa → Wydajność: CPU, pamięć i czas każdego modułu na żywo (raport wydajnosc.json w pamięci świata)
+- Podgląd w przeglądarce szybszy: mapa z góry rysowana w osobnym wątku, niezmieniony obraz nie jest wysyłany drugi raz
+- Mniej pamięci na świat (puste sekcje nie zajmują miejsca), krótsze podpowiedzi dla lokalnego modelu
+- Tryb „mniej zasobów”: Ollama trzyma model 2 min zamiast 10 i nie rozgrzewa go na zapas
+- Mniejsza aplikacja i instalator (odchudzone biblioteki, mocniej skompresowany .dmg)
+
+Naprawy z testu na prawdziwej grze (bot głodował i zginął w krzaku jagód):
+- Przetrwanie przed powrotem: głodny bez jedzenia albo ranny nocą bot nie maszeruje już setek bloków do bazy
+  ani do gracza, tylko szuka jedzenia; przy głodzie poniżej 12 nie sprintuje (sprint zjadał resztę głodu)
+- Szukanie jedzenia najpierw idzie do zwierząt, które bot już widzi (do 128 bloków), dopiero potem w losowe strony
+- Jedzenie przy braku życia: je aż do pełna (życie wraca dopiero od głodu 18) i mówi prawdziwy stan
+  zamiast „najedzony”; gdy serwer nie potwierdzi jedzenia na czas – druga próba
+- Przy małej liczbie serduszek omija krzaki jagód, kaktusy i inne raniące bloki zamiast przez nie przechodzić
+- Schronienie na noc bez domu i bez bloków: bot wkopuje się w miękki grunt i zamyka otwór nad głową
+- Cel z niepewną wysokością (np. podany przez AI): gdy nie ma drogi do punktu, bot idzie do tego miejsca na mapie;
+  porażka ruchu podaje prawdziwy powód zamiast „nie znalazłem dojścia z boku”
+- Po restarcie nie wraca stare „czekaj / chodź / za mną” (bot z 1 serduszkiem stał w starym „czekam tutaj”)
+- Umiejętność most-bota-minecraft: na pytania odpowiada słowami, głód i życie mają pierwszeństwo (zapisz ją ponownie)
+
+
+# Wcześniej – Craftmate 3.2.7
+- Bot znowu odpowiada na czacie: wyłączone rozpoznawanie komend z 3.2.4 – na tym serwerze brało zwykłe wiadomości
+  za komendy. Wróci, gdy sprawdzimy format czatu serwera (jest na liście DO-ZROBIENIA)
+- Zdobywanie jedzenia: gdy w okolicy nic nie ma, bot nie staje i nie prosi o pomoc, tylko szuka coraz dalej
+  (ruchomy radar: 32 → 48 → 96 → 160 bloków, w różne strony); zbiera też dojrzałe uprawy (marchew, ziemniaki, buraki,
+  pszenica) i od razu sieje z powrotem, robi chleb, poluje (nie w zagrodach, zostawia parę), piecze mięso
+- Bot nie prosi już gracza o pomoc ani o rzeczy: przy powtarzającym się problemie sam wybiera zupełnie inną drogę,
+  a po kilku próbach odpuszcza zadanie na razie (bez pytań). Pyta tylko o decyzje, które należą do gracza
+  (umiejętność most-bota-minecraft też – zapisz ją ponownie)
+
+# Wcześniej – Craftmate 3.2.6
+- „👂 Słyszę – myślę, zaraz ci odpowiem…” znowu przychodzi zawsze, gdy pytanie idzie do AI (wcześniej kasowała je
+  każda inna wiadomość bota w tej samej sekundzie, np. „+3 drewno”); gdy myślenie trwa dłużej niż 25 s – „⏳ Jeszcze myślę nad tym…”
+- Claude z aplikacji odpowiada szybciej: umiejętność most-bota-minecraft wysyła odpowiedź i dalsze słuchanie jednym krokiem
+  (zapisz ją ponownie: Model AI → Aplikacja Claude → „Zapisz umiejętność do Pobranych”)
+
+# Wcześniej – Craftmate 3.2.5
+- Pełne tłumaczenie interfejsu PL/EN/DE/ES – każda zakładka, kreator, okienka, komunikaty, błędy, dziennik, plan do 4.0,
+  eksperymenty, pasek pobierania i strona podglądu w przeglądarce (ten sam język co aplikacja).
+  Test pilnuje, żeby żaden nowy napis nie został bez tłumaczenia. Bot w grze dalej mówi po polsku.
+- Model AI → Moc komputera: „Mam mniej zasobów / Zrównoważony / Mam więcej zasobów” – zmienia polecany model,
+  pamięć rozmowy, długość odpowiedzi, czas trzymania modelu w pamięci i liczbę rund myślenia
+- Rozmiar tekstu (Wygląd → Układ) powiększa tekst i ikony zamiast przybliżać całe okno – karta już się nie psuje
+- Porządki (Lista zadań → Porządki w tym świecie): porzuć wszystkie zadania, wyczyść listę, zapomnij lekcje / umiejętności /
+  rozmowę / nauczone rzeczy / świat, wyczyść wszystko – każde pyta „na pewno?”. Szybki przycisk „Porzuć wszystkie zadania” na Panelu
+- Droga do 4.0: przy każdej wersji sugestie (oznaczone „sugestia” – to tylko propozycje, nic nie jest zatwierdzone)
+
+# Wcześniej – Craftmate 3.2.4
+- Komendy i ich wynik nie są już brane za pytania do bota: wiadomości rozpoznawane po typie od serwera
+  (czat, szept), a nie po tekście – „[Piotrek: Set the time to 1000]”, „Gave 64 [Stone]…”, /say, /me, śmierci itp. bot pomija
+- Szybsze odpowiedzi modelu lokalnego:
+  - pytanie gracza ma pierwszeństwo przed sprawami w tle i przerywa myślenie w tle (wcześniej czekało w kolejce)
+  - z „Narzędziami modelu Ollama” model był pytany dwa razy o to samo – teraz raz
+  - model zostaje w pamięci 30 min (wcześniej Ollama wyrzucała go po 5 min) i wczytuje się od razu, gdy bot wchodzi do gry
+- Rozłączenia: log mówi po ludzku, dlaczego serwer wyrzucił bota („Dlaczego: …”)
+- Na liście DO-ZROBIENIA: wolny podgląd na localhoście (do 3.3) i rozłączenia (czekam na powód z logu)
+
+# Wcześniej – Craftmate 3.2.3
+- Ollama bez włączania: Craftmate sam uruchamia Ollamę w tle, gdy jest potrzebna (wystarczy, że jest zainstalowana),
+  i zamyka ją razem z aplikacją; jeśli jej nie ma – mówi wprost, że trzeba ją zainstalować z ollama.com
+- Model Ollamy można wpisać ręcznie (dowolna nazwa z ollama.com, np. llama3.2:3b) albo wybrać z listy:
+  zainstalowane (✓ z rozmiarem) + popularne do pobrania; link „Przeglądaj wszystkie modele na ollama.com”
+- Przycisk „Pobierz …” pojawia się, gdy wpisany model nie jest zainstalowany; kreator też pobiera wybrany model
+- Pobieranie naprawione: wcześniej długie pobieranie przerywało się po kilku minutach bez informacji.
+  Teraz pobiera w tle, a na dole okna jest pasek postępu: %, GB z GB, prędkość, „Anuluj”; po skończeniu model sam pojawia się na liście
+- Domyślna nazwa bota w kreatorze: Craftmate
+
+# Wcześniej – Craftmate 3.2.2
+- Nowe wnętrze zakładek ustawień (Bot, Model AI, Serwer, Podgląd, Aplikacja, Alfa):
+  - każda sekcja to osobna karta z nagłówkiem, jak w Ustawieniach systemowych macOS
+  - wiersze „nazwa po lewej, pole po prawej”, przełączniki równo przy prawej krawędzi, podpowiedzi w szarym pasku pod polami
+  - eksperymenty zwinięte: nazwa + przełącznik, opis i „jak przetestować” po kliknięciu
+- Pasek „Zapisz” przyklejony do dołu: pokazuje „Wszystko zapisane” albo „Niezapisane zmiany”; ⌘S zapisuje bieżącą zakładkę
+- Karty, zaokrąglenia, gęstość i styl „szkło” z Wyglądu działają też w ustawieniach
+- Przykładowe imię bota w podpowiedziach: „Crafti”
+
+# Wcześniej – Craftmate 3.2.1
+- Koniec starej nazwy: aplikacja nazywa się Craftmate.app (sama zmienia nazwę przy pierwszym starcie)
+  - ustawienia, dane i pamięć bota przenoszą się same; folder-most to teraz ~/CraftmateBridge (stara nazwa działa jako skrót)
+  - klucze API trzeba wpisać raz jeszcze (pęk kluczy macOS przypisuje je do nazwy aplikacji)
+  - w aplikacji Claude: Bot → „Zapisz umiejętność do Pobranych” i dodaj ją ponownie, potem podłącz folder ~/CraftmateBridge
+- Nowa ikona (sześcian z trawą i iskrą) – także w oknie, podglądzie i instalatorze
+- Ładny instalator .dmg: tło ze strzałką, okno dokładnie w rozmiarze tła, ostre na ekranach Retina
+- Więcej personalizacji (Wygląd → Układ): rozmiar tekstu, gęstość, zaokrąglenia, styl kart (płaskie / z cieniem / szkło),
+  własny kolor akcentu, wąski pasek boczny, pasek w kolorze akcentu, „Przywróć domyślny wygląd”
+- Podgląd „Co widzi AI” w nowym stylu: ten sam motyw, kolor i zaokrąglenia co aplikacja
+- Plan 3.3 (optymalizacja) rozpisany w PLAN-3.3.md; droga do 4.0 zaktualizowana

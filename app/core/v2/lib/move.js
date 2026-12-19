@@ -49,7 +49,8 @@ function createMove (bot, world, sharedTick) {
     m.canOpenDoors = true
     m.allowParkour = false
     m.allowFreeMotion = false
-    m.allowSprinting = true
+    // 3.3 (nadzór): sprint na długich trasach zjadał resztę głodu – przy głodzie < 12 chodzi (ucieczka i tak sprintuje osobno)
+    Object.defineProperty(m, 'allowSprinting', { get: () => !(bot.food < 12), set: () => {}, configurable: true })
     m.digCost = 12 // kopanie terenu bardzo drogie -> obchodzi, wchodzi drzwiami
     m.placeCost = 4
     m.maxDropDown = 3
@@ -60,7 +61,7 @@ function createMove (bot, world, sharedTick) {
     m.blocksToAvoid.delete(reg.blocksByName.cobweb && reg.blocksByName.cobweb.id)
     for (const [n, cost] of Object.entries(DANGER)) { const b = reg.blocksByName[n]; if (b && cost === Infinity) m.blocksToAvoid.add(b.id) }
     // (sprawdzane przy każdym kroku, więc przełączenie algorytmów w zakładce „Alfa” działa od razu; 2.1 = praktycznie zakaz)
-    m.exclusionAreasStep.push((b) => { const c = b && DANGER[b.name]; return !c || c === Infinity || preclear(b) ? 0 : (U.flag('danger') ? c : 1e6) })
+    m.exclusionAreasStep.push((b) => { const c = b && DANGER[b.name]; if (c && c !== Infinity && bot.health <= 6) return 1e6; return !c || c === Infinity || preclear(b) ? 0 : (U.flag('danger') ? c : 1e6) }) // 3.3: mało HP = omijaj zawsze (bot zginął w krzaku jagód)
     // „nie wchodź do domu”: środek budowli z zakazem jest dla pathfindera nie do przejścia
     m.exclusionAreasStep.push((b) => { if (!b || !b.position) return 0; const bd = world.buildingAt(b.position, 0); return bd && bd.noEnter ? 1e6 : 0 })
     // rusztowanie po drodze: ziemia (i kamienie), NIGDY deski – deski to materiał domu (wstawione w ścianę/podłogę
@@ -545,6 +546,15 @@ function createMove (bot, world, sharedTick) {
       let r = await PF(sig, goalFor(T, range), M.moves.safe, { maxMs: o.maxMs || 90000 })
       if (r.ok) { tried.push('droga'); return { ok: true, tried } }
       tried.push('droga: ' + r.why)
+      // 3.3 (nadzór): model podawał cele 14 bloków nad terenem (zła wysokość) i „idź” padało w sekundę. Brak drogi do punktu →
+      // dojdź do tego miejsca na mapie (X/Z) i uznaj, jeśli jesteś najwyżej 3 bloki w pionie od celu.
+      if (r.why === 'nie widzę drogi' && Math.hypot(T.x - me().x, T.z - me().z) > range + 1) {
+        const rx = await PF(sig, new goals.GoalNearXZ(T.x, T.z, Math.max(range, 1)), M.moves.safe, { maxMs: 60000 })
+        const dy = Math.abs(me().y - T.y)
+        tried.push('do miejsca na mapie' + (rx.ok ? ` (różnica wysokości ${Math.round(dy)})` : ': ' + rx.why))
+        if (rx.ok && dy <= 3) return { ok: true, tried }
+        if (rx.ok) r = { ok: false, why: `doszedłem nad/pod cel – różnica wysokości ${Math.round(dy)} bloków` }
+      }
       // 4) przez drzwi (do budowli albo z niej)
       const b = thereB || hereB
       if (b && (b.doors || []).length) {

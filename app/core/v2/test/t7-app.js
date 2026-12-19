@@ -82,6 +82,8 @@ const wh = () => bot._whispers || []
   await T('myśliciel: rozmowa → model → plan w mózgu bota → wynik wraca do tego, kto prosił', async () => {
     const calls = []
     global.fetch = async (url, o) => {
+      if (url.endsWith('/api/version')) return { ok: true }
+      if (url.endsWith('/api/generate')) return { ok: true, json: async () => ({}) }
       const body = JSON.parse(o.body); calls.push(body)
       const last = body.messages[body.messages.length - 1].content
       const reply = /Result of your job/.test(last) ? { say: 'Gotowe, stoję przy tobie.', ops: [], done: true }
@@ -113,24 +115,23 @@ const wh = () => bot._whispers || []
     stop()
   })
 
-  await T('most ChatGPT: stan bota działa, wykonanie JS jest odrzucone', async () => {
-    settings.ai.provider = 'chatgpt-app'
-    const stop = bridge.serve(c, U)
-    try {
-      const run = (args) => new Promise((resolve, reject) => cp.execFile('python3', [path.join(tmp, 'cb.py'), ...args], {
-        env: { ...process.env, CLAUDE_BRIDGE: tmp, CHATGPT_BOT_BRIDGE: '1' }
-      }, (err, output) => err ? reject(err) : resolve(JSON.parse(output))))
-      assert((await run(['bot', 'state'])).ok)
-      assert((await run(['bot', 'js', 'return 1'])).ok === false)
-      assert(bridge.status(settings.ai).listening)
-    } finally {
-      settings.ai.provider = 'ollama'
-      stop()
-    }
-  })
-
   await T('poprawki bibliotek nałożone w pamięci (5 plików)', () => {
     require('mineflayer'); assert.strictEqual(require('../lib/patches').applied.size, 5)
+  })
+
+  await T('3.2.5: „słyszę, myślę” przychodzi zawsze, gdy pytanie idzie do AI – inna wiadomość bota go nie kasuje', async () => {
+    const real = c.chat.aiListening; c.chat.aiListening = () => true
+    const n = said().length
+    bot.emit('chat', 'Piotrek', 'jak myślisz, gdzie postawić wieżę?'); await sleep(100)
+    c.chat.say('+3 drewno'); await sleep(1900)
+    const got = said().slice(n).concat(wh().slice(-3).map(x => x[1]))
+    assert(got.some(t => /Słyszę – myślę, zaraz ci odpowiem/.test(t)), JSON.stringify(got))
+    // gdy AI odpowie w porę – nie ma „słyszę”
+    const m = said().length
+    bot.emit('chat', 'Piotrek', 'a jaki kolor dachu?'); await sleep(100)
+    c.chat.say('Czerwony!', { from: 'sonnet' }); await sleep(1900)
+    assert(!said().slice(m).some(t => /Słyszę/.test(t)), JSON.stringify(said().slice(m)))
+    c.chat.aiListening = real
   })
 
   console.log(`\n${ok} testów OK`)

@@ -3,11 +3,107 @@
 const $ = (id) => document.getElementById(id)
 let S = null // ustawienia
 
-// ---------- zakładki ----------
-document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+// ---------- zakładki (2.0: przesuwający się znacznik, płynne wejście strony) ----------
+function moveIndicator (b) {
+  const ind = document.querySelector('.nav-ind'); if (!ind || !b) return
+  ind.style.height = b.offsetHeight + 'px'; ind.style.transform = `translateY(${b.offsetTop}px)`
+}
+function showTab (name) {
+  const b = document.querySelector(`nav button[data-tab="${name}"]`); if (!b) return
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b))
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab))
-}))
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name))
+  moveIndicator(b); document.querySelector('main').scrollTop = 0
+}
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)))
+// pasek zaznaczenia w menu idzie za przyciskiem przy każdej zmianie układu (rozmiar tekstu, wąski pasek, inny język, okno)
+window.addEventListener('resize', () => moveIndicator(document.querySelector('nav button.active')))
+try { new ResizeObserver(() => moveIndicator(document.querySelector('nav button.active'))).observe(document.querySelector('nav')) } catch (e) {}
+requestAnimationFrame(() => moveIndicator(document.querySelector('nav button.active')))
+// skróty: ⌘1…⌘8 = kolejne zakładki
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || !/^[1-8]$/.test(e.key)) return
+  const b = document.querySelectorAll('nav button')[+e.key - 1]; if (b) { e.preventDefault(); showTab(b.dataset.tab) }
+})
+
+// ---------- WYGLĄD: motyw, akcent, animacje (zapis w ustawieniach aplikacji, widać od razu) ----------
+const ACCENTS = { copper: ['#d97757', '#c4643f'], grass: ['#4caf50', '#3b8f3f'], diamond: ['#2bb3c0', '#1f949f'], lapis: ['#3f6fd8', '#2f59b8'], amethyst: ['#9b59d0', '#7f43b3'], redstone: ['#e0443e', '#bf302b'], gold: ['#d9a520', '#b8890f'] }
+const LOOK_DEF = { lang: 'auto', theme: 'auto', accent: 'copper', accentColor: '#d97757', motion: true, scale: 'm', density: 'normal', corners: 'normal', surface: 'soft', slimSide: false, tintSide: false }
+const SCALE = { s: 0.92, m: 1, l: 1.1, xl: 1.22 }
+const darker = (hex) => { const n = parseInt(hex.slice(1), 16); const f = (v) => Math.max(0, Math.round(v * 0.85)); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(v => f(v).toString(16).padStart(2, '0')).join('') }
+function applyLook (app) {
+  app = { ...LOOK_DEF, ...(app || {}) }
+  if (app.accent === 'claude') app.accent = 'copper' // stara nazwa akcentu (przed Craftmate)
+  const root = document.documentElement
+  root.dataset.theme = app.theme
+  const own = /^#[0-9a-f]{6}$/i.test(app.accentColor || '') ? app.accentColor : '#d97757'
+  const a = app.accent === 'custom' ? [own, darker(own)] : (ACCENTS[app.accent] || ACCENTS.copper)
+  root.style.setProperty('--accent', a[0]); root.style.setProperty('--accent-2', a[1])
+  const sw = $('acc-custom-sw'); if (sw && app.accent === 'custom') sw.style.setProperty('--sw', own)
+  root.classList.toggle('no-motion', app.motion === false)
+  root.style.zoom = ''; root.style.setProperty('--fs', SCALE[app.scale] || 1) // większy tekst i ikony, układ zostaje (bez przybliżania okna)
+  root.dataset.density = app.density; root.dataset.corners = app.corners; root.dataset.surface = app.surface
+  root.classList.toggle('slim-side', !!app.slimSide); root.classList.toggle('tint-side', !!app.tintSide)
+  const sys = (navigator.language || 'pl').slice(0, 2)
+  const lang = app.lang === 'auto' ? (['pl', 'en', 'de', 'es'].includes(sys) ? sys : 'pl') : app.lang
+  if (window.i18n) window.i18n.set(lang)
+}
+const RADIOS = ['lang', 'theme', 'accent', 'scale', 'density', 'corners', 'surface']
+const radio = (n) => (document.querySelector(`input[name=${n}]:checked`) || {}).value
+function fillLook (app) {
+  app = { ...LOOK_DEF, ...(app || {}) }
+  if (app.accent === 'claude') app.accent = 'copper'
+  for (const n of RADIOS) { const el = document.querySelector(`input[name=${n}][value="${app[n]}"]`); if (el) el.checked = true }
+  $('motion').checked = app.motion !== false; $('slimSide').checked = !!app.slimSide; $('tintSide').checked = !!app.tintSide
+  $('accentColor').value = app.accentColor || '#d97757'
+}
+function readLook () {
+  const look = { motion: $('motion').checked, slimSide: $('slimSide').checked, tintSide: $('tintSide').checked, accentColor: $('accentColor').value }
+  for (const n of RADIOS) look[n] = radio(n) || LOOK_DEF[n]
+  return look
+}
+async function saveLook () {
+  const look = readLook()
+  applyLook(look)
+  S = { ...S, app: { ...S.app, ...look } }
+  await claude.saveSettings(S); S = await claude.getSettings()
+}
+document.querySelectorAll(RADIOS.map(n => `input[name=${n}]`).join(',')).forEach(i => i.addEventListener('change', saveLook))
+for (const id of ['motion', 'slimSide', 'tintSide']) $(id).addEventListener('change', saveLook)
+$('accentColor').addEventListener('input', () => { const c = document.querySelector('input[name=accent][value=custom]'); c.checked = true; applyLook(readLook()) })
+$('accentColor').addEventListener('change', saveLook)
+// tęczowe kółko = własny kolor: otwiera systemowy wybór koloru
+document.querySelector('.acc-custom').addEventListener('click', () => { const i = $('accentColor'); try { i.showPicker() } catch (e) { i.click() } })
+$('look-reset').addEventListener('click', async () => { fillLook({ ...LOOK_DEF, lang: radio('lang') }); await saveLook() })
+
+// ---------- DROGA DO 4.0 (odliczanie: menu + Alfa) ----------
+async function showRoad () {
+  try {
+    const r = await claude.invoke('lab:info'); const road = r.catalog && r.catalog.roadmap; if (!road) return
+    const steps = road.steps.map(x => ({ ...x, status: x.status || (x.done ? 'done' : 'planned') }))
+    const done = steps.filter(x => x.status === 'done').length
+    const left = steps.filter(x => x.status !== 'done' && x.v !== road.target).length
+    const pct = Math.round(done * 100 / steps.length)
+    const wersje = (n) => n === 1 ? 'wersja' : n < 5 ? 'wersje' : 'wersji'
+    $('road-left').textContent = left ? `Do ${road.target.replace(/\.0\.0$/, '.0')}: ${left} ${wersje(left)}` : `${road.target} tuż-tuż!`
+    $('road-bar').style.width = pct + '%'; $('road-big').style.width = pct + '%'
+    $('road-count').textContent = `${done}/${steps.length} · zostało ${left} ${wersje(left)} · plan może się zmienić, punkty „sugestia” to tylko propozycje`
+    const ol = $('road-steps'); ol.innerHTML = ''
+    const ST = { done: 'wydane', next: 'następna', planned: 'planowane' }
+    for (const st of steps) {
+      const li = document.createElement('li'); li.className = st.status
+      const b = document.createElement('b'); b.textContent = st.v
+      const sp = document.createElement('span'); sp.textContent = st.what
+      const tag = document.createElement('span'); tag.className = 'st'; tag.textContent = ST[st.status] || st.status
+      li.append(b, sp, tag); ol.appendChild(li)
+      if (st.ideas && st.ideas.length) { // sugestie – nic nie jest zatwierdzone
+        const ul = document.createElement('ul'); ul.className = 'ideas'
+        for (const idea of st.ideas) { const it = document.createElement('li'); const t = document.createElement('i'); t.textContent = 'sugestia'; const x = document.createElement('span'); x.textContent = idea; it.append(t, x); ul.appendChild(it) }
+        ol.appendChild(ul)
+      }
+    }
+  } catch (e) {}
+}
+$('road-mini').onclick = () => showTab('lab')
 
 // ---------- dziennik ----------
 function addLog (text, cls = '') {
@@ -46,13 +142,14 @@ function fill () {
   const keys = ai.keys || {}
   document.querySelector(`input[name=provider][value="${ai.provider || 'ollama'}"]`).checked = true
   $('ollamaUrl').value = ai.ollamaUrl
+  { const r = document.querySelector(`input[name=localPower][value="${ai.localPower || 'balanced'}"]`); if (r) r.checked = true; powerDesc() }
   $('baseUrl').value = ai.baseUrl
   $('apiKey-anthropic').value = keys.anthropic || ''
   $('apiKey-openai').value = keys.openai || ''
   $('model-anthropic').value = models.anthropic || 'claude-haiku-5-5'
   $('model-openai').value = models.openai || 'gpt-4o-mini'
-  $('bridge-path').textContent = ai.bridgeDir || '~/ClaudeBotBridge'
-  $('dev-path').textContent = (ai.bridgeDir || '~/ClaudeBotBridge') + '/kod'
+  $('bridge-path').textContent = ai.bridgeDir || '~/CraftmateBridge'
+  $('dev-path').textContent = (ai.bridgeDir || '~/CraftmateBridge') + '/kod'
   $('aiEnabled').checked = ai.enabled !== false; $('maxRounds').value = ai.maxRounds || 6
   const th = ai.thinking || {}
   $('think-on').checked = !!th.enabled; $('think-level').value = th.level || 'medium'
@@ -66,13 +163,15 @@ function fill () {
   $('whisper').checked = !!behavior.whisper
   $('alertsPublic').checked = behavior.alertsPublic !== false
   $('statusMessages').checked = behavior.statusMessages !== false
+  for (const k of ['replant', 'selfDefense', 'itemMessages']) $(k).checked = behavior[k] !== false
   $('idleWork').checked = behavior.idleWork !== false
   $('leashFar').value = behavior.leashFar || 100
   $('checkpointEvery').value = behavior.checkpointEvery || 1
   $('auto-join').checked = !!app.autoJoin
   $('updateRepo').value = app.updateRepo || ''
-  $('updateChannel').value = app.updateChannel || 'auto'
+  $('updateChannel').value = app.updateChannel === 'jasdeverp' ? 'jasdeverp' : 'main' // „domyślny” usunięty – domyślnie main
   showChannels()
+  applyLook(app); fillLook(app); showRoad(); fillLab()
   $('autoUpdate').checked = app.autoUpdate !== false
   $('devMode').checked = !!app.devMode
   $('viewRefreshMs').value = String(app.viewRefreshMs || 3000)
@@ -93,11 +192,11 @@ function collect () {
   return {
     ...S,
     server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan') },
-    bot: { ...S.bot, username: val('username') || 'Claude', owner: val('owner'), obeyOthers: chk('obeyOthers'), auth: $('auth').value, aliases: list('aliases') },
+    bot: { ...S.bot, username: val('username') || 'Craftmate', owner: val('owner'), obeyOthers: chk('obeyOthers'), auth: $('auth').value, aliases: list('aliases') },
     ai: {
       ...S.ai, provider: p, models, keys,
-      model: p === 'chatgpt-app' ? 'ChatGPT (Codex)' : p === 'claude-app' ? 'claude (aplikacja)' : models[p],
-      ollamaUrl: val('ollamaUrl'), baseUrl: val('baseUrl'),
+      model: p === 'claude-app' ? 'claude (aplikacja)' : models[p],
+      ollamaUrl: val('ollamaUrl'), baseUrl: val('baseUrl'), localPower: (document.querySelector('input[name=localPower]:checked') || {}).value || 'balanced',
       thinking: { enabled: chk('think-on'), level: $('think-level').value },
       customPrompt: $('customPrompt').value.slice(0, 2000),
       sessionNote: val('sessionNote'),
@@ -106,9 +205,9 @@ function collect () {
     },
     behavior: {
       ...S.behavior, noPrefixOwner: chk('noPrefixOwner'), ignorePlayers: list('ignorePlayers'),
-      whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
+      whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), replant: chk('replant'), selfDefense: chk('selfDefense'), itemMessages: chk('itemMessages'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
     },
-    app: { ...S.app, updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007, viewRefreshMs: num('viewRefreshMs') || 3000 }
+    app: { ...S.app, ...readLook(), updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007, viewRefreshMs: num('viewRefreshMs') || 3000 }
   }
 }
 
@@ -121,59 +220,106 @@ async function save (resultEl) {
   if (resultEl) { $(resultEl).textContent = msg; setTimeout(() => { $(resultEl).textContent = '' }, 6000) } else addLog(msg)
 }
 $('btn-save-model').onclick = () => save('test-result')
-$('btn-save-server').onclick = () => save('ping-result')
+$('btn-save-server').onclick = () => saveLab('ping-result')
+$('btn-save-preview').onclick = () => save('preview-result')
 $('btn-save-behavior').onclick = () => save('behavior-result')
-$('btn-save-app').onclick = () => save('app-result')
+$('btn-save-app').onclick = () => saveLab('app-result')
 $('auto-join').onchange = () => save()
 $('devMode').onchange = () => save('app-result')
 
-// ---------- Ollama ----------
+// ---------- Ollama: lista + dowolna nazwa, pobieranie z paskiem postępu na dole okna ----------
+// popularne modele do podpowiedzi (można wpisać każdy inny z ollama.com/search)
+const POPULAR = [['qwen3:1.7b', '1,4 GB'], ['qwen3:4b', '2,5 GB'], ['qwen3:8b', '5,2 GB'], ['qwen3:14b', '9,3 GB'], ['gemma3:4b', '3,3 GB'], ['gemma3:12b', '8,1 GB'],
+  ['llama3.2:3b', '2,0 GB'], ['llama3.1:8b', '4,9 GB'], ['mistral:7b', '4,1 GB'], ['phi4-mini', '2,5 GB'], ['deepseek-r1:8b', '5,2 GB'], ['gpt-oss:20b', '14 GB']]
+let OLL = { models: [] }
+const gb = (b) => (b / 1e9).toFixed(b >= 1e10 ? 0 : 1).replace('.', ',') + ' GB'
+const installed = (m) => !!m && OLL.models.some(n => n === m || n === m + ':latest' || n.replace(/:latest$/, '') === m)
+function fillPick () {
+  const dl = $('ollama-pick'); dl.innerHTML = ''
+  const add = (v, label) => { const o = document.createElement('option'); o.value = v; o.label = label; dl.appendChild(o) }
+  for (const m of OLL.models) add(m, '✓ zainstalowany' + (OLL.sizes && OLL.sizes[m] ? ' · ' + gb(OLL.sizes[m]) : ''))
+  for (const [m, size] of POPULAR) if (!installed(m)) add(m, 'do pobrania · ok. ' + size)
+  $('ollama-list').innerHTML = dl.innerHTML // model zapasowy: te same podpowiedzi
+}
+function showPullButton () {
+  const m = $('ollamaModel').value.trim(); const b = $('btn-pull-model')
+  b.classList.toggle('hidden', !m || installed(m) || !OLL.ok)
+  b.textContent = 'Pobierz ' + (m.length > 18 ? 'model' : m)
+}
 function showOllamaRecommendation (id, r, url, reload) {
   const rec = r.recommendation
-  $(id).classList.toggle('hidden', !rec)
+  $(id).classList.toggle('hidden', !rec || installed(rec.model))
   if (!rec) return
   const label = [rec.chip, rec.ramGiB + ' GB RAM'].filter(Boolean).join(', ')
   $(id + '-text').textContent = 'Polecany dla Twojego Maca (' + label + ') – ' + rec.model
   const button = $(id + '-pull')
-  button.hidden = (r.models || []).includes(rec.model)
   button.disabled = !r.ok
-  button.onclick = async () => {
-    button.disabled = true
-    const status = $(id + '-status')
-    status.textContent = 'Pobieram ' + rec.model + '…'
-    try {
-      const result = await claude.invoke('ollama:pullRecommended', url)
-      status.textContent = result.ok ? 'Model pobrany.' : result.error
-      if (result.ok) await reload(result.model)
-    } catch (err) {
-      status.textContent = 'Pobieranie nie powiodło się. ' + err.message
-    } finally { button.disabled = false }
-  }
+  button.onclick = () => pull(rec.model, url)
 }
-
-// wykrywanie modeli z Ollamy: lista do wyboru (też dla modelu zapasowego); gdy zapisanego modelu nie ma – pierwszy zainstalowany
 async function refreshModels (selected) {
-  const sel = $('ollamaModel')
   const url = val('ollamaUrl')
+  $('ollama-state').textContent = 'Sprawdzam Ollamę…'
   const r = await claude.ollamaModels(url)
   if (url !== val('ollamaUrl')) return
+  OLL = r.ok ? r : { models: [] }
+  fillPick()
   showOllamaRecommendation('ollama-rec', r, url, refreshModels)
-  const found = r.ok ? r.models : []
-  sel.innerHTML = ''
-  $('ollama-list').innerHTML = ''
-  for (const m of found) { const o = document.createElement('option'); o.value = m; $('ollama-list').appendChild(o) }
-  const list = found.slice()
-  if (selected && !list.includes(selected)) {
-    if (found.length) { addLog(`Model ${selected} nie jest zainstalowany w Ollamie – wybieram ${found[0]}. Zapisz, żeby zostało.`, 'WARN'); selected = found[0] } else list.unshift(selected)
-  }
-  for (const m of list) { const o = document.createElement('option'); o.value = o.textContent = m; sel.appendChild(o) }
-  if (selected) sel.value = selected
-  if (!r.ok) addLog(r.error, 'WARN')
-  else if (!found.length) addLog('Ollama działa, ale nie ma pobranych modeli.', 'WARN')
+  if (selected != null && !$('ollamaModel').value) $('ollamaModel').value = selected
+  $('ollama-state').textContent = !r.ok ? '⚠️ ' + r.error : (r.started ? 'Ollama uruchomiona w tle · ' : 'Ollama działa · ') + (r.models.length ? 'zainstalowane modele: ' + r.models.length : 'brak pobranych modeli – wybierz albo wpisz nazwę i kliknij „Pobierz”')
+  $('ollama-state').className = r.ok ? 'muted' : 'warn-text'
+  showPullButton()
 }
-document.querySelector('nav button[data-tab="model"]').addEventListener('click', () => refreshModels($('ollamaModel').value))
-$('ollamaUrl').onchange = () => refreshModels($('ollamaModel').value)
-$('btn-refresh-models').onclick = () => refreshModels($('ollamaModel').value)
+document.querySelector('nav button[data-tab="model"]').addEventListener('click', () => refreshModels())
+$('ollamaUrl').onchange = () => refreshModels()
+$('btn-refresh-models').onclick = () => refreshModels()
+$('ollamaModel').addEventListener('input', showPullButton)
+$('btn-pull-model').onclick = () => pull($('ollamaModel').value.trim(), val('ollamaUrl'))
+
+// moc komputera: opis + nowy polecany model od razu
+const POWER_DESC = {
+  low: 'Mniejszy model i krótsze odpowiedzi. Ollama ładuje model przy pierwszym pytaniu i zwalnia go po 2 minutach bezczynności. Pierwsza odpowiedź może potrwać dłużej.',
+  balanced: 'Ustawienia domyślne – dobry kompromis szybkości i mądrości.',
+  high: 'Większy polecany model (jeśli zmieści się w RAM), dłuższa pamięć rozmowy i odpowiedzi, więcej rund myślenia. Mądrzej, ale wolniej i więcej RAM.'
+}
+function powerDesc () { const v = (document.querySelector('input[name=localPower]:checked') || {}).value || 'balanced'; $('power-desc').textContent = POWER_DESC[v] }
+document.querySelectorAll('input[name=localPower]').forEach(i => i.addEventListener('change', async () => {
+  powerDesc(); S = { ...S, ai: { ...S.ai, localPower: i.value } }; await claude.saveSettings(S); S = await claude.getSettings(); refreshModels()
+}))
+
+// pobieranie: start w tle + pasek na dole okna (okno pyta o postęp co chwilę – działa też po przeładowaniu kodu)
+let dlTimer = null; let dlCurrent = null
+async function pull (model, url) {
+  if (!model) return
+  const r = await claude.invoke('ollama:pull', url, model)
+  if (!r.ok) { addLog('Pobieranie: ' + r.error, 'WARN'); return }
+  watchDownloads()
+}
+function watchDownloads () { if (!dlTimer) { dlTick(); dlTimer = setInterval(dlTick, 700) } }
+async function dlTick () {
+  let list = []
+  try { list = await claude.invoke('ollama:progress') } catch (e) {}
+  if (!Array.isArray(list)) list = []
+  const active = list.filter(j => !j.done)
+  const show = active[0] || list.filter(j => j.done && Date.now() - j.ended < 6000).sort((a, b) => b.ended - a.ended)[0]
+  const bar = $('dl-bar')
+  document.body.classList.toggle('dl-on', !!show)
+  bar.classList.toggle('hidden', !show)
+  if (show) {
+    dlCurrent = show.model
+    const more = active.length > 1 ? ` (+${active.length - 1} w kolejce)` : ''
+    $('dl-name').textContent = (show.done ? (show.ok ? '✓ Pobrano ' : '✕ Nie pobrano ') : 'Pobieram ') + show.model + more
+    $('dl-detail').textContent = show.done ? (show.ok ? 'gotowe – możesz go wybrać' : show.error)
+      : show.total ? `${show.pct}% · ${gb(show.completed)} z ${gb(show.total)}` + (show.speed ? ` · ${(show.speed / 1e6).toFixed(1).replace('.', ',')} MB/s` : '') : show.status
+    $('dl-fill').style.width = (show.done && show.ok ? 100 : show.pct || 0) + '%'
+    bar.classList.toggle('ok', show.done && show.ok); bar.classList.toggle('bad', show.done && !show.ok)
+    $('dl-cancel').classList.toggle('hidden', show.done)
+  }
+  // właśnie skończone → odśwież listę modeli (i wybierz pobrany, jeśli pole było puste)
+  for (const j of list) if (j.done && j.ok && !installed(j.model)) { await refreshModels(); if (!$('ollamaModel').value) $('ollamaModel').value = j.model; if (typeof wizModels === 'function' && $('wizard').classList.contains('show')) wizModels(j.model); break }
+  if (!active.length && !show) { clearInterval(dlTimer); dlTimer = null }
+}
+$('dl-cancel').onclick = () => { if (dlCurrent) claude.invoke('ollama:cancel', dlCurrent) }
+watchDownloads() // pobieranie mogło trwać przed przeładowaniem okna
 
 // ---------- test modelu ----------
 async function testModel (out) {
@@ -186,17 +332,16 @@ async function testModel (out) {
 $('btn-test').onclick = () => testModel('test-result')
 $('btn-test-panel').onclick = () => testModel('ai-detail')
 $('btn-open-bridge').onclick = () => claude.openBridge()
-$('btn-open-chatgpt-bridge').onclick = () => claude.openBridge()
 $('btn-save-skill').onclick = async () => { const p = await claude.saveSkill(); addLog(`Zapisano umiejętność: ${p}`) }
 $('btn-test-bridge').onclick = () => testModel('bridge-test')
 document.querySelectorAll('[data-url]').forEach(b => { b.onclick = () => claude.openUrl(b.dataset.url) })
 document.querySelectorAll('[data-copy-from]').forEach(b => {
   b.onclick = async () => { await claude.copy($(b.dataset.copyFrom).textContent); const t = b.textContent; b.textContent = 'Skopiowano ✓'; setTimeout(() => { b.textContent = t }, 1500) }
 })
-$('note-form').onsubmit = async (e) => { e.preventDefault(); await save(); $('note-saved').textContent = 'zapisano – działa od następnej rozmowy'; setTimeout(() => { $('note-saved').textContent = '' }, 4000) }
+if ($('note-form')) $('note-form').onsubmit = async (e) => { e.preventDefault(); await save(); $('note-saved').textContent = 'zapisano – działa od następnej rozmowy'; setTimeout(() => { $('note-saved').textContent = '' }, 4000) }
 
 function updateAiCard () {
-  const names = { ollama: 'Lokalny (Ollama)', 'claude-app': 'Aplikacja Claude', 'chatgpt-app': 'Aplikacja ChatGPT (Codex)', anthropic: 'Claude API', openai: 'API OpenAI' }
+  const names = { ollama: 'Lokalny (Ollama)', 'claude-app': 'Aplikacja Claude', anthropic: 'Claude API', openai: 'API OpenAI' }
   $('ai-state').textContent = S.ai.enabled !== false ? names[S.ai.provider] || S.ai.provider : 'AI wyłączone'
   $('ai-detail').textContent = S.ai.provider === 'claude-app' ? 'przez folder-most' : (S.ai.model || '—')
 }
@@ -265,14 +410,35 @@ function renderStatus (s) {
     ? `❤ ${s.health}/20 · 🍗 ${s.food}/20 · ${s.pos}`
     : s.state === 'watching' ? (S && S.server.lan ? 'Dołączy, gdy otworzysz świat w sieci LAN' : `Dołączy, gdy ${S ? S.bot.owner : 'właściciel'} wejdzie na serwer`) : '—'
   renderTasks(s.todo || [])
+  // paski życia i głodu, etap gry, lekcje
+  const online = s.state === 'online'
+  $('bot-bars').classList.toggle('hidden', !online)
+  if (online) {
+    $('bar-hp').style.width = Math.max(0, Math.min(100, (s.health || 0) * 5)) + '%'; $('bar-hp').parentElement.classList.toggle('low', s.health <= 8)
+    $('bar-food').style.width = Math.max(0, Math.min(100, (s.food || 0) * 5)) + '%'; $('bar-food').parentElement.classList.toggle('low', s.food <= 6)
+  }
+  $('stage').textContent = s.stage ? s.stage.text : online ? '—' : 'Etap gry pojawi się, gdy bot będzie w grze.'
+  $('stage').classList.toggle('behind', !!(s.stage && s.stage.behind))
+  const kk = JSON.stringify(s.learned || [])
+  if (kk !== $('learned').dataset.k) {
+    $('learned').dataset.k = kk; $('learned').innerHTML = ''
+    if (!(s.learned || []).length) li($('learned'), 'Jeszcze nic – uczy się z każdego udanego planu.', 'muted')
+    for (const l of s.learned || []) li($('learned'), `${l.goal}${l.uses > 1 ? ' (×' + l.uses + ')' : ''}`)
+  }
+  const lk = JSON.stringify(s.lessons || [])
+  if (lk !== $('lessons').dataset.k) {
+    $('lessons').dataset.k = lk; $('lessons').innerHTML = ''
+    if (!(s.lessons || []).length) li($('lessons'), 'Na razie nic mu się nie popsuło.', 'muted')
+    for (const l of s.lessons || []) li($('lessons'), `${l.what}: ${l.why}${l.n > 1 ? ' (×' + l.n + ')' : ''}`)
+  }
   const m = s.mind || {}
   $('bridge-state').innerHTML = m.claudeListening ? '<span class="dot ok"></span>Claude w aplikacji słucha' : '<span class="dot bad"></span>Claude w aplikacji nie słucha'
   if (S) {
-    const names = { ollama: 'Lokalny (Ollama)', 'claude-app': 'Aplikacja Claude', 'chatgpt-app': 'Aplikacja ChatGPT (Codex)', anthropic: 'Claude API', openai: 'API OpenAI' }
+    const names = { ollama: 'Lokalny (Ollama)', 'claude-app': 'Aplikacja Claude', anthropic: 'Claude API', openai: 'API OpenAI' }
     // kropka: zielona = model odpowie (Claude słucha albo model gotowy), czerwona = wybrany model nie działa (np. Ollama wyłączona), żółta = tylko proste polecenia
-    const dot = m.claudeListening || m.chatgptListening || (m.thinker && m.ready !== false) ? 'ok' : m.thinker ? 'bad' : 'warn'
-    $('ai-state').innerHTML = S.ai.enabled === false ? 'AI wyłączone' : `<span class="dot ${dot}"></span>` + (m.chatgptListening ? 'Codex słucha' : m.claudeListening ? 'Claude słucha' : m.thinker ? names[['claude-app', 'chatgpt-app'].includes(S.ai.provider) ? (S.ai.fallback || {}).provider : S.ai.provider] || 'model' : 'tylko proste polecenia')
-    $('ai-detail').textContent = m.thinking ? 'myśli…' : (m.claudeListening || m.chatgptListening ? 'przez folder-most' : m.thinker && m.ready === false ? m.readyWhy : m.thinker ? (['claude-app', 'chatgpt-app'].includes(S.ai.provider) ? 'zapasowy: ' + ((S.ai.fallback || {}).model || '') : S.ai.model || '') : S.ai.provider === 'chatgpt-app' ? 'uruchom most w lokalnym Codex' : S.ai.provider === 'claude-app' ? 'otwórz czat w aplikacji Claude' : '—')
+    const dot = m.claudeListening || (m.thinker && m.ready !== false) ? 'ok' : m.thinker ? 'bad' : 'warn'
+    $('ai-state').innerHTML = S.ai.enabled === false ? 'AI wyłączone' : `<span class="dot ${dot}"></span>` + (m.claudeListening ? 'Claude słucha' : m.thinker ? names[S.ai.provider === 'claude-app' ? (S.ai.fallback || {}).provider : S.ai.provider] || 'model' : 'tylko proste polecenia')
+    $('ai-detail').textContent = m.thinking ? 'myśli…' : (m.claudeListening ? 'przez folder-most' : m.thinker && m.ready === false ? m.readyWhy : m.thinker ? (S.ai.provider === 'claude-app' ? 'zapasowy: ' + ((S.ai.fallback || {}).model || '') : S.ai.model || '') : S.ai.provider === 'claude-app' ? 'otwórz czat w aplikacji Claude' : '—')
   }
   if (s.code) showCode(s.code)
   const key = JSON.stringify([s.doing, s.step, s.job, s.queue, s.lastFail, s.places, s.buildings, s.world])
@@ -328,7 +494,7 @@ async function fullUpdate (el) {
   if (!r.ok) { if (el) el.textContent = '✗ ' + r.error; if (r.old) claude.openUrl(bannerUrl) }
 }
 function needsReinstall (r) {
-  bannerUrl = r.url || 'https://github.com/' + (S && S.app.updateRepo || 'piotrekkulik2014-byte/claude-bot') + '/releases/latest'
+  bannerUrl = r.url || 'https://github.com/' + (S && S.app.updateRepo || 'piotrekkulik2014-byte/craftmate') + '/releases/latest'
   $('update-banner-ver').textContent = r.version ? `(jest ${r.version}${canFull ? ' – wymaga ponownego uruchomienia aplikacji' : ''})` : ''
   $('update-banner-btn').textContent = canFull ? releaseKind(codeVersion, r.version).button.replace('Dodaj poprawkę', 'Zaktualizuj') : 'Pobierz nową wersję'
   $('update-banner').classList.remove('hidden')
@@ -337,7 +503,7 @@ $('update-banner-btn').onclick = () => fullUpdate($('update-banner-ver'))
 const KIND = { bundle: 'zainstalowany', patch: 'zaktualizowany', dev: 'TRYB DEWELOPERA' }
 function showCode (c) {
   $('side-ver').textContent = c.version
-  $('code-version').textContent = 'Claude Bot ' + c.version
+  $('code-version').textContent = 'Craftmate ' + c.version
   $('code-detail').textContent = `wersja z GitHuba · aplikacja (biblioteki): ${c.appVersion || '—'} · kod: ${KIND[c.kind] || c.kind}`
   codeVersion = c.version; canFull = !!c.fullUpdate
 }
@@ -363,7 +529,7 @@ $('btn-update-apply').onclick = async () => {
 }
 $('btn-dev-open').onclick = () => claude.invoke('dev:open')
 // formularze zgłoszeń na GitHubie: wersja i system wpisują się same (pola formularza po id)
-const ghRepo = () => (S && S.app.updateRepo) || 'piotrekkulik2014-byte/claude-bot'
+const ghRepo = () => (S && S.app.updateRepo) || 'piotrekkulik2014-byte/craftmate'
 const OS = /Mac/i.test(navigator.platform) ? 'macOS' : /Win/i.test(navigator.platform) ? 'Windows' : 'Linux'
 document.querySelectorAll('.gh-form').forEach(b => { b.onclick = () => { const q = new URLSearchParams({ template: b.dataset.form }); if (b.dataset.form === '1-blad.yml') { q.set('wersja', codeVersion || ''); q.set('system', OS); if (perf) q.set('pliki', 'RAM procesu ' + perf.rss + ' MiB\n' + perf.rows.map(r => r.name + ' ' + r.rate + ' ms/s, max ' + r.peak).join('\n')) } claude.openUrl(`https://github.com/${ghRepo()}/issues/new?${q}`) } })
 $('btn-gh-issues').onclick = () => claude.openUrl(`https://github.com/${ghRepo()}/issues`)
@@ -373,43 +539,50 @@ $('btn-bridge-files').onclick = () => claude.invoke('bridge:open')
 let LAB = null
 async function fillLab () {
   const r = await claude.invoke('lab:info'); LAB = r.catalog; const lab = r.lab || {}
-  const ex = $('lab-exps'); ex.innerHTML = ''
+  for (const id of ['lab-exps', 'core-exps', 'server-exps']) if ($(id)) $(id).innerHTML = ''
   for (const e of LAB.experiments) {
-    const wrap = document.createElement('div'); wrap.className = 'guide'
-    const l = document.createElement('label'); l.className = 'switch'
+    // każdy przełącznik w swojej zakładce: jądro → Aplikacja, komendy na serwerze → Serwer, reszta → Alfa
+    const ex = $(e.group === 'core' ? 'core-exps' : e.group === 'server' ? 'server-exps' : 'lab-exps') || $('lab-exps')
+    const wrap = document.createElement('div'); wrap.className = 'exp'
+    const l = document.createElement('label'); l.className = 'switch field tg-row'
     const i = document.createElement('input'); i.type = 'checkbox'; i.id = 'lab-' + e.id; i.checked = lab[e.id] === true
-    const sp = document.createElement('span'); l.append(i, sp, document.createTextNode(' ' + e.name))
-    const p1 = document.createElement('p'); p1.className = 'muted'; p1.textContent = e.desc
-    const p2 = document.createElement('p'); p2.className = 'muted'; p2.textContent = 'Jak przetestować: ' + e.howto
-    wrap.append(l, p1, p2); ex.appendChild(wrap)
+    const name = document.createElement('em'); name.className = 'f-name'; name.textContent = e.name
+    l.append(i, document.createElement('span'), name)
+    const more = document.createElement('details'); const sum = document.createElement('summary'); sum.textContent = 'Co to robi i jak przetestować'
+    const p1 = document.createElement('p'); p1.textContent = e.desc
+    const p2 = document.createElement('p'); p2.append(document.createTextNode('Jak przetestować: '), document.createTextNode(e.howto)) // osobno – każde ma tłumaczenie
+    more.append(sum, p1, p2); wrap.append(l, more); ex.appendChild(wrap)
   }
 }
 function collectLab () {
-  const lab = {}
-  for (const e of LAB.experiments) lab[e.id] = $('lab-' + e.id).checked
+  if (!LAB) return S.lab || {}
+  const lab = { ...(S.lab || {}) }
+  for (const e of LAB.experiments) if ($('lab-' + e.id)) lab[e.id] = $('lab-' + e.id).checked
   return lab
 }
-$('btn-save-lab').onclick = async () => {
-  const chBefore = (S.app || {}).updateChannel || 'auto'
-  S = { ...collect(), lab: collectLab() }; await claude.saveSettings(S); S = await claude.getSettings(); $('lab-result').textContent = 'Zapisano – działa od razu, bez ponownego łączenia.'; setTimeout(() => { $('lab-result').textContent = '' }, 5000)
-  if ((S.app.updateChannel || 'auto') !== chBefore) { // zmiana kanału → od razu pobierz wersję z nowego kanału
-    showChannels(); $('lab-result').textContent = 'Kanał zmieniony – sprawdzam aktualizacje…'
+// zapis ustawień + przełączników (Serwer, Aplikacja, Alfa); zmiana kanału → od razu wersja z nowego kanału
+async function saveLab (out) {
+  out = out || 'lab-result'
+  const chBefore = (S.app || {}).updateChannel === 'jasdeverp' ? 'jasdeverp' : 'main'
+  S = { ...collect(), lab: collectLab() }; await claude.saveSettings(S); S = await claude.getSettings(); updateAiCard()
+  $(out).textContent = 'Zapisano – działa od razu.'; setTimeout(() => { $(out).textContent = '' }, 5000)
+  if ((S.app.updateChannel === 'jasdeverp' ? 'jasdeverp' : 'main') !== chBefore) {
+    showChannels(); $(out).textContent = 'Kanał zmieniony – sprawdzam aktualizacje…'
     const r = await claude.invoke('update:check')
-    if (r && r.patch) { $('lab-result').textContent = `Pobieram ${r.version} z kanału ${chName(r.channel)}…`; await claude.invoke('update:apply') } else if (r && r.full) needsReinstall(r); else $('lab-result').textContent = r && r.ok ? `Na kanale ${chName(r.channel)} masz już najnowszą wersję.` : 'Aktualizacja: ' + ((r && r.error) || 'błąd')
+    if (r && r.patch) { $(out).textContent = `Pobieram ${r.version} z kanału ${chName(r.channel)}…`; await claude.invoke('update:apply') } else if (r && r.full) needsReinstall(r); else $(out).textContent = r && r.ok ? `Na kanale ${chName(r.channel)} masz już najnowszą wersję.` : 'Aktualizacja: ' + ((r && r.error) || 'błąd')
   }
 }
+$('btn-save-lab').onclick = () => saveLab('lab-result')
 // kanał aktualizacji: nazwa dla człowieka + co jest domyślne i co teraz działa
-const chName = (c) => !c ? 'Piotrek (główny)' : c === 'jasdeverp' ? 'Jaś (jasdeverp)' : c
+const chName = (c) => !c ? 'main' : c
 async function showChannels () {
   const c = await claude.invoke('update:channels').catch(() => null)
-  const opt = document.querySelector('#updateChannel option[value="auto"]')
-  if (!c) { if (opt) opt.textContent = 'Domyślny'; $('channel-info').textContent = 'Wybór kanału zadziała po pobraniu pełnej wersji aplikacji (2.8.2+).'; return }
-  if (opt) opt.textContent = `Domyślny – ${chName(c.default)}`
-  $('channel-info').textContent = `Domyślny kanał tej aplikacji: ${chName(c.default)} · wybrany: ${chName(c.chosen)} · teraz działa kod z kanału: ${chName(c.running)}`
+  if (!c) { $('channel-info').textContent = 'Wybór kanału zadziała po pobraniu pełnej wersji aplikacji (2.8.2+).'; return }
+  $('channel-info').textContent = `Teraz działa kod z kanału: ${chName(c.running)}`
 }
 $('btn-lab-report').onclick = async () => {
   const lab = collectLab(); const on = LAB.experiments.filter(e => lab[e.id]).map(e => e.name)
-  const txt = `Raport z testu Alfa – Claude Bot ${$('side-ver').textContent}\nWłączone eksperymenty: ${on.join(', ') || 'żadne'}\n\nCo działało:\n- \n\nCo nie działało (co bot robił, gdzie stał):\n- \n\nCzy gotowe do pełnego wydania? tak / nie`
+  const txt = `Raport z testu Alfa – Craftmate ${$('side-ver').textContent}\nWłączone eksperymenty: ${on.join(', ') || 'żadne'}\n\nCo działało:\n- \n\nCo nie działało (co bot robił, gdzie stał):\n- \n\nCzy gotowe do pełnego wydania? tak / nie`
   await claude.copy(txt); $('lab-result').textContent = 'Skopiowano – uzupełnij i wklej mi w czacie.'
 }
 document.querySelector('nav button[data-tab="lab"]').addEventListener('click', fillLab)
@@ -459,7 +632,7 @@ $('msa-close').onclick = () => $('msa').classList.remove('show')
 let step = 1
 function showStep () {
   document.querySelectorAll('.wiz-step').forEach(s => s.classList.toggle('show', Number(s.dataset.step) === step))
-  $('wiz-step-label').textContent = `Krok ${step} z 4`
+  $('wiz-step-label').textContent = `Krok ${step} z 4`; $('wiz-bar').style.width = (step * 25) + '%'
   $('w-back').style.visibility = step === 1 ? 'hidden' : 'visible'
   $('w-next').textContent = step === 4 ? 'Zakończ' : 'Dalej'
   $('w-err').textContent = ''
@@ -469,12 +642,11 @@ function showStep () {
 async function wizModels (selected) {
   const url = S.ai.ollamaUrl
   const r = await claude.ollamaModels(url)
-  const sel = $('w-ollama-model')
-  const previous = selected || sel.value || r.recommendation?.model
-  sel.innerHTML = ''
-  for (const m of (r.ok ? r.models : [])) { const o = document.createElement('option'); o.value = o.textContent = m; sel.appendChild(o) }
-  if (!r.ok || !r.models.length) { const o = document.createElement('option'); o.textContent = r.ok ? 'Brak pobranych modeli' : 'Ollama nie działa'; o.value = ''; sel.appendChild(o) }
-  else if (r.models.includes(previous)) sel.value = previous
+  OLL = r.ok ? r : { models: [] }; fillPick()
+  const inp = $('w-ollama-model')
+  if (selected) inp.value = selected
+  else if (!inp.value) inp.value = (r.ok && r.models[0]) || r.recommendation?.model || ''
+  inp.placeholder = r.ok ? 'model, np. qwen3:4b' : r.error
   showOllamaRecommendation('w-ollama-rec', r, url, wizModels)
 }
 $('w-refresh').onclick = () => wizModels()
@@ -494,7 +666,7 @@ $('w-next').onclick = async () => {
     ...S,
     server: { ...S.server, host: val('w-host'), port: num('w-port') || 25565, version: 'auto', lan: chk('w-lan') },
     bot: { ...S.bot, owner: val('w-owner'), username: val('w-username'), auth: $('w-auth').value },
-    ai: prov === 'later' ? S.ai : { ...S.ai, provider: prov, model: prov === 'ollama' ? ($('w-ollama-model').value || S.ai.model) : prov === 'chatgpt-app' ? 'ChatGPT (Codex)' : 'claude (aplikacja)', models: { ...(S.ai.models || {}), ollama: $('w-ollama-model').value || (S.ai.models || {}).ollama } },
+    ai: prov === 'later' ? S.ai : { ...S.ai, provider: prov, model: prov === 'ollama' ? ($('w-ollama-model').value || S.ai.model) : 'claude (aplikacja)', models: { ...(S.ai.models || {}), ollama: $('w-ollama-model').value || (S.ai.models || {}).ollama } },
     app: { ...S.app, autoJoin: $('w-auto').checked, configured: true }
   }
   await claude.saveSettings(S)
@@ -502,10 +674,12 @@ $('w-next').onclick = async () => {
   fill()
   $('wizard').classList.remove('show')
   ping()
+  const wm = $('w-ollama-model').value.trim()
+  if (prov === 'ollama' && wm && OLL.ok && !installed(wm)) pull(wm, S.ai.ollamaUrl) // wybrany model jeszcze niepobrany → pobierz (pasek na dole)
 }
 function openWizard () {
   $('w-owner').value = S.bot.owner || ''
-  $('w-username').value = S.bot.username || 'Claude'
+  $('w-username').value = S.bot.username || 'Craftmate'
   $('w-host').value = S.server.host || ''
   $('w-port').value = S.server.port || 25565
   $('w-auth').value = S.bot.auth || 'offline'
@@ -521,3 +695,45 @@ function openWizard () {
   if (!S.app.configured || !S.bot.owner || (!S.server.host && !S.server.lan)) openWizard() // przy pierwszym uruchomieniu trzeba skonfigurować
   else ping()
 })()
+
+$('btn-lessons-clear').dataset.wipe = 'lessons'
+// ---------- PORZĄDKI: każdy przycisk z data-wipe pyta „na pewno?”, potem czyści pamięć TEGO świata ----------
+const WIPE_ASK = {
+  jobs: 'Porzucić wszystkie zadania? Bot przerwie to, co teraz robi.',
+  todo: 'Usunąć wszystkie punkty z listy zadań?',
+  lessons: 'Na pewno zapomnieć lekcje z porażek?',
+  skills: 'Na pewno zapomnieć umiejętności (udane plany)?',
+  chat: 'Na pewno zapomnieć ostatnią rozmowę?',
+  knowledge: 'Na pewno zapomnieć wszystko, czego go nauczyłeś (fakty, makra, wzory)?',
+  world: 'Na pewno zapomnieć cały świat (budowle, miejsca, skrzynie, ścieżki)? Tego nie da się cofnąć.',
+  all: 'Na pewno wyczyścić WSZYSTKO, co bot wie o tym świecie? Tego nie da się cofnąć.'
+}
+const WIPE_DONE = { jobs: 'Porzucone wszystkie zadania.', todo: 'Lista zadań wyczyszczona.', lessons: 'Lekcje wyczyszczone – bot zaczyna od nowa.', skills: 'Umiejętności zapomniane.', chat: 'Rozmowa zapomniana.', knowledge: 'Nauczone rzeczy zapomniane.', world: 'Pamięć świata wyczyszczona.', all: 'Wszystko wyczyszczone – bot zaczyna w tym świecie od zera.' }
+const T_ = (t) => (window.i18n && window.i18n.t ? window.i18n.t(t) : t)
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-wipe]'); if (!b) return
+  const what = b.dataset.wipe
+  if (!window.confirm(T_(WIPE_ASK[what]))) return
+  b.disabled = true
+  try {
+    const r = await claude.invoke('data:wipe', what)
+    addLog(r && r.ok ? WIPE_DONE[what] : 'Nie udało się: ' + ((r && r.error) || '?'))
+    if (what === 'lessons' || what === 'all') $('lessons').dataset.k = ''
+    if (typeof refreshTasks === 'function') refreshTasks()
+  } finally { b.disabled = false }
+})
+
+// ---------- PASEK „ZAPISZ”: widać, czy w zakładce są niezapisane zmiany; ⌘S zapisuje bieżącą zakładkę ----------
+document.querySelectorAll('.tab > .savebar').forEach(bar => {
+  const tab = bar.closest('.tab'); const btn = bar.querySelector('button.primary')
+  const st = document.createElement('span'); st.className = 'save-state'; bar.append(st)
+  const show = (dirty) => { bar.classList.toggle('dirty', dirty); st.textContent = dirty ? 'Niezapisane zmiany – ⌘S' : 'Wszystko zapisane' }
+  show(false)
+  const mark = (e) => { if (!bar.contains(e.target) && e.target.matches('input, select, textarea')) show(true) }
+  tab.addEventListener('input', mark); tab.addEventListener('change', mark)
+  btn.addEventListener('click', () => show(false))
+})
+document.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's') return
+  const btn = document.querySelector('.tab.active > .savebar button.primary'); if (btn) { e.preventDefault(); btn.click() }
+})

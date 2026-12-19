@@ -71,6 +71,8 @@ function createBrain (ctx) {
   const S = store.get('zadania', () => ({ jobs: [], hist: [], nextId: 1 }))
   // po restarcie: to, co trwało, jest wstrzymane (wznowi się samo)
   for (const j of S.jobs) if (j.status === 'trwa') j.status = 'wstrzymane'
+  // 3.3: polecenia chwili (czekaj, chodź, za mną) nie wracają po restarcie – nadzór: bot z 1 HP stał w starym „czekam tutaj”
+  S.jobs = S.jobs.filter(j => !(j.status === 'wstrzymane' && /^(wait|come|follow)$/.test(j.kind)))
   const save = () => store.mark('zadania')
   const B = { cur: null, lastFail: null, stepText: null, stepT: 0, lastFailSay: {} }
   // komunikaty o stanie (przed / w trakcie / po zadaniu) – ustawienie „Zachowanie → meldunki”, domyślnie włączone
@@ -146,6 +148,18 @@ function createBrain (ctx) {
     S.hist.push({ id: job.id, kind: job.kind, label: job.label, status, why: why || null, by: job.by, t: job.t, end: job.end })
     if (S.hist.length > 80) S.hist.splice(0, S.hist.length - 80)
     save()
+    // UCZENIE W GRZE: plan z prostych czynności, który się udał, zostaje jako umiejętność (cel → kroki). Model dostaje je
+    // potem jako gotowe przykłady, więc z każdą udaną rzeczą bot robi podobne szybciej i pewniej. Max 60, najczęstsze zostają.
+    if (status === 'gotowe' && job.kind === 'plan' && job.by !== 'bot' && Array.isArray(job.args?.steps) && job.args.goal) {
+      try {
+        const K = store.get('umiejetnosci', () => ({ list: [] }))
+        const key = String(job.args.goal).toLowerCase().replace(/[^\p{L}\d ]/gu, '').trim().slice(0, 80)
+        const old = K.list.find(x => x.key === key)
+        if (old) { old.uses = (old.uses || 1) + 1; old.t = Date.now(); old.steps = job.args.steps.slice(0, 24) } else K.list.push({ key, goal: String(job.args.goal).slice(0, 120), steps: job.args.steps.slice(0, 24), at: bot.entity ? U.arr(bot.entity.position) : null, uses: 1, t: Date.now() })
+        if (K.list.length > 60) { K.list.sort((a, b) => (b.uses - a.uses) || (b.t - a.t)); K.list.length = 60 }
+        store.mark('umiejetnosci')
+      } catch (e) { U.log('umiejętności: ' + e.message) }
+    }
     if (status !== 'anulowane' || job.kind === 'build') { try { ctx.afterJob && ctx.afterJob(job, status) } catch (e) { U.log('afterJob: ' + e.message) } }
     U.emit('job_done', { id: job.id, kind: job.kind, label: job.label, status, ok: status === 'gotowe', why: why || null, by: job.by, result: res ? strip(res) : undefined })
     if (B.cur && B.cur.job === job && !B.cur.done) { B.cur.sig.abort(status); move.stop() }
@@ -294,7 +308,7 @@ function createBrain (ctx) {
       return act.place(sig, { pos: U.arr(pos), item: material.name, tag: 'podparcie' }, sub)
     }
     if (blocked.kind === 'food' && j.kind !== 'eat') return JOBS.eat.run(ctx, { ...sub, args: {}, cp: {} }, sig)
-    return { ok: false, why: 'potrzebuję pomocy z tym warunkiem' }
+    return { ok: false, why: 'nie umiem sam spełnić tego warunku' }
   }
 
   function body (label, sig, action) {
@@ -349,6 +363,14 @@ function createBrain (ctx) {
   }
   function failJob (j, why, res) {
     B.lastFail = { label: j.label, why, t: Date.now() }
+    // lekcja na przyszłość (bez przerwań i anulowań): ta sama porażka liczona razem, max 30 ostatnich
+    if (why && !/przerw|anulow|stop od|wyłączam/.test(why)) {
+      const L = store.get('lekcje', () => ({ list: [] })); const key = j.kind + '|' + String(why).slice(0, 80)
+      const old = L.list.find(x => x.key === key)
+      if (old) { old.n = (old.n || 1) + 1; old.t = Date.now(); L.list.splice(L.list.indexOf(old), 1); L.list.push(old) } else L.list.push({ key, what: j.label, why: String(why).slice(0, 160), n: 1, t: Date.now() })
+      if (L.list.length > 30) L.list.splice(0, L.list.length - 30)
+      store.mark('lekcje')
+    }
     endJob(j, 'nieudane', why, res)
     // zadania, które bot zaczął sam (sen, jedzenie): mów o porażce najwyżej raz na 5 min, żeby nie spamować
     const quiet = j.by === 'bot' && Date.now() - (B.lastFailSay[j.kind] || 0) < 300000

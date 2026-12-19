@@ -1,4 +1,4 @@
-# Plan: Claude Bot 3.0.0 – nowe jądro
+# Plan: Craftmate 3.0.0 – nowe jądro
 
 ## Numeracja wersji (zasada Piotrka)
 - **X.0.0** – duża aktualizacja: zmiana jądra albo sposobu działania (następna: **3.0.0**)
@@ -16,8 +16,8 @@ Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikie
 | 2.6 | **Przetrwanie i porządek**: schronienie na noc, mądry powrót po rzeczy, instynkt upadku, „najpierw zniszcz, potem idź”, pamięć świata po odcisku (nie po adresie), strefy miast/wsi, kreatywny bez odruchów, domy symetryczne i bez dziur, budowa „najbliższy blok” | ✅ |
 | 2.7 | **Percepcja**: dźwięki z serwera (syk creepera, wybuchy, strzały, potwory za ścianą), źródło obrażeń przy każdym trafieniu; **test na prawdziwym serwerze w GitHub Actions**; meldunki „słyszę / zaczynam / jak idzie / gotowe” | ✅ |
 | 2.8 | **Bloki ze stanem** (schody, półbloki, szyby, drzwi, zapadnie z kierunkiem) + format schematu → początek „mistrza budowy” (palety, dachy, symetria) + **dom wykopany w skale** | ✅ 2.8.0 |
-| 2.9 | **Planer celów** (GOAP, każda porażka = brakujący warunek) + **kanały akcji** (nogi, ręce, głowa, czat osobno) | plan |
-| 3.0.0 | **Alfa**: wspólny przełącznik planera i pracy w marszu, krótkie trasy na jednym poziomie z reakcją na zmiany bloków | częściowo |
+| 2.9 | **Planer celów** (GOAP, każda porażka = brakujący warunek) + **kanały akcji** (nogi, ręce, głowa, czat osobno) | ✅ 2.9.0 (Alfa) |
+| 3.0.0 | **Nowe jądro domyślnie**: planer celów + kanały akcji + trasy jądra 3.0; walka z zasadami broni i obroną przed graczami, mapa wiedzy, miejsca głosem, lekcje | ✅ 3.0.0 |
 
 ## Błędy łatwe (naprawialne w 2.x)
 - Drzwi poza zasięgiem ręki (bot odbiegł sprintem): wrócić i zamknąć.
@@ -56,24 +56,24 @@ Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikie
 8. **Testy tylko w udawanym świecie.** *3.0: stały test na prawdziwym serwerze przy każdym wydaniu.*
 
 ## Pomysły do 3.0 (zbierane na bieżąco)
-- Pamięć długoterminowa „lekcji”: co się nie udało gdzie i dlaczego, żeby nie powtarzać.
+- ✅ Pamięć długoterminowa „lekcji”: co się nie udało gdzie i dlaczego, żeby nie powtarzać.
 - Kilka botów współpracujących (podział pracy).
 - Tryb „mistrz budowy”: projekt → makieta (zdjęcia) → akceptacja właściciela → budowa.
 - [13.12] **Farmy:** nauczyć kilku podstawowych farm (pszenica/marchew z wodą, trzcina, drzewa, kurczaki, prosta farma potworów/żelaza) – jako schematy + kolejność budowy + dbanie o okolicę.
 - [13.12] **Mistrz budowy (3.0):** domy jak od prawdziwych budowniczych – symetria, prostokątna bryła, a charakter daje DACH (schody i półbloki na skosach, okap, kalenica). Biblioteka przykładowych budowli w różnych stylach (zdjęcia z internetu → opis proporcji i palety), palety bloków używane przez budowniczych (np. świerk + ciemny dąb + bruk + kamienne cegły; dąb + brzoza + andezyt…), detale: belki z kłód na narożnikach i nad oknami, ramy okien, fundament z innego materiału, kominy, ganek. Projekt sprawdzany kostką zdjęć przed i po budowie.
 - [13.12] **Dom w skale / jaskini (2.8, mistrz budowy):** „wykop dom w skale” – znajdź zbocze albo jaskinię, sprawdź grubość skały (bez lawy i wody za ścianą), wyżłób prostokątny pokój (równa podłoga, sufit, wejście z drzwiami od zbocza), wykończ: ściany wyłożone deskami albo surowy kamień, okna w ścianie zbocza, światło wszędzie (zero spawnu), urobek do skrzyni; kilof dobrany do ilości pracy.
-- [13.12] **Instynkt „etap gry”:** bot zna liczbę dni w świecie i swój dobytek (zbroja, narzędzia, jedzenie, baza) → ocenia, czy jest „do przodu” czy „w tyle” względem typowego postępu, i sam podpowiada sobie, czym się zająć (np. dzień 5 bez żelaza → kopalnia; brak łóżka → łóżko przed nocą).
+- ✅ [13.12] **Instynkt „etap gry”:** (3.0: „jak nam idzie”, podpowiedź raz dziennie, panel) bot zna liczbę dni w świecie i swój dobytek (zbroja, narzędzia, jedzenie, baza) → ocenia, czy jest „do przodu” czy „w tyle” względem typowego postępu, i sam podpowiada sobie, czym się zająć (np. dzień 5 bez żelaza → kopalnia; brak łóżka → łóżko przed nocą).
   Tempo z graczem: w tyle → coraz wyraźniej popędza i proponuje, co robić („jesteśmy w tyle – chodźmy po żelazo?”) i sam pracuje, żeby wyrównać/wyprzedzić; normalnie → wykonuje polecenia, a bez poleceń dba o okolicę; do przodu → „możemy odpocząć, ale jak chcesz, to lecimy dalej”.
 - [13.12] Testy walki: Piotrek wyłączył spawn potworów na świecie testowym, bo bot ciągle ginął – walkę testować osobno, gdy będzie gotowa nowa wersja.
 
 ## Do 3.0 – aplikacja (zapisane 13.12)
 - ✅ **Odświeżanie podglądu w przeglądarce** (localhost): ustawienie prędkości odświeżania (np. 0,5 s … 5 s, „wolno – mniej obciąża Maca”).
-- **Polecany model lokalny**: po wybraniu „Lokalny (Ollama)” aplikacja rozpoznaje komputer (MacBook Air / MacBook Pro / Mac mini / Mac Studio, czip M1–M5, ilość RAM) i podpowiada model, który się zmieści i będzie płynny („Polecany dla Twojego Maca”), z przyciskiem „pobierz”. Na razie tylko Mac.
-- **Polecana opcja** w kreatorze i w zakładce Model AI – oznaczona „(polecane)”: na kanale Piotrka **Aplikacja Claude**, na kanale Jasia **Aplikacja ChatGPT** (gdy powstanie).
+- ✅ **Polecany model lokalny**: po wybraniu „Lokalny (Ollama)” aplikacja rozpoznaje komputer (MacBook Air / MacBook Pro / Mac mini / Mac Studio, czip M1–M5, ilość RAM) i podpowiada model, który się zmieści i będzie płynny („Polecany dla Twojego Maca”), z przyciskiem „pobierz”. Na razie tylko Mac.
+- ✅ **Polecana opcja** w kreatorze i w zakładce Model AI – oznaczona „(polecane)”: na kanale Piotrka **Aplikacja Claude**, na kanale Jasia **Aplikacja ChatGPT** (gdy powstanie).
 
-- **Instalator .dmg dla nowych użytkowników**: w wydaniu plik `Claude-Bot.dmg` – otwierasz, przeciągasz Claude Bota do folderu Aplikacje i gotowe (zamiast zipa i komend w Terminalu). Budowany w GitHub Actions obok zipa (zip zostaje dla aktualizatora); na stronie wydania i w README „Pobierz Claude-Bot.dmg”.
+- ✅ **Instalator .dmg dla nowych użytkowników**: w wydaniu plik `Craftmate-mac-arm64.dmg` – otwierasz, przeciągasz Craftmate do folderu Aplikacje i gotowe (zamiast zipa i komend w Terminalu). Budowany w GitHub Actions obok zipa (zip zostaje dla aktualizatora); na stronie wydania i w README „Pobierz Craftmate-mac-arm64.dmg”.
 
-- **„Mapa” dla Ollamy (tylko dla Ollamy):** aplikacja = frontend, logika i funkcje = backend, model językowy = bot. Claude i ChatGPT same dobrze rozumieją funkcje, stan i dane, a mały lokalny model (Ollama) gubi się i robi anomalie. Dla Ollamy osobny pakiet instrukcji, tylko gdy wybrany jest dostawca `ollama`:
+- ✅ **„Mapa” dla Ollamy (tylko dla Ollamy):** (3.0: też zdjęcia słowami) aplikacja = frontend, logika i funkcje = backend, model językowy = bot. Claude i ChatGPT same dobrze rozumieją funkcje, stan i dane, a mały lokalny model (Ollama) gubi się i robi anomalie. Dla Ollamy osobny pakiet instrukcji, tylko gdy wybrany jest dostawca `ollama`:
   - krótka, stała „mapa”: lista umiejętności z jednym przykładem użycia każdej, co zwraca każda czynność, typowe błędy i co wtedy zrobić;
   - stan gry podany jako krótki tekst w stałym układzie (pozycja, życie, głód, ekwipunek, najbliższe budowle/skrzynie, cel zadania), bez długiego JSON-a;
   - 3–5 gotowych przykładów „sytuacja → poprawna odpowiedź JSON” (few-shot) i ścisły schemat odpowiedzi; zła odpowiedź → jedna poprawka z podpowiedzią, co było nie tak;
@@ -83,24 +83,24 @@ Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikie
   - **proste polecenia bez modelu:** „zrób kilof”, „zbierz drewno”, „chodź” bot rozpoznaje sam i wykonuje od razu; model tylko do rzeczy, których bot nie zna – mniej miejsc, gdzie słaby model może się pomylić.
 
 ## Kanał Jasia (jasdeverp) – zadania dla niego
-- **Aplikacja ChatGPT jako myślenie bota**: ChatGPT ma przeanalizować, jak działa „Aplikacja Claude” (folder-most `~/ClaudeBotBridge`, skrypt `most.py`, pętla czekaj → odpowiedz, kod w `app/core/bridge.js` i `app/core/bridge/`) i zrobić odpowiednik dla aplikacji ChatGPT na Maca (ChatGPT Desktop) – jeśli ChatGPT Desktop umie czytać/pisać pliki albo uruchamiać polecenia w pętli. Najpierw sprawdzić, czy to w ogóle możliwe; jeśli nie – napisać dlaczego i co by było potrzebne.
-- ✅ Tryb ChatGPT (Codex) jest polecany na kanale Jasia. Lokalna sesja czyta stan i zdarzenia oraz może odpowiedzieć na czacie. Użytkownik uruchamia sesję ręcznie.
+- **Aplikacja ChatGPT jako myślenie bota**: ChatGPT ma przeanalizować, jak działa „Aplikacja Claude” (folder-most `~/CraftmateBridge`, skrypt `most.py`, pętla czekaj → odpowiedz, kod w `app/core/bridge.js` i `app/core/bridge/`) i zrobić odpowiednik dla aplikacji ChatGPT na Maca (ChatGPT Desktop) – jeśli ChatGPT Desktop umie czytać/pisać pliki albo uruchamiać polecenia w pętli. Najpierw sprawdzić, czy to w ogóle możliwe; jeśli nie – napisać dlaczego i co by było potrzebne.
+- Tryb ChatGPT (Codex) był na kanale Jasia; w 2.9.0 (main) usunięty – umiał tylko podgląd i czat, nie sterował botem.
 - Numeracja: Jaś może przeskoczyć od razu na **3.0** (w WYDANIE.txt jednorazowo linijka `wersja: 3.0.0`), żeby numery kanałów szły równo z planem.
 
 ## Zebrane 13–14.12 (testy Piotrka) – do 3.0
 **Zasada wykonania:** nie dokładać nowych modułów/plików – w miarę możliwości ulepszać istniejące skrypty (actions.js, combat.js, jobs.js, build.js, world.js…).
-- **Kopanie „pulsami”:** bot czasem przestaje trzymać kopanie chwilę za wcześnie (jego wyliczony czas minął, a serwer jeszcze nie potwierdził zniszczenia), widzi, że blok dalej stoi, i zaczyna od nowa – kopie krótkimi pulsami, które się nawzajem zerują, więc blok niszczy się bardzo wolno. Naprawa u przyczyny: trzymać kopanie aż do potwierdzenia przez serwer (z bezpiecznym limitem), czas liczyć w tickach jak serwer (zaokrąglenie w górę + 1 tick zapasu), nigdy nie zaczynać kopania od nowa, gdy poprzednie jeszcze trwa.
-- **Przepisy:** przy kilku wariantach (np. kamienna siekiera z bruku / blackstone'u / cobbled deepslate) wybierać ten, do którego brakuje najmniej, przy remisie najzwyklejszy materiał – a nie pierwszy z listy („potrzebuję blackstone'u”).
+- ✅ **Kopanie „pulsami”:** bot czasem przestaje trzymać kopanie chwilę za wcześnie (jego wyliczony czas minął, a serwer jeszcze nie potwierdził zniszczenia), widzi, że blok dalej stoi, i zaczyna od nowa – kopie krótkimi pulsami, które się nawzajem zerują, więc blok niszczy się bardzo wolno. Naprawa u przyczyny: trzymać kopanie aż do potwierdzenia przez serwer (z bezpiecznym limitem), czas liczyć w tickach jak serwer (zaokrąglenie w górę + 1 tick zapasu), nigdy nie zaczynać kopania od nowa, gdy poprzednie jeszcze trwa.
+- ✅ **Przepisy:** przy kilku wariantach (np. kamienna siekiera z bruku / blackstone'u / cobbled deepslate) wybierać ten, do którego brakuje najmniej, przy remisie najzwyklejszy materiał – a nie pierwszy z listy („potrzebuję blackstone'u”).
 - ✅ **Mobilny radar:** gdy nie ma materiału w pobliżu, szukać coraz dalej (48 → 96 → 160 … do granicy wczytanego świata) i mówić, jak daleko szuka.
 - ✅ **Pierwsze łóżko:** bot w dzień zdobywa trzy sztuki wełny jednego koloru i przygotowuje deski. Woli strzyżenie, a przy polowaniu zostawia co najmniej dwie owce. Stawia obie części łóżka i zapisuje położenie.
 - ✅ **Przełącznik „Sadź drzewa po ścięciu”** w ustawieniach (domyślnie włączony).
-- **Sprzątanie uczciwe:** usuwać tylko bloki, o których na pewno wie, że sam postawił; status zawsze zgodny z tym, co naprawdę robi (nie „rozwalam fundamenty”, gdy kopie ziemię w kopalni). Fundamenty: nadal zostają pojedyncze bloki – do domknięcia.
-- **Broń:** zawsze nosi miecz i siekierę; na jednego wroga siekiera, chyba że wróg ma miecz → miecz; z samym kamieniem robi siekierę. Domyślnie ciosy krytyczne (skok + cios przy opadaniu).
+- ✅ **Sprzątanie uczciwe:** (3.0: tylko bloki nadal takie, jakie postawił; status mówi co i gdzie; sprzątanie przy bazie do 48 bloków, nie w starej kopalni) usuwać tylko bloki, o których na pewno wie, że sam postawił; status zawsze zgodny z tym, co naprawdę robi (nie „rozwalam fundamenty”, gdy kopie ziemię w kopalni). Fundamenty: nadal zostają pojedyncze bloki – do domknięcia.
+- ✅ **Broń:** zawsze nosi miecz i siekierę; na jednego wroga siekiera, chyba że wróg ma miecz → miecz; z samym kamieniem robi siekierę. Domyślnie ciosy krytyczne (skok + cios przy opadaniu).
 
 - ✅ **Ucieczka z zamknięcia:** bot wykrywa zamknięcie także bez aktywnego zadania. Szuka krótkiego bocznego wyjścia, również przy podtopieniu, i omija chronione ściany. Na sucho może skorzystać ze schodów na powierzchnię.
 - ✅ **Odzyskiwanie ekwipunku:** po odrodzeniu bot sprawdza, czego brakuje, wliczając założoną zbroję. Porównuje rzeczy podniesione z utraconymi i przerywa kolejne próby, gdy powrót jest zbyt ryzykowny.
 - ✅ **Walka z grupą:** przewaga liczebna lub osaczenie przerywa atak. Bot wybiera drogę z dala od grupy, omija niebezpieczne bloki i zmienia trasę, gdy przeciwnik ją odcina. Gdy nie ma przejścia, broni się bez pogoni. Odwrót sprawdzamy na serwerze testowym z trzema zombie.
-- **Obrona przed graczami** (właściciel nietykalny jak dotąd): pierwszy cios → na czacie do wszystkich „mógł to być przypadek, traktuję to jako przypadek”; kolejne → broni się; zabity jednym ciosem → prosi o zwrot rzeczy, a gdy gracz odmówi albo się śmieje → traktuje to jako atak. Na serwerach bez PvP / z zakazem – tylko odchodzi i ostrzega.
-- **Myślenie w bezpiecznym miejscu:** gdy czeka na model, idzie w bezpieczne miejsce (jak nie zdąży – trudno); walka i obrona działają też w trakcie myślenia (kanały akcji).
-- **Pełna mapa wiedzy bota:** więcej bloków, tabela mobów (ataki, zdrowie), tabela broni i narzędzi z danych gry (obrażenia, szybkość ataku, wytrzymałość, efekty) – np. kamienna siekiera bije tak mocno jak diamentowa (9), ale wolniej i krócej wytrzymuje.
-- **Miejsca głosem:** „tu jest dom / kuźnia / dom kowala / dom Janka” – zapisane z wioską, w której stoi; szukanie: jedno takie miejsce na świecie → od razu, bez skanowania; inaczej wioska, w której jesteśmy → ~500 bloków wokół → gdy kilka gdzie indziej, pyta które (z nazwami wiosek). Polecenia na cudzych domach („spal dom Janka”) – z „na pewno?” i tylko tam, gdzie zasady serwera na to pozwalają.
+- ✅ **Obrona przed graczami** (właściciel nietykalny jak dotąd): pierwszy cios → na czacie do wszystkich „mógł to być przypadek, traktuję to jako przypadek”; kolejne → broni się; zabity jednym ciosem → prosi o zwrot rzeczy, a gdy gracz odmówi albo się śmieje → traktuje to jako atak. Na serwerach bez PvP / z zakazem – tylko odchodzi i ostrzega.
+- ✅ **Myślenie w bezpiecznym miejscu:** gdy czeka na model, idzie w bezpieczne miejsce (jak nie zdąży – trudno); walka i obrona działają też w trakcie myślenia (kanały akcji).
+- ✅ **Pełna mapa wiedzy bota:** więcej bloków, tabela mobów (ataki, zdrowie), tabela broni i narzędzi z danych gry (obrażenia, szybkość ataku, wytrzymałość, efekty) – np. kamienna siekiera bije tak mocno jak diamentowa (9), ale wolniej i krócej wytrzymuje.
+- ✅ **Miejsca głosem:** (3.0: też „spal dom Janka” z „na pewno?”) „tu jest dom / kuźnia / dom kowala / dom Janka” – zapisane z wioską, w której stoi; szukanie: jedno takie miejsce na świecie → od razu, bez skanowania; inaczej wioska, w której jesteśmy → ~500 bloków wokół → gdy kilka gdzie indziej, pyta które (z nazwami wiosek). Polecenia na cudzych domach („spal dom Janka”) – z „na pewno?” i tylko tam, gdzie zasady serwera na to pozwalają.

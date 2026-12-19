@@ -1,4 +1,4 @@
-// UCZENIE przez czat (zapis na stałe w claude-pamiec/wiedza.json + wzory w claude-pamiec/wzory/):
+// UCZENIE przez czat (zapis na stałe w pamiec/wiedza.json + wzory w pamiec/wzory/):
 //  • „zapamiętaj, że <fakt>” / „pamiętaj: <fakt>” → fakt (Sonnet dostaje je w zapytaniu knowledge)
 //  • „naucz się <nazwa>: krok1; krok2” albo „jak powiem <x>, to a, potem b” → własna komenda (kroki po kolei)
 //  • „róg 1”, „róg 2”, „zapisz wzór <nazwa> [wysokość N]” → wzór budowli; „zbuduj <nazwa>” → stawia go obok Ciebie
@@ -14,7 +14,7 @@ const slug = (s) => norm(s).replace(/[^a-z0-9ąćęłńóśźż_-]+/g, '_').slic
 const ITEM_OF = { wall_torch: 'torch', soul_wall_torch: 'soul_torch', redstone_wall_torch: 'redstone_torch', redstone_wire: 'redstone', tripwire: 'string' }
 // FORMAT SCHEMATU (2.8): { format: 'claude-schem', v: 2, name, size: [x,y,z], palette: ['oak_stairs[facing=north,half=bottom]', …],
 // blocks: [[x, y, z, indeksPalety], …] } – stan bloku jak w komendzie /setblock. Czyta też stare wzory (v1: [x,y,z,blok,przedmiot])
-// i pliki dopisane ręcznie (np. przez Claude'a) w ~/ClaudeBotBridge/schematy – te są wspólne dla wszystkich światów.
+// i pliki dopisane ręcznie (np. przez Claude'a) w ~/CraftmateBridge/schematy – te są wspólne dla wszystkich światów.
 // zapisywane właściwości: tylko te, które wybiera budujący (kierunek, połówka, oś, zawiasy); połączenia gra liczy sama
 const KEEP = ['facing', 'half', 'type', 'axis', 'hinge', 'rotation', 'face']
 const { parseBlock, withState } = U

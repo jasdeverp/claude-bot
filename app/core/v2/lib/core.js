@@ -9,7 +9,7 @@ const { createPolicy } = require('./policy')
 const { createActions } = require('./actions')
 const { createBrain, createChannels, BODY } = require('./brain')
 const { createInstinct } = require('./instinct')
-const { createChat } = require('./chat')
+const { createChat, parseChat } = require('./chat')
 const { createCommands } = require('./commands')
 const { createCombat } = require('./combat')
 const { JOBS, PRIM } = require('./jobs')
@@ -50,6 +50,7 @@ function createCore (bot, store, o) {
     const weapon = inv.some(i => /_(sword|axe)$/.test(i.name))
     return (!weapon && !armor) || bot.health < 8
   }
+  c.gameStage = () => gameStage(c)
   c.isNight = () => { const t = bot.time && bot.time.timeOfDay; return t != null && t > 12540 && t < 23460 }
   c.hasWeapon = () => bot.inventory.items().some(i => /_(sword|axe)$/.test(i.name))
   c.nearestEntity = (name, r) => Object.values(bot.entities).filter(e => e !== bot.entity && (e.name === name || e.username === name) && e.position.distanceTo(bot.entity.position) < (r || 24)).sort((a, b) => a.position.distanceTo(bot.entity.position) - b.position.distanceTo(bot.entity.position))[0] || null
@@ -77,9 +78,11 @@ function createCore (bot, store, o) {
   c.policy = createPolicy(bot, c.world)
   // walka Java (z wersji 1) — tylko obrona; mózg decyduje, kiedy
   c.combat = createCombat(bot, {
-    goals: c.move.goals, log: U.log, sharedTick: true,
+    goals: c.move.goals, log: U.log,
     getGoalKind: () => c._goalKind, setGoalKind: (k) => { c._goalKind = k },
     ownerInDanger: () => false, critsEnabled: () => true, hasWeapon: c.hasWeapon, dangerAt: (p) => c.move.danger(p),
+    selfDefense: () => (c.settings().behavior || {}).selfDefense !== false,
+    onPlayerHit: (name, what, ent) => onPlayerHit(c, name, what, ent),
     retreatFrom: (e) => { bot.pathfinder.setGoal(new c.move.goals.GoalInvert(new c.move.goals.GoalFollow(e, 10)), true) },
     equipGear: (item) => {
       const equip = () => bot.equip(item, 'off-hand')
@@ -128,40 +131,6 @@ function createCore (bot, store, o) {
       try { await U.wait(sig, 1200) } finally { bot.deactivateItem() }
     } }
   }
-  let deathCommand = null
-  c.killSelf = async (owner) => {
-    if (deathCommand || c.dead || !U.isOwner(owner) || !(bot.health > 0)) return false
-    const order = { queuedUntil: Date.now() + 10000, expires: 0 }
-    deathCommand = order
-    try {
-      const sent = await c.chat.cmd('kill @s', () => {
-        if (c.dead || !U.isOwner(owner) || !(bot.health > 0) || Date.now() > order.queuedUntil) return false
-        order.expires = Date.now() + 4000
-        return true
-      })
-      if (!sent) return false
-      while (!(order.died && order.verified) && !c.dead && Date.now() < order.expires) await U.sleep(50)
-      return !!(order.died && order.verified)
-    } finally { if (deathCommand === order) deathCommand = null }
-  }
-  c.noteOrderedDeath = () => {
-    if (!deathCommand?.expires || Date.now() > deathCommand.expires) return null
-    deathCommand.died = true
-    return deathCommand
-  }
-  const verifyKill = () => {
-    if (deathCommand?.expires && Date.now() <= deathCommand.expires) deathCommand.verified = true
-  }
-  const onCommandFeedback = (text, position, msg) => {
-    if (position === 'system' && msg?.translate === 'commands.kill.success.single' &&
-      msg.with?.some(part => String(part) === bot.username)) verifyKill()
-  }
-  const onDeathPacket = (packet) => {
-    const key = packet.message?.value?.translate?.value || packet.message?.translate
-    if (packet.playerId === bot.entity?.id && /^death\.attack\.genericKill(?:\.player)?$/.test(key || '')) verifyKill()
-  }
-  bot.on('messagestr', onCommandFeedback)
-  bot._client?.on('death_combat_event', onDeathPacket)
   c.instinct = createInstinct(c)
   c.move.fastTravel = async (T) => {
     const top = c.brain && c.brain.top && c.brain.top()
@@ -196,6 +165,37 @@ function createCore (bot, store, o) {
     }
     lastInv = inv
   }, 2000)
+  // PODNIESIONE RZECZY: „+10 białej wełny”, a za rzeczy, które wykopał/wyrzucił gracz – „o, dzięki!”
+  // (przedmiot, który pojawił się tuż przy graczu, a dalej od bota = od gracza). Zbiorczo co ~2,5 s, bez spamu.
+  const fromPlayer = new Map() // id przedmiotu → nick gracza
+  const picked = { items: {}, from: null, timer: null }
+  const onItemSpawn = (e) => {
+    if (e.name !== 'item' || !bot.entity) return
+    const near = Object.values(bot.players).map(p => p.entity).filter(pe => pe && pe !== bot.entity && pe.position.distanceTo(e.position) < 4.5)
+      .sort((x, y) => x.position.distanceTo(e.position) - y.position.distanceTo(e.position))[0]
+    if (near && near.position.distanceTo(e.position) + 1 < bot.entity.position.distanceTo(e.position)) { fromPlayer.set(e.id, near.username); setTimeout(() => fromPlayer.delete(e.id), 300000) }
+  }
+  const onCollect = (collector, collected) => {
+    if (collector !== bot.entity || !collected || collected.name !== 'item') return
+    if ((c.settings().behavior || {}).itemMessages === false || c.creative()) return
+    const it = collected.getDroppedItem && collected.getDroppedItem(); if (!it) return
+    picked.items[it.name] = (picked.items[it.name] || 0) + it.count
+    const who = fromPlayer.get(collected.id); if (who) picked.from = who
+    if (!picked.timer) picked.timer = setTimeout(flushPicked, 2500)
+  }
+  function flushPicked () {
+    const items = picked.items; const from = picked.from
+    picked.items = {}; picked.from = null; picked.timer = null
+    if (c.dead) return
+    const nice = (n) => ((bot.registry.itemsByName[n] || {}).displayName || n).toLowerCase()
+    const list = Object.entries(items).sort((a, b) => b[1] - a[1]).map(([n, k]) => '+' + k + ' ' + nice(n))
+    if (from) { c.chat.say(`O, dzięki, ${from}! (${list.slice(0, 3).join(', ')})`); return }
+    const big = Object.entries(items).filter(([, k]) => k >= 5)
+    if (!big.length || Date.now() - (c._pickSayT || 0) < 20000) return
+    c._pickSayT = Date.now(); c.chat.say(list.slice(0, 3).join(', ') + ' do ekwipunku')
+  }
+  bot.on('entitySpawn', onItemSpawn)
+  bot.on('playerCollect', onCollect)
   // po każdym zadaniu: zabierz swoje bloki pomocnicze z tego zadania (stół/piec poza domem, rusztowanie) i podnieś, co leży
   c.afterJob = (job) => {
     if (/^(cleanup|follow|wait|sleep|eat|come|recover)$/.test(job.kind)) return
@@ -224,6 +224,8 @@ function createCore (bot, store, o) {
   c.hot = createHot(c)
 
   // auto-jedzenie poza walką (bez osobnej biblioteki: zadanie „jem” przez mózg)
+  // 3.2.7: z powrotem zwykły czat Mineflayera – rozpoznawanie po typie wiadomości (parseChat z 3.2.4) na serwerze Piotrka
+  // brało prawdziwe wiadomości za komendy i bot nie odpowiadał. Wyłączone, dopóki nie sprawdzimy formatu czatu tego serwera.
   bot.on('chat', (username, message) => onChat(c, username, message, false))
   bot.on('whisper', (username, message) => onChat(c, username, message, true))
   c.onChat = (u, m, d) => onChat(c, u, m, d)
@@ -311,9 +313,7 @@ function createCore (bot, store, o) {
     c.prof.stop()
     store.prof = null
     c.dead = true
-    bot.removeListener('messagestr', onCommandFeedback)
-    bot._client?.removeListener('death_combat_event', onDeathPacket)
-    c.chat.dispose(); clearInterval(c.scanTimer); clearInterval(c.gainTimer); clearInterval(c.progressTimer); for (const k of ['hot', 'brain', 'world']) { try { c[k].stop() } catch (e) {} } try { c.move.dispose() } catch (e) {} try { c.combat.dispose && c.combat.dispose() } catch (e) {} }
+    bot.removeListener('entitySpawn', onItemSpawn); bot.removeListener('playerCollect', onCollect); clearTimeout(picked.timer); c.chat.dispose(); clearInterval(c.scanTimer); clearInterval(c.gainTimer); clearInterval(c.progressTimer); for (const k of ['hot', 'brain', 'world']) { try { c[k].stop() } catch (e) {} } try { c.move.dispose() } catch (e) {} try { c.combat.dispose && c.combat.dispose() } catch (e) {} }
   setTimeout(() => { if (!c.dead) selfTest(c).then(r => { U.log(r.summary); if (!r.ok) U.emit('selftest', r) }).catch(e => U.log('autotest: ' + e.message)) }, 10000)
   const resumed = c.brain.jobs().filter(j => j.status === 'wstrzymane')
   if (resumed.length) U.log('Wznawiam po restarcie: ' + resumed.map(j => j.label).join(', '))
@@ -370,6 +370,7 @@ function onChat (c, username, message, direct) {
     noPrefixOwner: sbh.noPrefixOwner !== false, direct
   })
   c.chat.remember(username + (direct ? ' (szept)' : ''), text)
+  if (askedBack(c, username, text)) return
   if (!a.forMe) { U.emit('chat_other', { player: username, text }); return }
   c.chat.replyTo = { name: username, t: Date.now() }
   c._asker = username
@@ -377,9 +378,13 @@ function onChat (c, username, message, direct) {
   try { r = c.commands.handle(a.text || 'co robisz') } finally { c._asker = null }
   U.emit('chat', { player: username, owner: a.isOwner, whisper: !!direct, text: a.text, raw: text, handled: r.handled, reply: r.reply, state: c.brain.brief(), recent: c.chat.recent(8), situation: situation(c) })
   // STATUS (2.7): wiadomość poszła do AI – jeśli w 1,5 s nic nie odpowie, krótko „słyszę, myślę”, żeby było wiadomo, że dotarło
+  // Liczy się tylko ODPOWIEDŹ myślenia – wcześniej każda inna wiadomość bota (np. „+3 drewno”, „Zaczynam…”) w tej 1,5 s
+  // kasowała „słyszę”, więc często go nie było. Gdy myślenie trwa długo (Claude z aplikacji, wolny model) – po 25 s „jeszcze myślę”.
   if (!r.handled && c.chat.aiListening() && c.brain.statusOn && c.brain.statusOn()) {
     const t0 = Date.now()
-    setTimeout(() => { if (!c.dead && (c.chat.lastSayT || 0) < t0) c.chat.say('👂 Słyszę – zastanawiam się…', { to: username }) }, 1500)
+    const answered = () => c.dead || (c.chat.lastAiT || 0) >= t0
+    setTimeout(() => { if (!answered()) c.chat.say('👂 Słyszę – myślę, zaraz ci odpowiem…', { to: username }) }, 1500)
+    setTimeout(() => { if (!answered()) c.chat.say('⏳ Jeszcze myślę nad tym…', { to: username }) }, 25000)
   }
   if (!r.handled && !c.chat.aiListening() && Date.now() - (c._noAiMsg || 0) > 180000) {
     c._noAiMsg = Date.now()
@@ -449,6 +454,10 @@ function needs (c, top) {
 async function routineStep (c, sig, setText) {
   const bot = c.bot; const CFG = c.CFG; const flags = c.flags
   const me = bot.entity.position
+  // 3.3 (nadzór): przy 1 HP i głodzie 0 bot ruszył nocą 560 bloków do bazy, gdzie nie było jedzenia, i sprint zjadł mu resztę głodu.
+  // Przetrwanie przed powrotem: głodny bez jedzenia albo ranny nocą – stoi i czeka na zadanie jedzenia/schronienia z needs().
+  const starving = bot.food <= 6 && !bot.inventory.items().some(i => c.act.FOOD_RE.test(i.name))
+  if (starving || (bot.health < 8 && c.isNight())) { setText(starving ? 'jestem głodny – szukam jedzenia, nie wracam teraz do bazy' : 'mam mało życia – czekam, aż wróci'); await U.wait(sig, 3000); return true }
   const o = c.ownerPos()
   if (o && o.pos.distanceTo(me) > CFG.leashFar) {
     setText('wracam bliżej ciebie (' + Math.round(o.pos.distanceTo(me)) + ' bloków)')
@@ -465,6 +474,29 @@ async function routineStep (c, sig, setText) {
 }
 
 // ---------- GDY NIE MA CELU: coś pożytecznego (lista Piotrka → jedzenie → farma → baza → zapasy) ----------
+// ETAP GRY: dni w świecie + dobytek → czy jesteśmy w tyle względem typowego tempa (podpowiedź, nie przymus)
+function gameStage (c) {
+  const bot = c.bot; const inv = c.act.inventory()
+  const day = bot.time && bot.time.day != null ? Math.floor(bot.time.day) : 0
+  const has = (re) => Object.keys(inv).some(n => re.test(n))
+  const armor = [5, 6, 7, 8].filter(i => bot.inventory.slots[i]).length
+  const steps = [
+    { ok: has(/_(pickaxe|axe)$/), what: 'narzędzia', when: 0 },
+    { ok: !!c.world.bed('mine'), what: 'łóżko', when: 1 },
+    { ok: c.world.buildings().some(b => b.made === 'Claude'), what: 'dom', when: 2 },
+    { ok: has(/^stone_|^iron_/), what: 'kamienne narzędzia', when: 1 },
+    { ok: has(/^iron_/) || armor >= 2, what: 'żelazo (narzędzia albo zbroja)', when: 5 },
+    { ok: has(/^diamond_/), what: 'diamenty', when: 12 }
+  ]
+  const missing = steps.filter(s => !s.ok && day >= s.when)
+  const done = steps.filter(s => s.ok).length
+  const behind = missing.length > 0 && day >= 2
+  const text = `Dzień ${day}. Mamy: ${steps.filter(s => s.ok).map(s => s.what).join(', ') || 'nic jeszcze'}.` +
+    (missing.length ? ` Brakuje: ${missing.map(s => s.what).join(', ')}.` : '') +
+    (behind ? ' Jesteśmy trochę w tyle.' : done >= 5 ? ' Jesteśmy do przodu – możemy odpocząć, ale jak chcesz, lecimy dalej.' : ' Idzie normalnie.')
+  return { day, behind, missing: missing.map(s => s.what), text, nudge: behind ? `Dzień ${day}, a nie mamy jeszcze: ${missing[0].what}. Ogarniemy to?` : null }
+}
+
 const RAW = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', cod: 'cooked_cod', salmon: 'cooked_salmon', potato: 'baked_potato', rabbit: 'cooked_rabbit' }
 function idleWork (c, setText) {
   const bot = c.bot; const flags = c.flags; const now = Date.now()
@@ -484,10 +516,24 @@ function idleWork (c, setText) {
     if (c.chat.aiListening()) { U.emit('todo', { item: it, all: td.list }); c._idle.any = now; return false }
   }
   if (creative) return false // kreatywny: bez jedzenia, pola, drewna i pochodni – tylko lista gracza
+  // 1b) najpierw zdrowie: z małym życiem nie łazi po robotę (sprzątanie, drewno) – je i czeka, aż się wyleczy
+  if (bot.health < 12) {
+    if (bot.food < 20 && Object.keys(inv).some(n => c.act.FOOD_RE.test(n)) && ready('heal', 30000)) return go('heal', 'eat', {}, 'jem, żeby się wyleczyć', 'mało życia')
+    setText('odpoczywam, żeby się wyleczyć (' + Math.round(bot.health) + '/20)'); return false
+  }
+  // 1d) etap gry: raz na dzień gry, gdy jesteśmy w tyle – podpowiedź (bez zmuszania)
+  const stage = gameStage(c)
+  if (stage.behind && day && ready('stage', 1200000)) { c._idle.stage = now; c.chat.say(stage.nudge) }
   // 2) wyżywienie: chleb z pszenicy, pieczenie surowego mięsa
   if (inv.wheat >= 3 && ready('bread', 300000)) return go('bread', 'prim', { do: 'craft', item: 'bread', count: Math.floor(inv.wheat / 3) }, 'piekę chleb z pszenicy', 'zapas jedzenia')
   const raw = Object.keys(RAW).find(k => (inv[k] || 0) >= 2)
   if (raw && (cnt(/^(coal|charcoal)$/) || cnt(/_planks$/) >= 4) && ready('cook', 300000)) return go('cook', 'prim', { do: 'smelt', item: RAW[raw], count: inv[raw] }, 'piekę ' + raw, 'zapas jedzenia')
+  // 2b) broń (po jedzeniu) (zasada Piotrka): zawsze siekiera i miecz; najpierw siekiera; z samym kamieniem – kamienna
+  const tier = () => inv.iron_ingot >= 3 ? 'iron' : (cnt(/^(cobblestone|cobbled_deepslate|blackstone)$/) >= 3 || cnt(/_pickaxe$/)) ? 'stone' : 'wooden'
+  const better = (kind) => { const have = Object.keys(inv).filter(n => n.endsWith('_' + kind)); const t = tier(); const rank = ['wooden', 'golden', 'stone', 'copper', 'iron', 'diamond', 'netherite']; return !have.length || (t !== 'wooden' && have.every(n => rank.indexOf(n.split('_')[0]) < rank.indexOf(t))) }
+  for (const kind of ['axe', 'sword']) {
+    if (better(kind) && ready('weapon-' + kind, 600000)) return go('weapon-' + kind, 'prim', { do: 'craft', item: tier() + '_' + kind, count: 1 }, 'robię ' + (kind === 'axe' ? 'siekierę' : 'miecz') + ' (' + tier() + ')', kind === 'axe' ? 'zawsze noszę siekierę' : 'zawsze noszę miecz')
+  }
   // 3) farma: zbiór dojrzałej pszenicy, obsiewanie (tylko w dzień)
   const P = c.world.places()
   if (!P.farm) { // pole, które już jest (np. zrobione wcześniej) — przejmij opiekę
@@ -503,13 +549,47 @@ function idleWork (c, setText) {
   if (day && ready('farm', 900000) && (P.farm || cnt(/^wheat_seeds$/) >= 4)) return go('farm', 'farm', {}, P.farm ? 'dbam o pole (sadzę, powiększam)' : 'zakładam pole przy wodzie', 'żeby było jedzenie')
   // 4) baza: pełny plecak → do skrzyni; dom do poprawy; pochodnie
   // stare bloki robocze (rusztowania, słupki, budki), które zostały po przerwanych zadaniach / restarcie – posprzątaj
-  if (day && U.flag('tidy') && ready('sweep', 600000) && c.world.myTempBlocks().filter(e => !(P.furnaces || {})[e.p.join(',')]).length) return go('sweep', 'cleanup', { quiet: true, sweep: true }, 'sprzątam stare bloki robocze', 'porządek w okolicy')
+  // tylko bloki w okolicy (do 48 od bazy/bota) – bez wyprawy do starej kopalni pod hasłem „sprzątam”
+  const home = c.world.base() || bot.entity.position
+  const mess = c.world.myTempBlocks().filter(e => !(P.furnaces || {})[e.p.join(',')] && U.v(e.p).distanceTo(home) <= 48)
+  if (day && U.flag('tidy') && ready('sweep', 600000) && mess.length) return go('sweep', 'cleanup', { quiet: true, sweep: true, near: U.arr(home), r: 48 }, `sprzątam swoje bloki robocze przy bazie (${mess.length})`, 'porządek w okolicy')
   if (bot.inventory.emptySlotCount() < 8 && ready('deposit', 300000)) return go('deposit', 'deposit', {}, 'odkładam rzeczy do skrzyni', 'pełny plecak')
   const h = c.world.buildings().find(b => b.made === 'Claude' && b.status === 'niedokończony' && b.origin)
   if (h && day && ready('fix', 1800000)) return go('fix', 'build', { plan: h.plan, id: h.id, fix: true }, 'dokańczam dom', 'baza ma być cała')
   if (!inv.torch && cnt(/^(coal|charcoal)$/) && ready('torch', 600000)) return go('torch', 'plan', { goal: 'pochodnie', steps: [{ do: 'craft', item: 'stick', count: 4, optional: true }, { do: 'craft', item: 'torch', count: 8 }] }, 'robię pochodnie', 'światło w bazie')
   // 5) zapas drewna
   if (day && cnt(/_log$|_stem$/) + cnt(/_planks$/) / 4 < 12 && ready('wood', 1800000)) return go('wood', 'collect', { count: 16 }, 'zbieram drewno na zapas', 'zapas na budowy i opał')
+  return false
+}
+
+// ---------- OBRONA PRZED GRACZAMI (combat.playerHit decyduje, tu reakcja na czacie) ----------
+function onPlayerHit (c, name, what, ent) {
+  const bot = c.bot; const now = Date.now()
+  c._hitSay = c._hitSay || {}
+  if (now - (c._hitSay[name + what] || 0) < 30000) return
+  c._hitSay[name + what] = now
+  if (what === 'accident') c.chat.say(`${name}, ała! Mógł to być przypadek – traktuję to jako przypadek.`, { public: true })
+  else if (what === 'defend') c.chat.say(`${name}, to już drugi raz – bronię się.`, { public: true })
+  else if (what === 'leave') {
+    c.chat.say(`${name}, nie bij mnie – odchodzę.`, { public: true })
+    if (ent && ent.position && bot.entity) {
+      const away = bot.entity.position.minus(ent.position); const len = Math.max(1, Math.hypot(away.x, away.z))
+      c.brain.add('goto', { pos: U.arr(bot.entity.position.offset(away.x / len * 14, 0, away.z / len * 14)), range: 3 }, { by: 'bot', for: 'ja', why: name + ' mnie bije', label: 'odchodzę od ' + name })
+    }
+  }
+}
+// zabity jednym ciosem przez gracza → po odrodzeniu prośba o zwrot; odmowa albo śmiech → atak
+function askedBack (c, name, text) {
+  const q = c._askBack
+  if (!q || q.name !== name || Date.now() - q.t > 120000) return false
+  if (/^(nie\b|no\b|nope|spadaj|haha|hehe|xd|lol|ha ha|nie oddam|zapomnij|frajer)/iu.test(text)) {
+    c._askBack = null; c.combat.markHostile(name, 'nie oddał rzeczy')
+    c.chat.say(`${name}, dobra – to traktuję jako atak.`, { public: true }); return true
+  }
+  if (/^(tak|ok|okej|jasne|sorry|sory|przepraszam|oddam|łap|lap|masz|trzymaj)/iu.test(text)) {
+    c._askBack = null; c.combat.forgive(name)
+    c.chat.say(`Dzięki, ${name}! Zbieram.`); return true
+  }
   return false
 }
 
@@ -525,20 +605,13 @@ function onDeath (c, lastCarried) {
     if (current.job.cp.deaths >= 2) c.brain.cancel(current.job.id, 'dwie śmierci przy odzyskiwaniu')
     else c.store.mark('zadania')
   }
-  const orderedDeath = c.noteOrderedDeath()
-  if (orderedDeath?.verified) {
-    c.deathInfo = null
-    c.brain.cancel(j => j.kind === 'recover', 'śmierć na polecenie właściciela')
-    U.emit('bot_died', { pos: U.arr(bot.entity.position), t: Date.now(), reason: 'polecenie właściciela', recover: false })
-    U.log('Śmierć na polecenie właściciela. Pomijam powrót po przedmioty.')
-    return
-  }
   const live = c.act.carriedInventory()
   const inv = !Object.keys(live).length && lastCarried && Date.now() - lastCarried.t < 1250 ? lastCarried.items : live
   const lh = c.combat.lastHurt && c.combat.lastHurt()
   c.deathInfo = { pos: U.arr(bot.entity.position), t: Date.now(), items: inv, dimension: c.world.dim(), reason: lh && Date.now() - lh.t < 10000 ? 'zabity przez: ' + lh.by + (lh.via ? ' (' + lh.via + ')' : '') : '' }
   U.emit('bot_died', c.deathInfo)
-  c.deathInfo.orderedDeath = orderedDeath
+  const killer = lh && Date.now() - lh.t < 10000 && bot.players[lh.by] && !U.isOwner(lh.by) ? lh.by : null
+  if (killer) { const p = (c.combat.players || {})[killer]; c._askBack = { name: killer, t: Date.now(), oneHit: !p || p.hits <= 1 } }
   U.log('Zginąłem na ' + c.deathInfo.pos.join(' '))
 }
 // Ile warte są rzeczy, które zostały na miejscu śmierci (jak liczy gracz: miecz i zbroja tak, zgniłe mięso nie).
@@ -556,11 +629,6 @@ function onRespawn (c) {
   const serial = c.deathSerial
   setTimeout(() => {
     if (c.dead || c.deathSerial !== serial || c.bot.isAlive === false) return
-    if (d.orderedDeath?.verified) {
-      c.brain.cancel(j => j.kind === 'recover', 'śmierć na polecenie właściciela')
-      U.log('Śmierć na polecenie właściciela. Pomijam powrót po przedmioty.')
-      return
-    }
     const kept = c.act.carriedInventory()
     d.items = Object.fromEntries(Object.entries(d.items).map(([name, count]) => [name, count - (kept[name] || 0)]).filter(([, count]) => count > 0))
     if (!Object.keys(d.items).length || c.brain.has(j => j.kind === 'recover' && U.d3(j.args.pos, d.pos) < 3)) return
@@ -569,6 +637,7 @@ function onRespawn (c) {
       const v = lootValue(d.items)
       if (v < 5) { c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' – zostały same drobiazgi, nie wracam po nie.'); return }
     }
+    if (c._askBack && c._askBack.oneHit && Date.now() - c._askBack.t < 60000) { c._askBack.t = Date.now(); c.chat.say(`${c._askBack.name}, zabiłeś mnie jednym ciosem – oddasz moje rzeczy?`, { public: true }) }
     c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' — idę po swoje rzeczy.')
     const job = c.brain.add('recover', d, { by: 'bot', for: 'ja', why: 'zginąłem' })
     job.cp.before = kept
@@ -577,4 +646,4 @@ function onRespawn (c) {
 }
 
 
-module.exports = { createCore, lootValue }
+module.exports = { gameStage, createCore, lootValue }

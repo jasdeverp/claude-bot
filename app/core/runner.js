@@ -1,5 +1,5 @@
 'use strict'
-// STEROWNIK BOTA dla aplikacji (zastępuje bot.js + Claude Bot.bat ze starego projektu).
+// STEROWNIK BOTA dla aplikacji (zastępuje bot.js + Craftmate.bat ze starego projektu).
 // Łączy z serwerem (IP albo domena, offline albo konto Microsoft), składa rdzeń v2 (core.js), obsługuje folder-most
 // dla Claude'a z aplikacji i wbudowanego myśliciela (Ollama/API). W trybie „auto” sam dołącza, gdy właściciel
 // wejdzie na serwer, i wychodzi minutę po nim.
@@ -8,6 +8,7 @@ const EventEmitter = require('events')
 const path = require('path')
 const fs = require('fs')
 const U = require('./v2/lib/util')
+const { parseChat } = require('./v2/lib/chat')
 const { createStore, migrateV1 } = require('./v2/lib/store')
 const bridge = require('./bridge')
 const { Thinker } = require('./thinker')
@@ -15,6 +16,22 @@ const models = require('./models')
 const lan = require('./lan')
 
 const OWNER_GONE_MS = 60000
+/** powód wyrzucenia po ludzku (żeby było wiadomo, co naprawiać) */
+function explainKick (text) {
+  const t = String(text)
+  const R = [
+    [/disconnect\.timeout|timed out/i, 'serwer nie dostał odpowiedzi od bota na czas – aplikacja była zajęta albo internet się zaciął'],
+    [/chat_validation|chat validation/i, 'serwer odrzucił podpis wiadomości czatu (za szybko albo po komendzie) – czat zwalnia na 2 min'],
+    [/disconnect\.spam|spamming/i, 'za dużo wiadomości lub komend naraz (ochrona przed spamem)'],
+    [/idling|idle/i, 'bot za długo stał bez ruchu (serwer wyrzuca nieaktywnych)'],
+    [/duplicate_login|logged in from another location/i, 'ktoś wszedł na serwer na tym samym koncie co bot'],
+    [/server_shutdown|server closed|restart/i, 'serwer się wyłączył albo restartuje'],
+    [/flying/i, 'serwer uznał ruch bota za latanie (allow-flight=false)'],
+    [/banned|whitelist|not white-listed/i, 'bot nie ma wstępu na serwer (whitelist albo ban)']
+  ]
+  const hit = R.find(([re]) => re.test(t))
+  return hit ? hit[1] : ''
+}
 
 async function pingServer (host, port) {
   try {
@@ -121,8 +138,10 @@ class BotRunner extends EventEmitter {
     const todo = this.store ? this.store.get('todo', () => ({ list: [], next: 1 })).list : []
     const info = {
       state: this.state, auto: this.auto, world: this._worldKey, todo,
-      mind: Object.assign({ provider: cfg.ai.provider, claudeListening: cfg.ai.provider !== 'chatgpt-app' && st.listening, chatgptListening: cfg.ai.provider === 'chatgpt-app' && st.listening, thinker: Thinker.activeFor(cfg.ai), thinking: !!(this.thinker && this.thinker.busy) }, this._modelState(cfg.ai)),
-      dev: this.devMode, code: this.codeInfo, lab: cfg.lab || {}
+      mind: Object.assign({ provider: cfg.ai.provider, claudeListening: st.listening, thinker: Thinker.activeFor(cfg.ai), thinking: !!(this.thinker && this.thinker.busy) }, this._modelState(cfg.ai)),
+      dev: this.devMode, code: this.codeInfo, lab: cfg.lab || {},
+      learned: this.store ? (this.store.get('umiejetnosci', () => ({ list: [] })).list || []).slice().sort((a, b) => (b.uses - a.uses) || (b.t - a.t)).slice(0, 6).map(x => ({ goal: x.goal, uses: x.uses || 1 })) : [],
+      lessons: this.store ? (this.store.get('lekcje', () => ({ list: [] })).list || []).slice(-6).reverse().map(x => ({ what: x.what, why: x.why, n: x.n || 1 })) : []
     }
     if (c && b && b.entity && this.state === 'online') {
       const brief = c.brain.brief()
@@ -134,7 +153,8 @@ class BotRunner extends EventEmitter {
         players: Object.keys(b.players), owner: c.ownerName(),
         places: { base: P.base, beds: P.beds, named: Object.keys(P.named || {}), chests: Object.keys(P.chests || {}).length, farm: P.farm || null },
         buildings: c.world.buildings().map(x => ({ id: x.id, name: x.name, owner: x.owner, status: x.status })).slice(0, 12),
-        plugins: c.hot ? c.hot.list().map(p => p.name) : []
+        plugins: c.hot ? c.hot.list().map(p => p.name) : [],
+        stage: c.gameStage ? (() => { try { const g = c.gameStage(); return { day: g.day, behind: g.behind, missing: g.missing, text: g.text } } catch (e) { return null } })() : null
       })
     }
     return info
@@ -182,6 +202,39 @@ class BotRunner extends EventEmitter {
   // ---------- lista zadań (ta sama, co „dodaj do listy: …” w grze) ----------
   _todo () { this._prepare(); return this.store.get('todo', () => ({ list: [], next: 1 })) }
   addTask (text) { const t = this._todo(); const it = { id: t.next++, text: String(text).trim(), t: Date.now() }; t.list.push(it); this.store.mark('todo'); this._emitStatus(); return it }
+  /**
+   * PORZĄDKI RĘCZNE w pamięci TEGO świata (przycisk w aplikacji, po „na pewno?”). Działa też, gdy bot jest offline.
+   * Czyścimy obiekty w miejscu (nie podmieniamy), bo moduły bota trzymają do nich odwołania.
+   */
+  wipe (what) {
+    this._prepare()
+    const GROUPS = {
+      jobs: ['zadania'], todo: ['todo'], lessons: ['lekcje'], skills: ['umiejetnosci'], chat: ['rozmowa'], knowledge: ['wiedza'],
+      world: ['budowle', 'miejsca', 'szlaki', 'zmiany', 'znane', 'zdobycze', 'style']
+    }
+    const names = what === 'all' ? [].concat(...Object.values(GROUPS)) : GROUPS[what]
+    if (!names) return { ok: false, error: 'nieznane: ' + what }
+    let cancelled = []
+    if ((what === 'jobs' || what === 'all') && this.c && this.c.brain) {
+      try { cancelled = this.c.brain.cancel('all', 'porzucone ręcznie w aplikacji') } catch (e) {}
+      try { this.c.bot.pathfinder && this.c.bot.pathfinder.stop() } catch (e) {}
+    }
+    const isPos = (v) => Array.isArray(v) && v.length === 3 && v.every(x => typeof x === 'number')
+    const clear = (o) => { // listy → puste, pozycje i mapy → bez wpisów, liczniki (next) zostają
+      for (const k of Object.keys(o || {})) {
+        const v = o[k]
+        if (isPos(v)) delete o[k]
+        else if (Array.isArray(v)) v.length = 0
+        else if (v && typeof v === 'object') for (const kk of Object.keys(v)) delete v[kk]
+      }
+    }
+    for (const n of names) { clear(this.store.get(n, () => ({}))); this.store.mark(n) }
+    if (what === 'lessons' || what === 'all') { try { fs.rmSync(path.join(U.MEM, 'nauka', 'decyzje.jsonl'), { force: true }) } catch (e) {} }
+    try { this.store.flush() } catch (e) {}
+    U.log('Porządki: wyczyszczono ' + names.join(', ') + (cancelled.length ? ' (porzucone: ' + cancelled.join(', ') + ')' : ''))
+    this._emitStatus()
+    return { ok: true, cancelled: cancelled.length }
+  }
   removeTask (id) { const t = this._todo(); t.list = t.list.filter(x => x.id !== id); this.store.mark('todo'); this._emitStatus() }
   runTaskNow (id) {
     const t = this._todo(); const it = t.list.find(x => x.id === id)
@@ -283,6 +336,8 @@ class BotRunner extends EventEmitter {
     bot.on('kicked', (reason) => {
       const text = typeof reason === 'string' ? reason : JSON.stringify(reason)
       U.log('Wyrzucony: ' + text); U.emit('bot_kicked', { reason: text })
+      const why = explainKick(text); if (why) U.log('Dlaczego: ' + why)
+      this.lastKick = { t: Date.now(), reason: text, why }
       if (this.c) this.c.chat.onKick(text)
       if (/verify|authenticat|premium|Failed to log in/i.test(text) && !microsoft) U.log(cfg.server.lan ? 'Świat LAN wpuszcza tylko konta Minecraft (online-mode). Bot potrzebuje „Konta bota: Microsoft” albo w grze moda, który otwiera LAN bez weryfikacji kont.' : 'Ten serwer wymaga konta Minecraft. Ustaw „Konto bota: Microsoft” (bot potrzebuje własnego, kupionego konta).')
       if (/outdated|version|incompatible/i.test(text)) U.log('Niezgodna wersja – ustaw wersję „automatycznie” albo taką jak na serwerze.')
@@ -356,4 +411,4 @@ class BotRunner extends EventEmitter {
   }
 }
 
-module.exports = { BotRunner, pingServer, worldKey }
+module.exports = { explainKick, BotRunner, pingServer, worldKey }

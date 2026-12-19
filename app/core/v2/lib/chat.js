@@ -1,6 +1,6 @@
 // CZAT — jeden głos <Claude>. Wszystko, co bot mówi (on sam i Sonnet), idzie jedną kolejką:
 // max 1 wiadomość na ~1,8 s (za szybko = kick „chat_validation_failed”), bez dubli, bez słów o „mózgach”.
-// Zapamiętuje ostatnią rozmowę (claude-pamiec/rozmowa.json), żeby Sonnet miał kontekst.
+// Zapamiętuje ostatnią rozmowę (pamiec/rozmowa.json), żeby Sonnet miał kontekst.
 'use strict'
 const fs = require('fs')
 const path = require('path')
@@ -66,6 +66,7 @@ function createChat (bot, store, opts) {
     for (const p of parts) { if (q.length >= 6) q.shift(); q.push({ text: p, to, key: (to ? to + '>' : '') + p }) }
     C.remember(to ? 'Claude → ' + to : 'Claude', parts.join(' '))
     C.lastSayT = Date.now()
+    if (o.from === 'sonnet') C.lastAiT = Date.now() // odpowiedź myślenia (model albo Claude z aplikacji)
     U.emit('bot_say', { text: parts.join(' '), from: o.from || 'bot', to })
     pump()
   }
@@ -110,8 +111,37 @@ function createChat (bot, store, opts) {
     for (const pending of cq.splice(0)) pending.resolve(false)
   }
   C.thinker = null // wbudowany „myśliciel” (Ollama/API) – ustawia aplikacja
-  C.aiListening = () => { if (C.thinker && C.thinker.active()) return true; try { return Date.now() - fs.statSync(path.join(U.BRIDGE, live().ai?.provider === 'chatgpt-app' ? 'chatgpt-listening' : 'listening')).mtimeMs < 180000 } catch (e) { return false } }
+  C.aiListening = () => { if (C.thinker && C.thinker.active()) return true; try { return Date.now() - fs.statSync(path.join(U.BRIDGE, 'listening')).mtimeMs < 180000 } catch (e) { return false } }
   return C
 }
 
-module.exports = { createChat }
+/**
+ * KTO NAPISAŁ? Rozpoznanie po TYPIE wiadomości od serwera, nie po tekście.
+ * Mineflayer zgaduje nadawcę wyrażeniem regularnym na każdym tekście, więc wynik komendy „[Piotrek: Set the time to 1000]”
+ * albo „Gave 64 [Stone] to Craftmate” wyglądał jak wiadomość gracza. Tu przyjmujemy tylko prawdziwą rozmowę:
+ * czat (chat.type.text, drużyna), szept do bota; wynik komend, /say, /me, śmierci, osiągnięcia itd. – pomijamy.
+ * Zwraca { username, text, direct } albo null.
+ */
+const CHAT_KEYS = { 'chat.type.text': [0, 1], 'chat.type.team.text': [1, 2], 'commands.message.display.incoming': [0, 1, true] }
+const PLAIN_CHAT = /^(?:\[[^\]]{1,24}\]\s?){0,2}<?([A-Za-z0-9_]{3,16})>?\s?(?:»|>|:|->\s?\w+\]?)\s(.+)$/
+function parseChat (bot, msg, position, senderUuid) {
+  if (!msg || position === 'game_info') return null
+  const str = (x) => (x == null ? '' : typeof x === 'string' ? x : (x.toString ? x.toString() : String(x)))
+  const byUuid = (uuid) => uuid && Object.values(bot.players || {}).find(p => p.uuid === uuid)
+  if (msg.translate) {
+    const k = CHAT_KEYS[msg.translate]
+    if (!k || !Array.isArray(msg.with)) return null // wynik komendy, ogłoszenie, śmierć, osiągnięcie…
+    const p = byUuid(senderUuid)
+    const username = p ? p.username : str(msg.with[k[0]]).replace(/^.*\s/, '').trim()
+    const text = str(msg.with[k[1]]).trim()
+    return username && text ? { username, text, direct: !!k[2] } : null
+  }
+  // zwykły tekst (serwery z wtyczkami czatu wysyłają rozmowę jako tekst): ostrożnie, bez komunikatów w nawiasach
+  const s = str(msg).trim()
+  if (/^\[[^\]]*:\s.*\]$/.test(s)) return null // „[Gracz: wynik komendy]”
+  const m = PLAIN_CHAT.exec(s)
+  if (!m || !(bot.players || {})[m[1]]) return null
+  return { username: m[1], text: m[2].trim(), direct: /->\s?\w+/.test(s) }
+}
+
+module.exports = { createChat, parseChat }

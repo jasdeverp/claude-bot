@@ -14,12 +14,12 @@ const NEXT = bump(code.PKG.version)
 const mkPatch = (over) => Object.assign({ version: NEXT, fp: code.FP, files: { 'core/app.js': Buffer.from('module.exports={setup(){return{dispose(){},wasOnline:()=>false}}}').toString('base64'), 'ui/index.html': Buffer.from('<p>nowe</p>').toString('base64') } }, over || {})
 function github (patch) {
   global.fetch = async (url) => {
-    if (url === 'https://github.com/piotrek/claude-bot/releases/latest/download/poprawka.json') return { ok: true, status: 200, json: async () => patch }
+    if (url === 'https://github.com/piotrek/craftmate/releases/latest/download/poprawka.json') return { ok: true, status: 200, json: async () => patch }
     return { ok: false, status: 404 }
   }
 }
 let current = { version: code.PKG.version, kind: 'bundle' }; let reloads = 0
-const S = { app: { updateRepo: 'piotrek/claude-bot', autoUpdate: true, devMode: false } }
+const S = { app: { updateRepo: 'piotrek/craftmate', autoUpdate: true, devMode: false } }
 const up = createUpdates({ patchDir, getSettings: () => S, current: () => current, reload: () => { reloads++ } })
 
 ;(async () => {

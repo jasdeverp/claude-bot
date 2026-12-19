@@ -109,6 +109,7 @@ function createActions (ctx) {
       .flatMap(([x, z]) => [0, -1, 1].map(y => target.offset(x, y, z)))
       .filter(p => move.fits(p) && bot.entity.position.distanceTo(p) > 1)
       .sort((a, b) => a.distanceTo(bot.entity.position) - b.distanceTo(bot.entity.position))
+    if (!candidates.length) return fail(bot.blockAt(target) ? 'wokół celu nie ma gdzie stanąć' : 'cel jest poza widocznym terenem – nie zgaduję dojścia z boku')
     for (const pos of candidates.slice(0, 3)) {
       U.check(sig)
       const r = await move.goto(sig, pos, 0, { noCrumbs: true, maxMs: 12000 })
@@ -131,7 +132,7 @@ function createActions (ctx) {
       if (escape.ok && escape.climbed) r = await move.goto(sig, a.pos, range, options)
     }
     const note = escape && !escape.ok ? ' · wyjście: ' + escape.why : ''
-    return r.ok ? { ok: true, pos: U.arr(bot.entity.position) } : fail((r.why || 'nie doszedłem') + note,
+    return r.ok ? { ok: true, pos: U.arr(bot.entity.position) } : fail((r.why || (r.tried && r.tried.length ? r.tried[r.tried.length - 1] : 'nie doszedłem')) + note,
       { tried: r.tried, blocked: !options.walkOnly ? { kind: 'route', pos: U.arr(U.v(a.pos).floored()), range } : undefined })
   }
 
@@ -291,80 +292,6 @@ function createActions (ctx) {
     }
     if (!underSky(bot.entity.position.floored())) return fail('wyjście na powierzchnię zostało zablokowane')
     return { ok: true, climbed: route.length, say: 'Wyszedłem na powierzchnię po schodach.' }
-  }
-
-  // Zachowana implementacja pionowego szybu. Wyłączona i nieudostępniona jako akcja.
-  async function escapeVerticalShaft (sig) {
-    const game = bot.game || {}
-    if (!/^(minecraft:)?overworld$/.test(game.dimension || 'overworld')) return fail('wyjście na powierzchnię działa w Overworld')
-    const start = bot.entity.position.floored()
-    if (!move.fits(start) || bot.entity.isInWater || world.buildingAt(start, 0)) return fail('nie mam bezpiecznego miejsca na szyb')
-    const roofMaterial = /^(stone|deepslate|dirt|grass_block|coarse_dirt|rooted_dirt|podzol|mycelium|moss_block|clay|tuff|andesite|diorite|granite|calcite|(?:deepslate_)?(?:coal|iron|copper|gold|redstone|lapis|diamond|emerald)_ore)$/
-    const liquid = block => block && (/^(water|lava|bubble_column)$/.test(block.name) || block.getProperties?.().waterlogged === true)
-    const work = { kind: 'escapeUp', label: 'wykopuję się na powierzchnię', by: 'bot', grants: {} }
-    const safety = (p) => {
-      const block = bot.blockAt(p)
-      if (!block) return 'brak danych o bloku'
-      if (world.buildingAt(p, 0) || world.isProtected(p, block.name)) return 'nad szybem jest chronione miejsce'
-      if ([p, p.offset(1, 0, 0), p.offset(-1, 0, 0), p.offset(0, 0, 1), p.offset(0, 0, -1)].some(q => liquid(bot.blockAt(q)))) return 'woda lub lawa obok szybu'
-      if (!AIR_RE.test(block.name) && (!roofMaterial.test(block.name) || !policy.canBreak(p, work, block.name).ok)) return 'nie mogę bezpiecznie wykopać ' + block.name
-      return null
-    }
-    const ceiling = (game.minY ?? -64) + (game.height || 384)
-    let roof = start.y - 1
-    for (let y = start.y; y < ceiling; y++) {
-      const p = start.offset(0, y - start.y, 0)
-      const block = bot.blockAt(p)
-      if (!block) return fail('nie widzę całego szybu do nieba')
-      if (!AIR_RE.test(block.name)) roof = y
-    }
-    if (roof < start.y + 2) return { ok: true, climbed: 0 }
-    const surface = roof + 1
-    if (surface - start.y > 128 || surface + 1 >= ceiling) return fail('szyb do powierzchni jest za długi')
-    for (let y = start.y; y <= surface + 1; y++) {
-      const reason = safety(start.offset(0, y - start.y, 0))
-      if (reason) return fail(reason)
-    }
-    let climbed = 0
-    for (let y = start.y; y < surface; y++) {
-      U.check(sig)
-      const foot = start.offset(0, y - start.y, 0)
-      if (!bot.entity.position.floored().equals(foot)) return fail('zsunąłem się z szybu')
-      const overhead = foot.offset(0, 2, 0)
-      for (const p of [foot, foot.offset(0, 1, 0), overhead]) {
-        const reason = safety(p)
-        if (reason) return fail(reason)
-      }
-      if (!AIR_RE.test(bot.blockAt(overhead).name)) {
-        const cut = await A.dig(sig, { pos: U.arr(overhead), collect: false }, work)
-        if (!cut.ok) return cut
-      }
-      const floor = bot.blockAt(foot.offset(0, -1, 0))
-      if (!A.findItem('SCAFFOLD')) await U.wait(sig, 400) // urobek może wpaść do ekwipunku, gdy spadnie pod nogi
-      const item = A.findItem('SCAFFOLD')
-      if (!item || floor?.boundingBox !== 'block' || !policy.canPlace(foot, work).ok) return fail('nie mam jak postawić bloku pod nogami')
-      await bot.equip(item, 'hand')
-      step('wykopuję się na powierzchnię: ' + climbed + '/' + (surface - start.y))
-      U.check(sig)
-      bot.setControlState('jump', true)
-      try {
-        const deadline = Date.now() + 1100
-        while (bot.entity.position.y < y + 1.01 && Date.now() < deadline) { U.check(sig); await U.sleep(20) }
-        U.check(sig)
-        if (bot.entity.position.y < y + 1.01 || safety(foot) || !AIR_RE.test(bot.blockAt(foot).name)) return fail('nie da się bezpiecznie postawić bloku w skoku')
-        world.expect(foot, work.label)
-        await bot.placeBlock(floor, new Vec3(0, 1, 0))
-      } catch (e) {
-        U.check(sig)
-        return fail('nie postawiłem bloku pod nogami: ' + e.message)
-      } finally { bot.setControlState('jump', false) }
-      const next = foot.offset(0, 1, 0)
-      const settle = Date.now() + 900
-      while ((!bot.entity.position.floored().equals(next) || !move.fits(next)) && Date.now() < settle) { U.check(sig); await U.sleep(25) }
-      if (!bot.entity.position.floored().equals(next) || !move.fits(next)) return fail('serwer nie potwierdził wejścia o blok wyżej')
-      climbed++
-    }
-    return { ok: true, climbed, say: 'Wyszedłem na powierzchnię.' }
   }
 
   // ---------- KOP ----------
@@ -1058,7 +985,12 @@ function createActions (ctx) {
     U.check(sig)
     const before = bot.food
     const watch = sig && setInterval(() => { if (sig.aborted && bot.usingHeldItem) bot.deactivateItem() }, 50)
-    try { await bot.consume() } catch (e) { U.check(sig); throw new Error('nie zjadłem: ' + e.message) } finally {
+    try { await bot.consume() } catch (e) {
+      U.check(sig)
+      // 3.3 (nadzór): „Promise timed out” przy jedzeniu – druga próba z ponownym wzięciem do ręki
+      await U.sleep(300); await bot.equip(food, 'hand').catch(() => {})
+      try { await bot.consume() } catch (e2) { U.check(sig); throw new Error('nie zjadłem: ' + e2.message) }
+    } finally {
       if (watch) clearInterval(watch)
     }
     U.check(sig)
@@ -1066,6 +998,7 @@ function createActions (ctx) {
   }
   A.eatWhileWalking = (sig, food) => eatHeld(sig, food, true)
 
+  const RAW_COOK = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', cod: 'cooked_cod', salmon: 'cooked_salmon', potato: 'baked_potato', rabbit: 'cooked_rabbit' }
   A.eat = async (sig, a) => {
     const foods = items().filter(i => FOOD_RE.test(i.name) && !BAD_FOOD_RE.test(i.name))
     const pref = (n) => /golden/.test(n) ? (a && a.urgent ? -1 : 9) : /^cooked_|bread|baked_potato|pie|stew|golden_carrot/.test(n) ? 0 : 5
@@ -1076,6 +1009,13 @@ function createActions (ctx) {
     }
     const f = foods[0]; if (!f) return fail('nie mam nic do jedzenia (ani w znanych skrzyniach)', { blocked: { kind: 'food' } })
     if (bot.food >= 20 && !(a && a.urgent)) return { ok: true, already: true }
+    // lepsza opcja domyślnie: surowe mięso/ryba/ziemniak → najpierw upiecz (2–3× więcej najedzenia), chyba że głód pilny
+    const cooked = RAW_COOK[f.name]
+    if (cooked && !(a && a.urgent) && bot.food > 6 && !(a && a.noCook) && (A.count(/^(coal|charcoal)$/) || A.count(/_planks$/) >= 2 || A.count(/_log$|_stem$/))) {
+      step('najpierw piekę ' + f.name)
+      const r = await A.smelt(sig, { item: cooked, count: Math.min(A.count(f.name), 8), wait: true }).catch(e => { U.check(sig); return { ok: false, why: e.message } })
+      if (r && r.ok && A.count(cooked)) return A.eat(sig, Object.assign({}, a, { noCook: true }))
+    }
     step('jem ' + f.name)
     return eatHeld(sig, f, false)
   }

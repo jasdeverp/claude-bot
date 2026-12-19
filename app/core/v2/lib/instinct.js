@@ -162,7 +162,11 @@ function createInstinct (ctx) {
       } }
     }
     // Uwięzienie wykrywamy również bez aktywnego zadania. Przy wodzie reagujemy przed utratą tlenu.
-    if (!bot.isSleeping && cur?.kind !== 'zamknięcie' && !cool('zamknięcie', 1200) && !cool('sprawdź wyjście', 500)) {
+    // Bot, który właśnie kopie (schody w dół, jaskinia, praca ze zgodą na kopanie), nie jest uwięziony – sam stoi
+    // w wykopanym przejściu; odruch przerywałby mu pracę co pół sekundy. Wyjątek: woda przy głowie.
+    const digging = cur?.type === 'job' && (/^(stairs|cave|escapeUp|escapeEnclosure)$/.test(cur.job?.kind) || cur.job?.grants?.dig || cur.job?.grants?.digDown)
+    const wet = /water/.test(head?.name || '')
+    if (!bot.isSleeping && cur?.kind !== 'zamknięcie' && (!digging || wet) && !cool('zamknięcie', 1200) && !cool('sprawdź wyjście', 500)) {
       I.last['sprawdź wyjście'] = Date.now()
       const exit = ctx.act.enclosureExit()
       if (exit) {

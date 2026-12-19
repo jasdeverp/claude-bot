@@ -70,55 +70,107 @@ J.escapeUp = {
 J.eat = {
   label: () => 'jem',
   run: async (ctx, job, sig) => {
+    const bot = () => ctx.bot
     let r = await ctx.act.eat(sig, { urgent: job.args.urgent })
     if (!r.ok && /nie mam nic do jedzenia/.test(r.why) && U.flag('food')) { // problem: brak jedzenia → rozwiązanie: zdobądź
       const g = await getFood(ctx, job, sig)
       if (!g.ok) return { ok: false, why: 'nie mam jedzenia i nie dałem rady zdobyć: ' + g.why }
       r = await ctx.act.eat(sig, { urgent: job.args.urgent })
     }
-    return r.ok ? { ok: true, say: job.by === 'bot-local' ? 'Zjadłem ' + (r.ate || '') + '.' : null } : r
+    // 3.3 (nadzór): bot z 1 HP i głodem 15 mówił „najedzony”, a życie odnawia się dopiero od głodu 18 → przy braku życia jedz do 20
+    const want = bot().health < 20 ? 20 : 15
+    for (let n = 0; r.ok && n < 6 && bot().food < want; n++) { const more = await ctx.act.eat(sig, { urgent: job.args.urgent, noChest: true }); if (!more.ok) break }
+    if (!r.ok) return r
+    const st = `głód ${bot().food}/20, życie ${Math.round(bot().health)}/20`
+    return { ok: true, say: job.by === 'bot-local' ? 'Zjadłem ' + (r.ate || '') + ' (' + st + ').' : null, result: { food: bot().food, hp: Math.round(bot().health) } }
   }
 }
-// ZDOBYWANIE JEDZENIA – po kolei od najprostszego: krzaki jagód → chleb z pszenicy → pieczenie mięsa → zwierzęta
-// (nie z zagród, zawsze zostawia parę) → zbiór z pola. Każdy krok sprawdza efekt (czy przybyło jedzenia).
+// ZDOBYWANIE JEDZENIA – po kolei od najprostszego: krzaki jagód → chleb z pszenicy → dojrzałe uprawy (marchew, ziemniaki,
+// buraki, pszenica – z ponownym zasianiem) → zwierzęta (nie z zagród, zawsze zostawia parę) → pieczenie → własne pole.
+// 3.2.7: RUCHOMY RADAR – gdy w okolicy nic nie ma, bot nie poddaje się i nie prosi o pomoc, tylko szuka coraz dalej
+// (32 → 64 → 128 → 192 bloki), idąc w nowe miejsca. Każdy krok sprawdza efekt (czy przybyło jedzenia).
 const FOOD_ANIMAL = /^(cow|pig|sheep|chicken|rabbit|mooshroom)$/
 const RAW_COOK = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', rabbit: 'cooked_rabbit', cod: 'cooked_cod', salmon: 'cooked_salmon', potato: 'baked_potato' }
+const CROPS = { carrots: { age: 7, seed: 'carrot' }, potatoes: { age: 7, seed: 'potato' }, beetroots: { age: 3, seed: 'beetroot_seeds' }, wheat: { age: 7, seed: 'wheat_seeds' } }
 async function getFood (ctx, job, sig) {
   const { bot, act, world } = ctx
   const edible = () => bot.inventory.items().filter(i => act.FOOD_RE.test(i.name) && !/^(rotten_flesh|spider_eye|poisonous_potato|pufferfish|chicken)$/.test(i.name)).reduce((a, i) => a + i.count, 0)
-  const start = edible(); const tried = []
-  // a) dojrzałe krzaki jagód: zrywanie (prawy klik), krzak zostaje
-  const bushes = bot.findBlocks({ matching: bot.registry.blocksByName.sweet_berry_bush?.id ?? -1, useExtraInfo: b => (b.getProperties().age || 0) >= 2, maxDistance: 24, count: 6 })
-  for (const p of bushes) {
-    U.check(sig); ctx.brain.step('zrywam jagody')
-    const b = bot.blockAt(p); if (!b) continue
-    const r = await act.goNear(sig, p); if (!r.ok) continue
-    await bot.activateBlock(b).catch(() => {}); await act.pickup(sig, { near: U.arr(p), radius: 3, maxMs: 2500, settle: 300 })
-    if (edible() - start >= 6) return { ok: true }
-  }
-  if (bushes.length) tried.push('jagody')
-  // b) chleb z pszenicy
-  if (act.count('wheat') >= 3) { ctx.brain.step('piekę chleb'); await act.craft(sig, { item: 'bread', count: Math.floor(act.count('wheat') / 3) }, job); if (edible() > start) return { ok: true }; tried.push('chleb') }
-  // c) zwierzęta (nie przy płotach – to czyjaś zagroda; zostaw co najmniej 2 danego gatunku)
+  const start = edible(); const tried = new Set()
+  const enough = () => edible() - start >= 4
+  const bread = async () => { if (act.count('wheat') >= 3) { ctx.brain.step('piekę chleb'); await act.craft(sig, { item: 'bread', count: Math.floor(act.count('wheat') / 3) }, job).catch(() => {}) } }
   const nearFence = (pos) => !!bot.findBlock({ matching: (b) => /_fence$|_fence_gate$|_wall$/.test(b.name), maxDistance: 3, point: pos })
-  for (let n = 0; n < 4 && edible() - start < 4; n++) {
-    U.check(sig)
-    const animals = Object.values(bot.entities).filter(e => FOOD_ANIMAL.test(e.name || '') && e.position.distanceTo(bot.entity.position) < 32)
-    const target = animals.filter(e => animals.filter(x => x.name === e.name).length >= 3 && !nearFence(e.position) && !world.buildingAt(e.position, 1))
-      .sort((x, y) => x.position.distanceTo(bot.entity.position) - y.position.distanceTo(bot.entity.position))[0]
-    if (!target) { if (!n) tried.push('brak zwierząt (poza zagrodami, min. 3 danego gatunku)'); break }
-    ctx.brain.step('poluję: ' + target.name)
-    const r = await act.attack(sig, { entity: target.id, hits: 6 }, job)
-    await act.pickup(sig, { near: U.arr(target.position), radius: 6, maxMs: 6000, settle: 500 })
-    if (!r.ok) tried.push(target.name + ': ' + r.why)
+
+  // jedna runda szukania w promieniu r wokół miejsca, gdzie bot teraz stoi
+  async function round (r) {
+    // a) dojrzałe krzaki jagód: zrywanie (prawy klik), krzak zostaje
+    for (const p of bot.findBlocks({ matching: bot.registry.blocksByName.sweet_berry_bush?.id ?? -1, useExtraInfo: b => (b.getProperties().age || 0) >= 2, maxDistance: r, count: 6 })) {
+      U.check(sig); ctx.brain.step('zrywam jagody'); tried.add('jagody')
+      const b = bot.blockAt(p); if (!b) continue
+      if (!(await act.goNear(sig, p)).ok) continue
+      await bot.activateBlock(b).catch(() => {}); await act.pickup(sig, { near: U.arr(p), radius: 3, maxMs: 2500, settle: 300 })
+      if (enough()) return true
+    }
+    // b) dojrzałe uprawy (też w wioskach) – zbiór i od razu zasianie z powrotem
+    const ripe = bot.findBlocks({ matching: Object.keys(CROPS).map(n => bot.registry.blocksByName[n]?.id).filter(Number.isInteger), useExtraInfo: b => (b.getProperties().age || 0) >= CROPS[b.name].age, maxDistance: r, count: 12 })
+    for (const p of ripe) {
+      U.check(sig); const b = bot.blockAt(p); if (!b || !CROPS[b.name]) continue
+      ctx.brain.step('zbieram ' + b.name); tried.add('uprawy')
+      const name = b.name
+      const d = await act.dig(sig, { pos: U.arr(p) }, job).catch(() => ({ ok: false }))
+      if (!d.ok) continue
+      await act.pickup(sig, { near: U.arr(p), radius: 3, maxMs: 2000, settle: 300 })
+      if (act.count(CROPS[name].seed)) await act.place(sig, { pos: U.arr(p), item: CROPS[name].seed }, job).catch(() => {})
+      await bread()
+      if (enough()) return true
+    }
+    await bread(); if (enough()) return true
+    // c) zwierzęta (nie przy płotach – to czyjaś zagroda; zostaw co najmniej 2 danego gatunku)
+    for (let n = 0; n < 4 && !enough(); n++) {
+      U.check(sig)
+      const animals = Object.values(bot.entities).filter(e => FOOD_ANIMAL.test(e.name || '') && e.position.distanceTo(bot.entity.position) < r)
+      const target = animals.filter(e => animals.filter(x => x.name === e.name).length >= 3 && !nearFence(e.position) && !world.buildingAt(e.position, 1))
+        .sort((x, y) => x.position.distanceTo(bot.entity.position) - y.position.distanceTo(bot.entity.position))[0]
+      if (!target) break
+      ctx.brain.step('poluję: ' + target.name); tried.add('polowanie')
+      await act.attack(sig, { entity: target.id, hits: 8 }, job).catch(() => {})
+      await act.pickup(sig, { near: U.arr(target.position), radius: 6, maxMs: 6000, settle: 500 })
+    }
+    // d) upiecz surowe (jeśli jest czym palić); surowe mięso (poza kurczakiem) też da się zjeść
+    const raw = Object.keys(RAW_COOK).find(k => act.count(k) > 0)
+    if (raw && (act.count(/^(coal|charcoal)$/) || act.count(/_planks$/) >= 2 || act.count(/_log$/))) { ctx.brain.step('piekę ' + raw); await act.smelt(sig, { item: RAW_COOK[raw], count: act.count(raw) }, job).catch(() => {}) }
+    return edible() > start
   }
-  // d) upiecz surowe (jeśli jest czym palić); surowe mięso (poza kurczakiem) też da się zjeść
-  const raw = Object.keys(RAW_COOK).find(k => act.count(k) > 0)
-  if (raw && (act.count(/^(coal|charcoal)$/) || act.count(/_planks$/) >= 2 || act.count(/_log$/))) { ctx.brain.step('piekę ' + raw); await act.smelt(sig, { item: RAW_COOK[raw], count: act.count(raw) }, job).catch(() => {}) }
-  if (edible() > start) return { ok: true }
-  // e) pole: zbiór
-  if (world.places().farm) { ctx.brain.step('zbieram z pola'); await ctx.JOBS.farm.run(ctx, Object.assign({}, job, { args: { harvest: true }, cp: {} }), sig).catch(() => {}); if (act.count('wheat') >= 3) await act.craft(sig, { item: 'bread', count: Math.floor(act.count('wheat') / 3) }, job) }
-  return edible() > start ? { ok: true } : { ok: false, why: 'spróbowałem: ' + (tried.join(', ') || 'nic w pobliżu') }
+
+  if (await round(32)) return { ok: true }
+  // e) własne pole
+  if (world.places().farm) { ctx.brain.step('zbieram z pola'); tried.add('pole'); await ctx.JOBS.farm.run(ctx, Object.assign({}, job, { args: { harvest: true }, cp: {} }), sig).catch(() => {}); await bread(); if (edible() > start) return { ok: true } }
+  // e2) 3.3 (nadzór): krowy 50–60 bloków dalej były widoczne, a bot szedł losowo w drugą stronę – najpierw idź do zwierząt, które już widać
+  for (let n = 0; n < 2; n++) {
+    U.check(sig)
+    const all = Object.values(bot.entities).filter(e => FOOD_ANIMAL.test(e.name || '') && e.position.distanceTo(bot.entity.position) < 128)
+    const seen = all.filter(e => all.filter(x => x.name === e.name).length >= 3 && !nearFence(e.position) && !world.buildingAt(e.position, 1))
+      .sort((x, y) => x.position.distanceTo(bot.entity.position) - y.position.distanceTo(bot.entity.position))[0]
+    if (!seen) break
+    ctx.brain.step('idę do zwierząt, które widzę: ' + seen.name); tried.add('zwierzęta w zasięgu wzroku')
+    const t = seen.position.floored()
+    await act.goto(sig, { pos: [t.x, t.y, t.z], range: 6 }, job).catch(() => {})
+    if (await round(32)) return { ok: true }
+  }
+  // f) ruchomy radar: idź w nowe strony coraz dalej i szukaj od nowa (zwierzęta widać dopiero z bliska)
+  const home = bot.entity.position.clone()
+  const dirs = [0, 1, 2, 3, 4, 5, 6, 7].map(i => i * Math.PI / 4).sort(() => Math.random() - 0.5)
+  let k = 0
+  for (const R of [48, 96, 160]) {
+    for (let i = 0; i < 3; i++, k++) {
+      U.check(sig)
+      const ang = dirs[k % dirs.length]
+      const to = home.offset(Math.round(Math.cos(ang) * R), 0, Math.round(Math.sin(ang) * R))
+      ctx.brain.step(`szukam jedzenia dalej (${R} bloków)`); tried.add('szukanie do ' + R + ' bloków')
+      await act.goto(sig, { pos: [to.x, Math.round(to.y), to.z], range: 8 }, job).catch(() => {})
+      if (await round(48)) return { ok: true }
+    }
+  }
+  return edible() > start ? { ok: true } : { ok: false, why: 'szukałem do 160 bloków: ' + ([...tried].join(', ') || 'nic jadalnego') }
 }
 J.sleep = {
   label: (a) => a.night ? 'śpię (noc)' : 'idę spać',
@@ -343,7 +395,8 @@ async function chopTree (ctx, job, sig, tree) {
   // sadzonka w miejscu pnia
   const sap = act.findItem(tree.species + '_sapling')
   const under = bot.blockAt(tree.base.offset(0, -1, 0)); const at = bot.blockAt(tree.base)
-  if (sap && under && /dirt|grass_block|podzol/.test(under.name) && at && at.name === 'air') await act.place(sig, { pos: U.arr(tree.base), item: sap.name, tag: 'sadzonka' }, job).catch(() => {})
+  const replant = ((ctx.settings && ctx.settings().behavior) || {}).replant !== false // przełącznik w aplikacji
+  if (replant && sap && under && /dirt|grass_block|podzol/.test(under.name) && at && at.name === 'air') await act.place(sig, { pos: U.arr(tree.base), item: sap.name, tag: 'sadzonka' }, job).catch(() => {})
   return left.length && left.length === logs.length ? { ok: false, why: 'nie dosięgam kłód' } : { ok: true }
 }
 /** Skok + blok pod siebie (rusztowanie, zapisane jako robocze). */
@@ -384,6 +437,28 @@ async function removeScaffold (ctx, job, sig) {
 }
 
 // ---------- SCHRONIENIE NA NOC: słaby (bez broni i zbroi) i bez łóżka – jak gracz: do domu albo budka 1×1 do rana ----------
+// schronienie bez niczego: dół 1×2 w naturalnym gruncie (ściany z ziemi/kamienia dookoła), otwór zamknięty wykopanym blokiem
+const SOFT = /^(dirt|grass_block|coarse_dirt|podzol|rooted_dirt|mud|sand|red_sand|gravel|clay|snow_block)$/
+const ROCK = /^(stone|deepslate|andesite|diorite|granite|tuff)$/
+async function digIn (ctx, job, sig) {
+  const { bot, act } = ctx
+  const p = bot.entity.position.floored()
+  const at = (q) => bot.blockAt(q)
+  const solid = (q) => { const b = at(q); return !!b && b.boundingBox === 'block' && !/lava|water/.test(b.name) }
+  const holes = [p.offset(0, -1, 0), p.offset(0, -2, 0)]
+  const sidesOk = holes.every(h => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => solid(h.offset(dx, 0, dz))))
+  const pick = !!act.findItem(/_pickaxe$/) // kamień tylko z kilofem (bez niego bot utknąłby w połowie dołu)
+  if (!holes.every(h => { const b = at(h); return b && (SOFT.test(b.name) || (pick && ROCK.test(b.name))) }) || !solid(p.offset(0, -3, 0)) || !sidesOk) return false
+  ctx.brain.step('wkopuję się w ziemię na noc')
+  for (const h of holes) { U.check(sig); const r = await act.dig(sig, { pos: U.arr(h), grants: { digDown: true } }, Object.assign({}, job, { grants: { digDown: true } })).catch(e => ({ ok: false, why: e.message })); if (!r.ok) { U.log('wkopanie: ' + r.why); return false } }
+  await U.wait(sig, 700) // spadnij na dno
+  const item = act.findItem(/^(dirt|cobblestone|cobbled_deepslate|sand|red_sand|gravel|andesite|diorite|granite|tuff|netherrack)$/)
+  if (!item) return false
+  const top = p.offset(0, -1, 0) // otwór nad głową (bot stoi 2 niżej)
+  await act.place(sig, { pos: U.arr(top), item: item.name, tag: 'temp' }, job).catch(() => {})
+  return solid(top)
+}
+
 J.shelter = {
   label: () => 'chowam się na noc',
   run: async (ctx, job, sig) => {
@@ -413,7 +488,9 @@ J.shelter = {
         inside = cells.every(q => { const b = bot.blockAt(q); return b && b.boundingBox === 'block' })
       }
     }
-    if (!inside) return { ok: false, why: 'nie mam domu w pobliżu ani bloków na budkę – trzymam się blisko i bronię' }
+    // 3) 3.3 (nadzór): bez domu i bez bloków – wkop się w ziemię: 2 bloki w dół i zamknij otwór nad głową wykopaną ziemią
+    if (!inside) inside = await digIn(ctx, job, sig)
+    if (!inside) return { ok: false, why: 'nie mam domu w pobliżu, bloków na budkę ani miękkiego gruntu do wkopania – trzymam się blisko i bronię' }
     // 3) do rana: siedzę, jem, gdy trzeba
     ctx.brain.step('czekam do rana w schronieniu')
     while (ctx.isNight()) { U.check(sig); await U.wait(sig, 3000); if (bot.health < 12 && bot.food < 18) await act.eat(sig, {}).catch(() => {}) }
@@ -432,12 +509,16 @@ J.cleanup = {
     for (let pass = 0; pass < 4; pass++) {
       // nie ruszaj: pieca, który jeszcze piecze; bloków planu domu (keep); w budowli – niczego poza ziemią (rusztowanie jest z ziemi)
       const keep = job.args.keep ? new Set(job.args.keep) : null
-      const list = ctx.world.myTempBlocks(job.args.since).filter(e => { const k = e.p.join(','); return !fur[k] && !failed.has(k) && !(keep && keep.has(k)) && !(ctx.world.buildingAt(e.p, 0) && !/dirt/.test(e.to || '')) })
+      const near = job.args.near ? U.v(job.args.near) : null
+      const list = ctx.world.myTempBlocks(job.args.since).filter(e => { const k = e.p.join(','); return !fur[k] && !failed.has(k) && !(keep && keep.has(k)) && !(ctx.world.buildingAt(e.p, 0) && !/dirt/.test(e.to || '')) && (!near || U.v(e.p).distanceTo(near) <= (job.args.r || 48)) })
       if (!list.length) break
       bad = []
       if (!pass) ctx.act.planWork(list.map(e => e.p), job)
       for (const e of list.sort((a, b) => b.p[1] - a.p[1])) {
         U.check(sig)
+        // uczciwie: tylko blok, który nadal jest tym, co sam postawiłem; status mówi dokładnie, co i gdzie
+        const now = ctx.bot.blockAt(U.v(e.p)); if (now && now.name !== e.to) { failed.add(e.p.join(',')); continue }
+        ctx.brain.step(`zabieram swój blok roboczy: ${e.to} na ${e.p.join(' ')}${e.why ? ' (' + e.why + ')' : ''}`)
         let r = await ctx.act.dig(sig, { pos: e.p, collect: true }, Object.assign({}, job, { grants: { digDown: true } }))
         await U.sleep(10) // 1/100 s na pewność
         const still = ctx.bot.blockAt(U.v(e.p)); if (r.ok && still && still.name === e.to) r = await ctx.act.dig(sig, { pos: e.p, collect: true }, Object.assign({}, job, { grants: { digDown: true } }))
@@ -447,6 +528,42 @@ J.cleanup = {
     if (job.args.sweep) await ctx.act.pickup(sig, { radius: 10, maxMs: 15000 }) // i podnieś, co leży
     if (job.args.quiet) return bad.length ? { ok: false, why: `nie zabrałem ${bad.length} bloków: ${bad.slice(0, 2).join('; ')}` } : { ok: true }
     return bad.length ? { ok: false, why: `zabrałem ${n}, zostało ${bad.length}: ${bad.slice(0, 3).join('; ')}` } : { ok: true, say: n ? `Zabrałem ${n} bloków roboczych.` : 'Nie mam żadnych bloków roboczych do zabrania.' }
+  }
+}
+
+// ---------- PODPALENIE budowli (tylko na polecenie właściciela; pyta raz „na pewno?”) ----------
+J.burn = {
+  label: (a) => 'podpalam ' + (a.name || 'budowlę'),
+  run: async (ctx, job, sig) => {
+    const { bot, act, brain, move } = ctx
+    if (!U.trusted(job)) return { ok: false, why: 'podpalam tylko na polecenie gracza ' + U.owner() }
+    const { min, max, name } = job.args; if (!min || !max) return { ok: false, why: 'nie wiem, gdzie jest ta budowla' }
+    if (!job.confirmed) brain.ask(job, `Na pewno mam podpalić ${name || 'tę budowlę'}? Tego nie cofnę, a ogień może się rozejść. Napisz „tak” albo „nie”.`)
+    if (!act.count('flint_and_steel')) { const r = await act.craft(sig, { item: 'flint_and_steel', count: 1 }, job); if (!r.ok) return { ok: false, why: 'nie mam krzesiwa: ' + r.why } }
+    // miejsca na ogień: palny blok budowli, a przy nim powietrze od zewnątrz (stawiam ogień na palnej ścianie/podłodze)
+    const FLAM = /_planks$|_log$|_wood$|_stairs$|_slab$|_fence|_wool$|_carpet$|bookshelf|hay_block|_leaves$/
+    const spots = []
+    for (let y = min[1]; y <= max[1] + 1; y++) for (let x = min[0] - 1; x <= max[0] + 1; x++) for (let z = min[2] - 1; z <= max[2] + 1; z++) {
+      const p = new Vec3(x, y, z); const b = bot.blockAt(p); if (!b || !/^(air|cave_air)$/.test(b.name)) continue
+      const under = bot.blockAt(p.offset(0, -1, 0)); if (under && FLAM.test(under.name)) spots.push({ ref: under, at: p })
+    }
+    if (!spots.length) return { ok: false, why: 'nie ma tu nic palnego (kamień się nie pali)' }
+    // 4 miejsca jak najdalej od siebie (ogień od kilku stron)
+    const pick = [spots[0]]; while (pick.length < 4 && pick.length < spots.length) pick.push(spots.slice().sort((a, b) => Math.min(...pick.map(q => q.at.distanceTo(b.at))) - Math.min(...pick.map(q => q.at.distanceTo(a.at))))[0])
+    let lit = 0
+    for (const s of pick) {
+      U.check(sig)
+      if (!act.reachOk(s.ref.position)) { const r = await act.goNear(sig, s.ref.position, null, job); if (!r.ok) continue }
+      const fl = act.findItem('flint_and_steel'); if (!fl) break
+      await bot.equip(fl, 'hand')
+      try { await bot.lookAt(s.ref.position.offset(0.5, 1, 0.5), true); await bot.activateBlock(s.ref, new Vec3(0, 1, 0)); await U.sleep(250) } catch (e) { continue }
+      const f = bot.blockAt(s.at); if (f && /fire/.test(f.name)) lit++
+      brain.step(`podpalam ${name || 'budowlę'} (${lit}/${pick.length})`)
+    }
+    // odejdź od ognia
+    const c = U.v(min).plus(U.v(max)).scaled(0.5); const away = bot.entity.position.minus(c); const len = Math.max(1, Math.hypot(away.x, away.z))
+    await move.goto(sig, bot.entity.position.offset(away.x / len * 10, 0, away.z / len * 10), 3).catch(() => {})
+    return lit ? { ok: true, say: `Podpalone: ${name || 'budowla'} (ogień w ${lit} miejscach). Odsunąłem się.` } : { ok: false, why: 'ogień nie chciał się zapalić (deszcz? brak palnych bloków od góry?)' }
   }
 }
 
@@ -492,7 +609,7 @@ J.recover = {
     if (!p || !Number.isFinite(t) || !items) return { ok: false, why: 'brak danych o utraconych rzeczach' }
     if (dimension && world.dim() !== dimension) return { ok: false, why: 'rzeczy są w innym wymiarze' }
     if (/lava|lawa|void|pustk/i.test(reason || '')) return { ok: false, why: 'miejsce śmierci jest niebezpieczne (' + reason + ')' }
-    const baseline = job.cp.before ||= act.carriedInventory()
+    let baseline = job.cp.before ||= act.carriedInventory()
     const counts = Object.entries(items).filter(([, count]) => count > 0)
     const missing = () => {
       const current = act.carriedInventory()
@@ -504,6 +621,26 @@ J.recover = {
       if (bot.health <= 6 || move.danger(bot.entity.position)) return false
       const foes = foesNear(bot.entity.position, 6)
       return !foes.some(combat.creeperPrimed) && (!foes.length || combat.canTake(foes.length))
+    }
+    // przed powrotem: broń, zbroja i jedzenie z pobliskich skrzyń (max ~30 s, tylko gdy jest dość czasu)
+    if (!job.cp.geared) {
+      job.cp.geared = true
+      const t0 = Date.now()
+      for (const re of [/_(sword|axe)$/, /_(helmet|chestplate|leggings|boots)$/, /^shield$/, act.FOOD_RE]) {
+        if (Date.now() - t0 > 30000 || remaining() < 150000) break
+        if (re !== act.FOOD_RE && Object.keys(act.carriedInventory()).some(n => re.test(n))) continue
+        const c = world.findInChests(re).map(x => Object.assign(x, { d: U.v(x.chest).distanceTo(bot.entity.position) })).filter(x => x.d < 48).sort((x, y) => x.d - y.d)[0]
+        if (!c) continue
+        ctx.brain.step('biorę ze skrzyni: ' + c.item)
+        const r = await act.take(sig, { pos: c.chest, item: c.item, count: re === act.FOOD_RE ? 8 : 1 }).catch(() => null)
+        if (r?.ok && /_(helmet|chestplate|leggings|boots)$|^shield$/.test(c.item)) {
+          const it = act.findItem(c.item)
+          if (it) await bot.equip(it, c.item === 'shield' ? 'off-hand' : /helmet/.test(c.item) ? 'head' : /chestplate/.test(c.item) ? 'torso' : /leggings/.test(c.item) ? 'legs' : 'feet').catch(() => {})
+        }
+      }
+      if (bot.food < 18) await act.eat(sig, {}).catch(() => {})
+      baseline = job.cp.before = act.carriedInventory() // rzeczy ze skrzyń to nie odzyskane rzeczy
+      ctx.store.mark('zadania')
     }
     let failure = 'nie znalazłem swoich rzeczy'
     const total = counts.reduce((sum, [, count]) => sum + count, 0)

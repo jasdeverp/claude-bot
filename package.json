@@ -1,8 +1,8 @@
 {
-  "name": "claude-bot",
-  "productName": "Claude Bot",
-  "version": "3.0.6",
-  "description": "Claude Bot 2 – myślący bot-gracz do Minecrafta (rdzeń v2 z Claude Loadera) z wyborem modelu AI",
+  "name": "craftmate",
+  "productName": "Craftmate",
+  "version": "2.8.0",
+  "description": "Craftmate – myślący bot-gracz do Minecrafta z wyborem modelu AI",
   "main": "app/main.js",
   "author": "Piotrek",
   "license": "MIT",
@@ -10,8 +10,8 @@
     "start": "electron .",
     "bot": "node app/core/cli.js",
     "test": "node app/core/v2/test/run-all.js",
-    "pack:mac": "electron-packager . \"Claude Bot\" --platform=darwin --arch=arm64 --icon=build/icon.icns --app-bundle-id=pl.piotrek.claudebot --app-category-type=public.app-category.games --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --ignore=app/core/v2/test --ignore=^/data --ignore=^/\\.github",
-    "postpack:mac": "node build/trim.js \"dist/Claude Bot-darwin-arm64/Claude Bot.app\" && cp build/Zainstaluj.command build/PRZECZYTAJ.txt \"dist/Claude Bot-darwin-arm64/\" && chmod +x \"dist/Claude Bot-darwin-arm64/Zainstaluj.command\" && rm -f \"dist/Claude Bot-darwin-arm64/version\"",
+    "pack:mac": "electron-packager . \"Craftmate\" --platform=darwin --arch=arm64 --icon=build/icon.icns --app-bundle-id=pl.piotrek.craftmate --app-category-type=public.app-category.games --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --ignore=app/core/v2/test --ignore=^/data --ignore=^/\\.github",
+    "postpack:mac": "node build/trim.js \"dist/Craftmate-darwin-arm64/Craftmate.app\" && cp build/Zainstaluj.command build/PRZECZYTAJ.txt \"dist/Craftmate-darwin-arm64/\" && chmod +x \"dist/Craftmate-darwin-arm64/Zainstaluj.command\" && rm -f \"dist/Craftmate-darwin-arm64/version\"",
     "dmg:mac": "bash build/dmg-mac.sh",
     "patch": "node build/make-patch.js",
     "test:serwer": "node build/test-serwer.js"
@@ -31,5 +31,5 @@
     "@electron/packager": "^18.3.6",
     "electron": "^33.2.1"
   },
-  "claudeShell": 4
+  "claudeShell": 5
 }

@@ -1,12 +1,12 @@
-# Claude Bot – instrukcja dla kolegi (kanał jasdeverp)
+# Craftmate – instrukcja dla kolegi (kanał jasdeverp)
 
 > **Dla ChatGPT (albo innego AI):** wklej cały ten plik na początku rozmowy. To są zasady projektu i sposób
 > wysyłania zmian. Pomagaj tylko w ramach tych zasad: zmieniaj wyłącznie pliki w `app/` i `WYDANIE.txt`.
 
 ## Co to jest
-Claude Bot to aplikacja na Maca (Electron), która uruchamia w Minecrafcie 26.1.2 bota-gracza (Mineflayer).
+Craftmate to aplikacja na Maca (Electron), która uruchamia w Minecrafcie 26.1.2 bota-gracza (Mineflayer).
 Bot ma własny „mózg” (instynkty → polecenia → zadania → praca w tle) i może myśleć przez model AI
-(Ollama, Claude, OpenAI). Projekt prowadzi Piotrek (`piotrekkulik2014-byte/claude-bot`). Ty masz **własny kanał
+(Ollama, Claude, OpenAI). Projekt prowadzi Piotrek (`piotrekkulik2014-byte/craftmate`). Ty masz **własny kanał
 `jasdeverp`**: swoją gałąź i swoje wydania `jasdeverp-v1.0.0`, `1.0.1`… na tej samej stronie Releases.
 
 ## Zasady (automat ich pilnuje)
@@ -24,7 +24,7 @@ Bot ma własny „mózg” (instynkty → polecenia → zadania → praca w tle)
 
 **Za każdym razem:**
 1. Pobierz NAJNOWSZY kod swojego kanału (ważne – inaczej nadpiszesz poprzednie zmiany):
-   https://github.com/piotrekkulik2014-byte/claude-bot/archive/refs/heads/jasdeverp.zip i rozpakuj.
+   https://github.com/piotrekkulik2014-byte/craftmate/archive/refs/heads/jasdeverp.zip i rozpakuj.
 2. Zmień kod w `app/…` (z pomocą AI – wklej mu ten plik i pliki, które zmieniasz).
 3. Opcjonalnie sprawdź testy: w folderze `npm install`, potem `npm test` (ma wyjść „Wszystkie testy OK”).
 4. W `WYDANIE.txt` ustaw rodzaj i opisz zmiany:
@@ -37,8 +37,8 @@ Bot ma własny „mózg” (instynkty → polecenia → zadania → praca w tle)
    ```
 5. Wyślij: w Terminalu `cd` do folderu i `bash wyslij-na-github.command`.
    **Najprościej z ChatGPT:** wklej mu też `DLA-CHATGPT-WYSYLKA.md` – odda Ci gotowy zip i jedną komendę do wklejenia.
-6. Na stronie https://github.com/piotrekkulik2014-byte/claude-bot/pulls zobaczysz swoją prośbę i odpowiedź
-   automatu (🤖). Gdy wleje – po ok. 10 min jest wydanie „Claude Bot (jasdeverp) 1.0.x” w Releases.
+6. Na stronie https://github.com/piotrekkulik2014-byte/craftmate/pulls zobaczysz swoją prośbę i odpowiedź
+   automatu (🤖). Gdy wleje – po ok. 10 min jest wydanie „Craftmate (jasdeverp) 1.0.x” w Releases.
    Aplikacja zbudowana z Twojego kanału aktualizuje się sama z Twoich wydań.
 
 ## Budowa kodu (gdzie co jest)
@@ -68,7 +68,7 @@ Bot ma własny „mózg” (instynkty → polecenia → zadania → praca w tle)
 W aplikacji: zakładka **Alfa → Kanał aktualizacji** → „Jaś – jasdeverp” → Zapisz. Aplikacja sama pobierze Twoją najnowszą wersję i potem aktualizuje się z Twoich wydań. Powrót: „Piotrek – główny”.
 
 ## Plan (zadania dla Ciebie)
-Aktualny plan projektu: https://github.com/piotrekkulik2014-byte/claude-bot/blob/main/PLAN-3.0.md – sekcja **„Kanał Jasia (jasdeverp) – zadania dla niego”**:
-- **Aplikacja ChatGPT jako myślenie bota** – odpowiednik „Aplikacji Claude” (folder-most `~/ClaudeBotBridge`, `app/core/bridge.js`, `app/core/bridge/most.py`) dla ChatGPT Desktop na Maca; najpierw sprawdź, czy ChatGPT Desktop w ogóle umie tak pracować z plikami/poleceniami. Na Twoim kanale ma być oznaczona jako **polecana**.
+Aktualny plan projektu: https://github.com/piotrekkulik2014-byte/craftmate/blob/main/PLAN-3.0.md – sekcja **„Kanał Jasia (jasdeverp) – zadania dla niego”**:
+- **Aplikacja ChatGPT jako myślenie bota** – odpowiednik „Aplikacji Claude” (folder-most `~/CraftmateBridge`, `app/core/bridge.js`, `app/core/bridge/most.py`) dla ChatGPT Desktop na Maca; najpierw sprawdź, czy ChatGPT Desktop w ogóle umie tak pracować z plikami/poleceniami. Na Twoim kanale ma być oznaczona jako **polecana**.
 - Możesz przeskoczyć numerację od razu na **3.0**: jednorazowo linijka `wersja: 3.0.0` w WYDANIE.txt.
 

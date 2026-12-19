@@ -84,7 +84,7 @@ if (require.main === module) {
   fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + '\n')
   fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true })
   fs.writeFileSync(path.join(ROOT, 'dist', 'notatki.md'), `**${rel.kind === 'poprawka' ? 'Poprawka błędów' : rel.kind === 'aktualizacja' ? 'Aktualizacja' : 'Duża aktualizacja'}**\n\n${rel.notes}\n`)
-  const out = `version=${r.version}\ntag=${r.tag || 'v' + r.version}\nrelease=${r.release}\nlatest=${r.latest}\nchannel=${ch}\nname=Claude Bot ${ch ? '(' + ch + ') ' : ''}${r.version}\n`
+  const out = `version=${r.version}\ntag=${r.tag || 'v' + r.version}\nrelease=${r.release}\nlatest=${r.latest}\nchannel=${ch}\nname=Craftmate ${ch ? '(' + ch + ') ' : ''}${r.version}\n`
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, out)
   console.log(out.trim())
 }

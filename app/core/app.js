@@ -1,5 +1,5 @@
 'use strict'
-// LOGIKA APLIKACJI (ładowana z „kodu”: paczka, poprawka albo ~/ClaudeBotBridge/kod w trybie dewelopera).
+// LOGIKA APLIKACJI (ładowana z „kodu”: paczka, poprawka albo ~/CraftmateBridge/kod w trybie dewelopera).
 // Rejestruje kanały okna i trzyma sterownik bota. Powłoka (main.js) może ją wyładować i wczytać nową wersję
 // bez zamykania aplikacji – tak działają poprawki i tryb dewelopera.
 const path = require('path')
@@ -15,7 +15,10 @@ function setup (env) {
   const handle = (ch, fn) => { channels.push(ch); ipcMain.handle(ch, fn) }
 
   // repozytorium aktualizacji wpisane na stałe (starsze ustawienia mogły mieć puste pole)
-  if (!S().app.updateRepo) env.saveSettings({ ...S(), app: { ...S().app, updateRepo: 'piotrekkulik2014-byte/claude-bot' } })
+  if (!S().app.updateRepo) env.saveSettings({ ...S(), app: { ...S().app, updateRepo: 'piotrekkulik2014-byte/craftmate' } })
+  if (S().ai && S().ai.provider === 'chatgpt-app') env.saveSettings({ ...S(), ai: { ...S().ai, provider: 'ollama', model: (S().ai.models || {}).ollama || S().ai.model } }) // tryb ChatGPT był tylko na kanale Jasia
+  // 3.0.0: nowe jądro włączone raz przy aktualizacji (planer celów, kanały akcji, trasy jądra 3.0); w Alfie da się wyłączyć
+  if (!(S().lab || {}).v3) env.saveSettings({ ...S(), lab: { ...(S().lab || {}), v3: true, goals29: true, channels29: true, kernel30: true } })
   const runner = new BotRunner(S, { dataDir: env.dataDir, devMode: env.devMode, codeInfo: env.codeInfo })
   // numer instalacji aplikacji (claudeShell) – rośnie tylko, gdy aktualizacja wymaga zainstalowania aplikacji od nowa
   const shellPkg = (() => { try { return require.main.require('./shell/code').PKG } catch (e) { return {} } })()
@@ -66,21 +69,18 @@ function setup (env) {
   handle('lan:scan', () => runner.scanLan())
   handle('model:test', async (e, ai) => { try { return await models.testModel(ai) } catch (err) { return { ok: false, error: err.message } } })
   handle('ollama:models', async (e, url) => {
-    const recommendation = models.localModelRecommendation(url)
-    try {
-      const r = await fetch(`${(url || 'http://localhost:11434').replace(/\/$/, '')}/api/tags`, { signal: AbortSignal.timeout(3000) })
-      if (!r.ok) throw new Error('status Ollamy: ' + r.status)
-      const j = await r.json()
-      return { ok: true, models: (j.models || []).map(m => m.name), recommendation }
-    } catch (err) { return { ok: false, error: 'Ollama nie odpowiada – włącz aplikację Ollama', recommendation } }
+    const recommendation = models.localModelRecommendation(url, undefined, S().ai.localPower)
+    try { return Object.assign(await models.listModels(url), { recommendation }) } catch (err) { return { ok: false, error: 'Ollama nie odpowiada: ' + err.message, recommendation } }
   })
+  handle('ollama:pull', (e, url, model) => models.pullModel(url, model))
+  handle('ollama:progress', () => models.pullProgress())
+  handle('ollama:cancel', (e, model) => models.cancelPull(model))
   handle('ollama:pullRecommended', async (e, url) => {
-    try { return { ok: true, model: await models.pullRecommendedModel(url) } }
-    catch (err) {
-      return { ok: false, error: err.message === 'fetch failed' ? 'Nie mogę połączyć się z lokalną Ollamą. Upewnij się, że jest uruchomiona.' : err.message }
-    }
+    try { return { ok: true, model: await models.pullRecommendedModel(url) } } catch (err) { return { ok: false, error: err.message } }
   })
   handle('tasks:add', (e, text) => runner.addTask(text))
+  handle('lessons:clear', () => runner.wipe('lessons').ok)
+  handle('data:wipe', (e, what) => runner.wipe(String(what)))
   handle('tasks:remove', (e, id) => { runner.removeTask(id); return true })
   handle('tasks:run', (e, id) => runner.runTaskNow(id))
   handle('bridge:open', () => shell.openPath(bridge.ensure(S().ai)))
@@ -98,7 +98,7 @@ function setup (env) {
   handle('lab:info', () => ({ catalog: require('./defaults').LAB, lab: S().lab }))
   handle('update:check', () => env.updates.check(true))
   // pełna aktualizacja przez restart (powłoka 2.8.3+); starsza aplikacja → UI odsyła do aktualizatora z GitHuba
-  handle('update:full', () => env.updates.full ? env.updates.full() : { ok: false, old: true, error: 'ta instalacja nie umie się sama podmienić – pobierz Zaktualizuj-Claude-Bot.command z GitHuba' })
+  handle('update:full', () => env.updates.full ? env.updates.full() : { ok: false, old: true, error: 'ta instalacja nie umie się sama podmienić – pobierz Zaktualizuj-Craftmate.command z GitHuba' })
   // kanał aktualizacji (stara powłoka aplikacji nie zna kanałów → UI prosi o pełną wersję)
   handle('update:channels', () => env.updates.channels ? env.updates.channels() : null)
   handle('update:apply', () => env.updates.apply())
@@ -112,13 +112,15 @@ function setup (env) {
     const r = await env.updates.check()
     if (r && r.patch) { const a = await env.updates.apply(); if (!a.ok) send('update', { error: 'Aktualizacja: ' + a.error }) } else if (r && r.full) send('update', r)
   }
+  // Ollama uruchomiona przez nas zamyka się razem z aplikacją
+  const quitOllama = () => models.stopOllama(); app.on('will-quit', quitOllama)
   const upFirst = setTimeout(autoUpdate, 4000); const upTimer = setInterval(autoUpdate, 30 * 60000)
 
   return {
     runner,
     wasOnline: () => runner.wanted,
     dispose () {
-      clearTimeout(upFirst); clearInterval(upTimer)
+      clearTimeout(upFirst); clearInterval(upTimer); app.removeListener('will-quit', quitOllama)
       for (const ch of channels) ipcMain.removeHandler(ch)
       try { stopWeb() } catch (e) {}
       runner.dispose()

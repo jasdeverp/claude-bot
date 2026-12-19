@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Wtyczka = plik `nazwa.js` w `~/ClaudeBotBridge/wtyczki`:
+        Wtyczka = plik `nazwa.js` w `~/CraftmateBridge/wtyczki`:
         `module.exports = (ctx) => ({ name, commands: [[/regex/iu, (m, text) => 'odpowiedź']], jobs: { kind: { label, run } } })`.
         Wtyczki od innych osób instaluj dopiero po przeczytaniu kodu – mają dostęp do bota.
   - type: input

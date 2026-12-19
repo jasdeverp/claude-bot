@@ -1,5 +1,5 @@
 #!/bin/bash
-# Wysyła Claude Bota na GitHub i uruchamia budowanie aplikacji (numer wersji nadaje GitHub).
+# Wysyła Craftmate na GitHub i uruchamia budowanie aplikacji (numer wersji nadaje GitHub).
 # Kanał z WYDANIE.txt: brak „kanal:” = główny (gałąź main, wersje v2.x – tylko Piotrek),
 # „kanal: jasdeverp” = gałąź kolegi (wersje jasdeverp-v1.x, wydania testowe). Main dla kolegi jest zablokowany.
 # Historia na GitHubie zostaje: nowy commit idzie NA WIERZCH tego, co już tam jest (bez nadpisywania siłą).
@@ -7,7 +7,7 @@
 cd "$(dirname "$0")" || exit 1
 set -e
 
-REPO="piotrekkulik2014-byte/claude-bot"   # wspólna strona projektu (Piotrek + współpracownicy)
+REPO="piotrekkulik2014-byte/craftmate"   # wspólna strona projektu (Piotrek + współpracownicy)
 
 if ! command -v gh >/dev/null 2>&1; then
   echo "→ Instaluję GitHub CLI (gh)…"
@@ -20,6 +20,13 @@ fi
 gh auth setup-git >/dev/null 2>&1 || true
 JA="$(gh api user -q .login)"
 WLASCICIEL="${REPO%%/*}"
+
+# zmiana nazwy projektu (3.2.1): repozytorium „claude-bot” → „craftmate” – robi to sam właściciel, raz.
+# GitHub zostawia przekierowanie, więc starsze aplikacje dalej znajdą aktualizacje.
+if [ "$JA" = "$WLASCICIEL" ] && ! gh repo view "$REPO" >/dev/null 2>&1 && gh repo view "$WLASCICIEL/claude-bot" >/dev/null 2>&1; then
+  echo "→ Zmieniam nazwę repozytorium na GitHubie: claude-bot → ${REPO#*/}"
+  gh repo rename "${REPO#*/}" -R "$WLASCICIEL/claude-bot" --yes
+fi
 
 RODZAJ="$(grep -m1 -i '^rodzaj:' WYDANIE.txt 2>/dev/null | sed 's/.*: *//' | tr -d '\r ')"
 KANAL="$(grep -m1 -iE '^kana(l|ł):' WYDANIE.txt 2>/dev/null | sed 's/.*: *//' | tr -d '\r ' | tr 'A-Z' 'a-z')"
@@ -83,12 +90,12 @@ if [ "$JA" != "$WLASCICIEL" ]; then
     echo "✗ Te pliki może zmieniać tylko $WLASCICIEL – cofnij w nich zmiany:"; echo "$ZMIANY_POZA"
     echo "  (najprościej: pobierz najnowszy kod kanału i przenieś do niego tylko swoje zmiany z app/)"; exit 1
   fi
-  git commit -q -m "Claude Bot $WERSJA"
+  git commit -q -m "Craftmate $WERSJA"
   for i in 1 2 3 4 5; do git push -q -f kopia "HEAD:refs/heads/$GALAZ" && break; echo "→ Czekam, aż GitHub zrobi kopię…"; sleep 5; done
   if gh pr view "$JA:$GALAZ" -R "$REPO" >/dev/null 2>&1; then echo "→ Prośba o zmiany już jest – zaktualizowana."
-  else gh pr create -R "$REPO" --base "$GALAZ" --head "$JA:$GALAZ" --title "Claude Bot $WERSJA" --body "Wysłane skryptem kanału $GALAZ. $(grep -A50 -i '^# co nowego' WYDANIE.txt | tail -n +2)"; fi
+  else gh pr create -R "$REPO" --base "$GALAZ" --head "$JA:$GALAZ" --title "Craftmate $WERSJA" --body "Wysłane skryptem kanału $GALAZ. $(grep -A50 -i '^# co nowego' WYDANIE.txt | tail -n +2)"; fi
   echo ""
-  echo "✓ Wysłane: Claude Bot $WERSJA → automat sprawdzi pliki, wleje do $GALAZ i zrobi wydanie (ok. 10 min)."
+  echo "✓ Wysłane: Craftmate $WERSJA → automat sprawdzi pliki, wleje do $GALAZ i zrobi wydanie (ok. 10 min)."
   echo "  Postęp i odpowiedź automatu: https://github.com/$REPO/pulls"
   open "https://github.com/$REPO/pulls"
   exit 0
@@ -100,7 +107,7 @@ PRZED="$(git rev-parse -q --verify "origin/$GALAZ" || true)"
 [ -n "$BAZA" ] && git reset -q --soft "$BAZA"
 git add -A
 if git diff --cached --quiet; then echo "→ Brak zmian w kodzie względem GitHuba."
-else git commit -q -m "Claude Bot $WERSJA"; fi   # błąd zapisu = koniec z komunikatem gita (nie „brak zmian”)
+else git commit -q -m "Craftmate $WERSJA"; fi   # błąd zapisu = koniec z komunikatem gita (nie „brak zmian”)
 wyslij -u origin "HEAD:refs/heads/$GALAZ"
 
 # nic nowego nie poszło (ten sam kod, np. po usunięciu wydania) → uruchom budowanie ręcznie
@@ -111,7 +118,7 @@ fi
 
 URL="https://github.com/$REPO"
 echo ""
-echo "✓ Wysłane: Claude Bot $WERSJA (gałąź $GALAZ)"
+echo "✓ Wysłane: Craftmate $WERSJA (gałąź $GALAZ)"
 echo "  Budowanie trwa ok. 5–10 minut: $URL/actions"
 echo "  Potem wydanie będzie tu: $URL/releases"
 open "$URL/actions"

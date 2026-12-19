@@ -1,4 +1,5 @@
 'use strict'
+const U3 = (p) => require('./v2/lib/util').v(p)
 // MYŚLICIEL — myśląca część bota, gdy nie słucha Claude z aplikacji (Ollama, API zgodne z OpenAI, Claude API).
 // Robi to samo co Claude przez cb.py: dostaje te same zdarzenia (rozmowa, porażka zadania, punkt z listy,
 // wynik swojego zadania) i odpowiada tymi samymi operacjami (plan, zadanie, zapytanie o świat, say).
@@ -26,12 +27,75 @@ const OLLAMA_REPLY = {
   required: ['say', 'ops', 'done']
 }
 
+// MAPA DLA OLLAMY: małe modele gubią się w długim opisie – krótka lista umiejętności, każda z jednym przykładem,
+// typowe błędy i co wtedy zrobić. Tylko dla dostawcy „ollama”.
 const OLLAMA_EXAMPLES = `
-Examples for local models:
-- "Potrzebuję 4 pochodni": {"say":"Robię pochodnie.","ops":[{"op":"do","do":"craft","item":"torch","count":4}],"done":true}
-- "Gdzie jest żelazo?": {"say":"","ops":[{"op":"query","q":"find","name":"iron_ore"}],"done":false}
-- "Zanieś rzeczy do bazy" with no known base: {"say":"","ops":[{"op":"query","q":"places"}],"done":false}
+SKILLS MAP (one example each – copy the shape exactly):
+- craft:   "zrób 4 pochodnie" → {"say":"Robię pochodnie.","ops":[{"op":"do","do":"craft","item":"torch","count":4}],"done":true}
+More ops (wrap in ops as above):
+collect wood {"op":"job","kind":"collect","args":{"count":16}}
+home {"op":"job","kind":"goto","args":{"name":"baza"}}
+build {"op":"job","kind":"build","args":{"plan":"dom"}}
+smelt {"op":"do","do":"smelt","item":"cooked_beef","count":4}
+query (done=false) {"op":"query","q":"find","name":"iron_ore"} or {"op":"query","q":"places"}
+chat {"say":"Kopię. A ty?","ops":[],"done":true}
+COMMON ERRORS → WHAT TO DO:
+- "nie mam: X" / "brakuje: X" → collect or craft X first, then repeat the step.
+- "do X potrzebuję kilofa" → craft wooden_pickaxe (or stone_pickaxe), then dig again.
+- "nie dochodzę" → pick a closer position or ask where it is.
+- the same error twice → stop and tell the player exactly what is missing.
+Item names are Minecraft ids in English (oak_log, cobblestone, iron_ingot), never Polish.
 `
+
+// OPIS SŁOWAMI zamiast zdjęcia: większość modeli Ollamy nie widzi obrazków – krótko, co jest wokół bota i w którą stronę
+const SIDE = (d) => { const a = Math.atan2(d.x, -d.z) * 180 / Math.PI; return ['na północ', 'na płn.-wsch.', 'na wschód', 'na płd.-wsch.', 'na południe', 'na płd.-zach.', 'na zachód', 'na płn.-zach.'][Math.round(((a + 360) % 360) / 45) % 8] }
+function describeAround (c) {
+  const bot = c.bot; if (!bot.entity) return 'nie wiem'
+  const me = bot.entity.position.floored(); const out = []
+  const sky = c.world.openSky ? c.world.openSky(me.offset(0, 2, 0)) : null
+  const inside = c.world.buildingAt(me, 0)
+  out.push(inside ? 'jestem w budowli „' + inside.name + '”' : sky === false ? 'jestem pod ziemią albo pod dachem' : 'jestem na otwartym terenie')
+  const near = (re, r, n) => { try { return bot.findBlocks({ matching: (b) => re.test(b.name), maxDistance: r, count: n || 32 }) } catch (e) { return [] } }
+  const say = (label, list) => { if (!list.length) return; const p = list.sort((a, b) => a.distanceTo(me) - b.distanceTo(me))[0]; out.push(`${label} ${Math.round(p.distanceTo(me))} bl. ${SIDE(p.minus(me))}`) }
+  say('lawa', near(/^lava$/, 12, 4)); say('woda', near(/^water$/, 12, 4))
+  const trees = near(/_log$|_stem$/, 16, 64); if (trees.length) say(`drzewa (${trees.length} kłód)`, trees)
+  say('ruda', near(/_ore$/, 10, 8)); say('skrzynia', near(/^(chest|barrel)$/, 12, 4)); say('stół', near(/^crafting_table$/, 12, 2)); say('piec', near(/^furnace$/, 12, 2))
+  // dziury i urwiska tuż obok (spadek > 3 bloki)
+  let drop = null
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) {
+    let d = 0; while (d < 8) { const b = bot.blockAt(me.offset(dx, -1 - d, dz)); if (!b || b.boundingBox === 'block') break; d++ }
+    if (d > 3 && (!drop || d > drop.d)) drop = { d, side: SIDE({ x: dx, z: dz }) }
+  }
+  if (drop) out.push(`urwisko/dziura ${drop.d}+ bl. w dół ${drop.side}`)
+  const foes = Object.values(bot.entities).filter(e => c.combat && c.combat.isEnemy(e) && e.position.distanceTo(bot.entity.position) < 20)
+  if (foes.length) out.push('wrogowie: ' + foes.slice(0, 4).map(e => `${e.username || e.name} ${Math.round(e.position.distanceTo(bot.entity.position))} bl. ${SIDE(e.position.minus(bot.entity.position))}`).join(', '))
+  const homes = c.world.buildings().filter(b => !b.demolish && b.min).map(b => ({ b, p: U3([(b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2]) })).filter(x => x.p.distanceTo(me) < 48 && x.b !== inside)
+  if (homes.length) { const h = homes.sort((a, b) => a.p.distanceTo(me) - b.p.distanceTo(me))[0]; out.push(`budowla „${h.b.name}” ${Math.round(h.p.distanceTo(me))} bl. ${SIDE(h.p.minus(me))}`) }
+  return out.join('; ')
+}
+
+// LEKCJE: co się wcześniej nie udało i dlaczego (pamięć bota) – żeby model nie powtarzał tych samych błędów
+function lessons (c) {
+  const L = c.store ? (c.store.get('lekcje', () => ({ list: [] })).list || []).slice(-8) : []
+  return L.length ? 'LESSONS (earlier failures – avoid repeating):\n' + L.map(x => `- ${x.what}: ${x.why}${x.n > 1 ? ' (×' + x.n + ')' : ''}`).join('\n') : ''
+}
+
+// UMIEJĘTNOŚCI nauczone w grze (udane plany) – gotowe wzory; pozycje były dla tamtego miejsca, trzeba je dopasować
+function skills (c, local) {
+  const K = c.store ? (c.store.get('umiejetnosci', () => ({ list: [] })).list || []) : []
+  const top = K.slice().sort((a, b) => (b.uses - a.uses) || (b.t - a.t)).slice(0, local ? 2 : 6)
+  return top.length ? 'LEARNED SKILLS (plans that worked before – reuse the shape, adapt positions):\n' + top.map(x => `- "${x.goal}" (×${x.uses}): ${JSON.stringify(x.steps).slice(0, 400)}`).join('\n') : ''
+}
+// DZIENNIK DECYZJI: sytuacja (krótko) → odpowiedź modelu → czy się udało. Z tego kiedyś douczymy mały model (Instinct++).
+const fs = require('fs'); const path = require('path')
+function logDecision (c, entry) {
+  try {
+    const dir = path.join(require('./v2/lib/util').MEM || '.', 'nauka'); fs.mkdirSync(dir, { recursive: true })
+    const f = path.join(dir, 'decyzje.jsonl')
+    try { if (fs.statSync(f).size > 8 * 1024 * 1024) fs.renameSync(f, path.join(dir, 'decyzje-stare.jsonl')) } catch (e) {}
+    fs.appendFileSync(f, JSON.stringify(entry) + '\n')
+  } catch (e) {}
+}
 
 function systemPrompt (c, cfg) {
   const name = c.bot.username
@@ -67,11 +131,13 @@ RULES
 3. Truth: check results before saying something is done. Don't promise what you don't start right away. If impossible now (e.g. sleeping by day), say why.
 4. No cheats (/give, /tp, /gamemode). House from one wood type; don't cut acacia unless asked; birch only if nothing else.
 5. Before guessing coordinates, use query (places, find, chests, buildings). Ask the player only if memory has nothing.
-7. Never ask a player for something (food, materials, tools) before trying to get it yourself: food → {"op":"job","kind":"eat"} (it gathers food on its own), materials → collect / plan with dig + craft. Ask only after you tried and say what you tried.
-6. If a "think" event says a job failed: find the CAUSE and fix it as a chain problem → solution (e.g. no pickaxe → craft one → no planks → chop a tree). If a solution has its own problem, solve that too. Never repeat an action that just failed the same way; if you notice you are going in circles, stop and say exactly what is needed.
+6. If a "think" event says a job failed: find the CAUSE and fix it as a chain problem → solution (e.g. no pickaxe → craft one → no planks → chop a tree). If a solution has its own problem, solve that too. Never repeat an action that just failed the same way – try a different way instead.
+7. NEVER ask a player for help, food, materials or tools – get them yourself: food → {"op":"job","kind":"eat"} (it searches farther and farther on its own), materials → collect / plan with dig + craft, nothing nearby → go farther and search again. Ask the player only for decisions that are truly theirs (e.g. which house, where to build).
 8. Always tell the player what is happening: in your FIRST reply to a request put a short "say" (what you will do, e.g. "Jasne, stawiam ogrodzenie wokół pola."). The bot itself announces the start, progress and end of your jobs, so after that only speak when you add something new (a result, a problem, a question).
 ${t.enabled ? THINK_HINT[t.level] || THINK_HINT.medium : ''}
-${cfg.ai.provider === 'ollama' ? OLLAMA_EXAMPLES : ''}
+${cfg.ai.provider === 'ollama' ? OLLAMA_EXAMPLES : '\nKNOWLEDGE\n' + require('./v2/lib/knowledge').describe()}
+${lessons(c)}
+${skills(c, cfg.ai.provider === 'ollama')}
 ${cfg.ai.customPrompt ? 'Extra instructions from the owner:\n' + cfg.ai.customPrompt : ''}`
 }
 
@@ -84,6 +150,8 @@ class Thinker {
     this.problems = [] // ostatnie problemy – wykrywanie kręcenia się w kółko
     this.onEvent = (ev) => this.consider(ev)
     U.bus.on('event', this.onEvent)
+    // model lokalny: wczytaj go od razu, gdy bot wchodzi do gry (pierwsze pytanie nie czeka kilkunastu sekund na wczytanie)
+    try { const ai = this.aiConfig(); if (this.active() && ai.provider === 'ollama') models.warmUp(ai).then(ok => ok && U.log('Model ' + ai.model + ' gotowy w pamięci')) } catch (e) {}
   }
 
   /** Wbudowany myśliciel działa, gdy wybrano model lokalny/API, albo gdy Claude z aplikacji nie słucha, a jest model zapasowy. */
@@ -110,7 +178,13 @@ class Thinker {
     if (t === 'chat' && !ev.handled && !ev.from_macro) return this.push({ kind: 'chat', ev, player: ev.player })
     // porażka polecenia gracza (swoje zadania wracają jako job_done; rutyna bota nie zużywa modelu)
     if (t === 'think' && ev.job && ev.job.by === 'bot-local') {
-      if (this.U.flag('loops') && this.looping(ev.problem)) return this.c.chat.say(`Utknąłem: ${ev.problem}. Próbowałem już innych sposobów – powiedz, co mam zrobić inaczej, albo daj mi, czego brakuje.`, { to: ev.job.for })
+      // 3.2.7: bot NIE prosi gracza o pomoc – przy powtarzającym się problemie każe modelowi wymyślić zupełnie inną drogę,
+      // a po kilku takich próbach odpuszcza to zadanie na razie (bez pytań)
+      if (this.U.flag('loops') && this.looping(ev.problem)) {
+        const n = this.problems.filter(p => p.key === this.problemKey(ev.problem)).length
+        if (n >= 6) return this.c.chat.say(`Na razie odpuszczam: ${ev.job.label || ev.problem}. Wrócę do tego później.`, { to: ev.job.for })
+        return this.push({ kind: 'think', ev: { ...ev, looping: true, hint: 'This failed several times the same way. Do NOT ask the player for help or items – choose a completely different approach yourself (search much farther, another material or tool, another route).' }, player: ev.job.for || null })
+      }
       return this.push({ kind: 'think', ev, player: ev.job.for || null })
     }
     if (t === 'todo') return this.push({ kind: 'todo', ev })
@@ -119,18 +193,25 @@ class Thinker {
   }
 
   /** Ten sam problem (bez liczb i współrzędnych) wraca 3. raz w 10 min → to pętla, nie próbuj znów tego samego. */
+  problemKey (problem) { return String(problem || '').toLowerCase().replace(/-?\d+/g, '#').slice(0, 120) }
   looping (problem) {
-    const key = String(problem || '').toLowerCase().replace(/-?\d+/g, '#').slice(0, 120)
+    const key = this.problemKey(problem)
     const now = Date.now()
     this.problems = this.problems.filter(p => now - p.t < 600000)
     this.problems.push({ key, t: now })
     return this.problems.filter(p => p.key === key).length >= 3
   }
 
+  // PIERWSZEŃSTWO ROZMOWY: pytanie gracza idzie przed sprawy w tle (porażki zadań, lista, wyniki), a jeśli model akurat
+  // myśli o czymś w tle – przerywamy to (Ollama przestaje liczyć) i od razu zajmujemy się pytaniem.
   push (item) {
     item.t = Date.now()
-    if (this.queue.length >= 5) this.queue.shift()
-    this.queue.push(item)
+    if (item.kind === 'chat') {
+      const at = this.queue.findIndex(x => x.kind !== 'chat')
+      this.queue.splice(at < 0 ? this.queue.length : at, 0, item)
+      if (this.busy && this.current && this.current.kind !== 'chat' && this.ctl) this.ctl.abort()
+    } else this.queue.push(item)
+    while (this.queue.length > 6) { const i = this.queue.map(x => x.kind).lastIndexOf('think'); this.queue.splice(i >= 0 ? i : this.queue.findIndex(x => x.kind !== 'chat'), 1) }
     this.pump()
   }
 
@@ -139,11 +220,12 @@ class Thinker {
     const item = this.queue.shift()
     if (!item) return
     if (Date.now() - item.t > 120000) return this.pump() // za stare
-    this.busy = true
-    try { await this.handle(item) } catch (e) {
+    this.busy = true; this.current = item; this.ctl = new AbortController()
+    try { await this.handle(item, this.ctl.signal) } catch (e) {
+      if (e.name === 'AbortError' || this.ctl.signal.aborted) { this.U.log('myśliciel: przerwałem sprawę w tle – gracz pyta'); return }
       this.U.log('myśliciel: ' + e.message)
       if (item.kind === 'chat') this.c.chat.say('Nie mogę teraz pomyśleć (' + e.message.slice(0, 80) + ').', { to: item.player })
-    } finally { this.busy = false; setTimeout(() => this.pump(), 50) }
+    } finally { this.busy = false; this.current = null; this.ctl = null; setTimeout(() => this.pump(), 50) }
   }
 
   context () {
@@ -161,27 +243,43 @@ class Thinker {
   ollamaContext (note) {
     const s = this.c.situation() || {}
     const goal = this.c.brain.brief().doing
-    const inventory = Object.entries(s.inv || {}).slice(0, 30).map(([name, count]) => count + ' ' + name)
+    const inventory = Object.entries(s.inv || {}).slice(0, 18).map(([name, count]) => count + ' ' + name)
     const coords = (pos) => Array.isArray(pos) ? pos.join(' ') : '?'
     return [
       `Cel bota: ${goal || 'brak'}`,
       `Pozycja: ${coords(s.pos)}. Życie: ${s.hp ?? '?'}. Głód: ${s.food ?? '?'}. Pora: ${s.night ? 'noc' : 'dzień'}.`,
-      `Bloki przy mnie (pod stopami, stopy, głowa): ${s.below}, ${s.feet}, ${s.head}. Budowla: ${s.in_building || 'brak'}.`,
+      `Podłoże/stopy/głowa: ${s.below}, ${s.feet}, ${s.head}. Budowla: ${s.in_building || 'brak'}.`,
       `Baza: ${coords(s.base)}. Właściciel: ${coords(s.owner?.pos)}. Wrogowie: ${(s.enemies || []).slice(0, 8).join(', ') || 'brak'}.`,
       `Ekwipunek: ${inventory.join(', ') || 'pusty'}. Użyj inv, by zobaczyć pełny ekwipunek.`,
+      'Wokół: ' + describeAround(this.c),
       note ? 'Notatka właściciela: ' + note : ''
     ].filter(Boolean).join('\n')
   }
 
-  async handle (item) {
+  // MYŚLENIE W BEZPIECZNYM MIEJSCU: model myśli kilka–kilkanaście sekund; jeśli jest noc albo wrogowie blisko, a bot nic
+  // nie robi – idzie do najbliższego swojego domu/bazy (nie zdąży – trudno). Odruchy i walka działają dalej.
+  safeSpot () {
+    const c = this.c; const bot = c.bot
+    if (!bot.entity || c.brain.isBusy() || c.creative()) return
+    const foes = Object.values(bot.entities).filter(e => c.combat.isEnemy(e) && e.position.distanceTo(bot.entity.position) < 16).length
+    if (!c.isNight() && !foes) return
+    if (c.world.buildingAt(bot.entity.position, 0)) return
+    const homes = c.world.buildings().filter(b => b.made === 'Claude' && b.status === 'gotowy' && b.origin).map(b => U3(b.origin).offset(2, 1, 2))
+    const base = c.world.base()
+    const spot = homes.concat(base ? [base] : []).map(p => ({ p, d: p.distanceTo(bot.entity.position) })).filter(x => x.d < 64).sort((a, b) => a.d - b.d)[0]
+    if (spot) c.brain.add('goto', { pos: [spot.p.x, spot.p.y, spot.p.z], range: 1 }, { by: 'bot', for: 'ja', why: 'myślę w bezpiecznym miejscu', label: 'idę w bezpieczne miejsce, żeby pomyśleć' })
+  }
+
+  async handle (item, signal) {
     const c = this.c
     const cfg = this.getCfg()
+    try { this.safeSpot() } catch (e) {}
     const ai = this.aiConfig()
     const thread = item.thread || { player: item.player || (item.ev && item.ev.player) || null, history: [] }
     const ev = Object.assign({}, item.ev); delete ev.situation; delete ev.state; delete ev.recent; delete ev.seq; delete ev.source
     const intro = {
       chat: `${ev.player} wrote to you: "${ev.text}"`,
-      think: `A job failed: ${ev.problem}. Find the cause and try another way, or say what is needed.`,
+      think: `A job failed: ${ev.problem}. Find the cause and fix it yourself another way – don't ask the player for help or items.${ev.hint ? ' ' + ev.hint : ''}`,
       todo: `Next item from the owner's to-do list (the bot can't do it alone): ${JSON.stringify(ev.item)}. Do it; after checking the result mark it done with {"op":"todo","done":${ev.item && ev.item.id}}.`,
       job_done: `Result of your job "${ev.label}": ${ev.ok ? 'OK' : 'FAILED – ' + ev.why}${ev.result ? ' ' + JSON.stringify(ev.result).slice(0, 400) : ''}. Check it and tell ${thread.player || 'the player'} briefly, or continue.`
     }[item.kind]
@@ -191,11 +289,12 @@ class Thinker {
       ...thread.history.slice(local ? -4 : -6),
       { role: 'user', content: intro + '\n\nGame state:\n' + (local ? this.ollamaContext(ai.sessionNote) : JSON.stringify(this.context())) }
     ]
-    const max = Math.max(1, Math.min(cfg.ai.maxRounds || 6, 10))
+    const max = Math.max(1, Math.min(cfg.ai.maxRounds || 6, 10, ai.provider === 'ollama' ? models.power(ai).rounds : 10)) // mniej zasobów = mniej rund
     for (let round = 0; round < max; round++) {
-      if (c.dead) return
+      if (c.dead || signal?.aborted) return
+      if (round > 0 && item.kind !== 'chat' && this.queue.some(x => x.kind === 'chat')) return // gracz czeka – sprawa w tle poczeka
       const t0 = Date.now()
-      const r = await models.ask({ ai, ollamaSchema: OLLAMA_REPLY, ollamaTools: round === 0 && this.U.flag('ollamaTools') }, messages)
+      const r = await models.ask({ ai, signal, ollamaSchema: OLLAMA_REPLY, ollamaTools: round === 0 && this.U.flag('ollamaTools') }, messages)
       // podgląd „co widzi AI”: dokładnie to, co poszło do modelu, i co odpowiedział (tylko w pamięci, nie na dysk)
       this.U.bus.emit('ai', { t: Date.now(), source: 'model', model: ai.provider + ' / ' + (ai.model || ''), round: round + 1, ms: Date.now() - t0, system: messages[0].content, messages: messages.slice(1).map(m => ({ role: m.role, content: String(m.content).slice(0, 8000) })), reply: r })
       messages.push({ role: 'assistant', content: JSON.stringify(r) })
@@ -217,10 +316,15 @@ class Thinker {
       thread.history.push({ role: 'user', content: intro }, { role: 'assistant', content: JSON.stringify({ say: r.say, ops: r.ops }) })
       if (thread.history.length > 12) thread.history.splice(0, thread.history.length - 12)
       const failed = results.some(x => !x.ok)
+      logDecision(c, { t: Date.now(), kind: item.kind, model: ai.provider + '/' + (ai.model || ''), state: (() => { try { return this.ollamaContext().slice(0, 1500) } catch (e) { return '' } })(), ask: String(intro || '').slice(0, 400), reply: { say: r.say, ops: r.ops }, ok: !failed, errors: results.filter(x => !x.ok).map(x => x.error).slice(0, 3) })
       if (r.done !== false && !instant && !failed) return
       // model powtarza to samo, co już się nie udało → pętla: przestań i powiedz, czego brakuje
       const sigR = JSON.stringify((Array.isArray(r.ops) ? r.ops : []).filter(Boolean).map(o => [o.op, o.do, o.kind, o.q])) + JSON.stringify(results.filter(x => !x.ok).map(x => x.error))
-      if (failed && sigR === this._lastRound && this.U.flag('loops')) { c.chat.say('Kręcę się w kółko: ' + (results.find(x => !x.ok).error || 'to samo nie wychodzi') + '. Powiedz, co zrobić inaczej.', { to: thread.player }); this._lastRound = null; return }
+      if (failed && sigR === this._lastRound && this.U.flag('loops')) { // bez pytania gracza: zmień sposób
+        this._lastRound = null
+        messages.push({ role: 'user', content: 'You repeated the same failing action. Do NOT ask the player for help. Pick a completely different way to reach the goal (search farther, other material/tool/route) or drop it quietly.' })
+        continue
+      }
       this._lastRound = sigR
       messages.push({ role: 'user', content: 'Results:\n' + JSON.stringify(results).slice(0, local ? 2500 : 6000) + '\nContinue (JSON only).' })
     }
