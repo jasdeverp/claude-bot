@@ -49,6 +49,11 @@ Zrobione w 2.1.0 (12.12): punkty 1–5 poniżej (testy: t11-tools.js, t10-runner
    Sprawdzić `collect` w jobs.js / actions.js dla drzew na zboczach i wysokich lasów.
 3. **Wygląd aplikacji a GPU** – pasek „Zapisz” i dolny pasek mają `backdrop-filter: blur()` zawsze (style.css),
    nie tylko w stylu „szkło”; przy przewijaniu długich zakładek to praca dla karty graficznej. Do sprawdzenia w Electronie.
+4. **Test „serwer” czasem pada przez slime'a (dla Piotrka – `build/test-serwer.js`)** – w prośbie #12 bota w scenariuszu
+   „pierwsze łóżko z wełny owiec” zabił slime („TestBot was slain by Slime”), a przez to padł też „powrót po miecz i zbroję”
+   (zapis śmierci z łóżka zamiast z miecza). Przyczyna: na 26.1.2 `spawn-monsters=false` w server.properties nie działa –
+   reguła `spawn_monsters` zostaje `true` (sprawdzone na lokalnym serwerze). Naprawa: po starcie serwera
+   `cmd('gamerule spawn_monsters false')` (+ `kill @e[type=slime]` przed scenariuszami). Wydania to nie blokuje (wydanie zależy od „mac”).
 
 ## Zasady pracy (Piotrek)
 - Patrz na problem całościowo: „napraw A” = napraw PRZYCZYNĘ, żeby znikł każdy błąd z tej samej przyczyny,
