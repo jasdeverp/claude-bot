@@ -14,7 +14,7 @@ const bridge = require('./bridge')
 const { Thinker } = require('./thinker')
 const models = require('./models')
 const lan = require('./lan')
-const VIEW = [12, 8, 6] // zasięg widzenia bota w chunkach (ustawienie „Zasięg widzenia bota”)
+const VIEW = [0, 32, 24, 20, 16, 12, 10, 8, 6, 4] // zasięg widzenia bota w chunkach; 0 = jak serwer (ustawienie „Zasięg widzenia bota”)
 
 const OWNER_GONE_MS = 60000
 /** powód wyrzucenia po ludzku (żeby było wiadomo, co naprawiać) */
@@ -140,7 +140,7 @@ class BotRunner extends EventEmitter {
     const info = {
       state: this.state, auto: this.auto, world: this._worldKey, todo,
       mind: Object.assign({ provider: cfg.ai.provider, claudeListening: st.listening, thinker: Thinker.activeFor(cfg.ai), thinking: !!(this.thinker && this.thinker.busy) }, this._modelState(cfg.ai)),
-      dev: this.devMode, code: this.codeInfo, lab: cfg.lab || {},
+      dev: this.devMode, code: this.codeInfo, lab: cfg.lab || {}, view: this.viewInfo(),
       learned: this.store ? (this.store.get('umiejetnosci', () => ({ list: [] })).list || []).slice().sort((a, b) => (b.uses - a.uses) || (b.t - a.t)).slice(0, 6).map(x => ({ goal: x.goal, uses: x.uses || 1 })) : [],
       lessons: this.store ? (this.store.get('lekcje', () => ({ list: [] })).list || []).slice(-6).reverse().map(x => ({ what: x.what, why: x.why, n: x.n || 1 })) : []
     }
@@ -293,11 +293,20 @@ class BotRunner extends EventEmitter {
   // ---------- połączenie ----------
   // Zasięg widzenia (chunki wokół bota): mniej = mniej RAM i CPU przy chodzeniu, ale radar widzi bliżej. Serwer i tak
   // nie wyśle więcej, niż sam ma ustawione. Zmiana w ustawieniach działa od razu, bez ponownego łączenia.
-  _view () { const v = Number(this.getCfg().server.viewDistance); return VIEW.includes(v) ? v : 12 }
+  // 3.3.2: gdy serwer pozwala na mniej (np. ustawione 20, serwer 16), bot bierze zasięg serwera – nie prosi o więcej,
+  // niż dostanie, a okno pokazuje prawdziwą liczbę. „Jak serwer” (0) = zawsze tyle, ile serwer.
+  _chosenView () { const v = Number(this.getCfg().server.viewDistance); return VIEW.includes(v) ? v : 12 }
+  _view () {
+    const want = this._chosenView(); const srv = this._serverView
+    if (!srv) return want || 32 // przed wejściem: serwer i tak nie wyśle więcej, niż sam ma
+    return want ? Math.min(want, srv) : srv
+  }
+  viewInfo () { return { chosen: this._chosenView(), server: this._serverView || null, used: this._serverView ? this._view() : null } }
   applyView () {
     const bot = this.bot
     if (bot && bot.entity && typeof bot.setSettings === 'function' && bot.settings && bot.settings.viewDistance !== this._view()) {
-      try { bot.setSettings({ viewDistance: this._view() }); U.log(`Zasięg widzenia: ${this._view()} chunków.`) } catch (e) {}
+      const v = this._view(); const capped = this._serverView && this._chosenView() > this._serverView
+      try { bot.setSettings({ viewDistance: v }); U.log(`Zasięg widzenia: ${v} ${v % 10 >= 2 && v % 10 <= 4 && (v < 12 || v > 14) ? 'chunki' : 'chunków'}` + (capped ? ` (serwer pozwala na ${this._serverView}).` : '.')) } catch (e) {}
     }
   }
 
@@ -327,12 +336,16 @@ class BotRunner extends EventEmitter {
     this.bot = bot
     // „odcisk” świata z pakietu logowania (skrót ziarna) – ten sam świat pod innym adresem = ta sama pamięć
     this._seed = null
+    this._serverView = null
+    bot._client.on('login', (pk) => { if (pk.viewDistance > 0) this._serverView = pk.viewDistance })
+    bot._client.on('update_view_distance', (pk) => { if (pk.viewDistance > 0) { this._serverView = pk.viewDistance; this.applyView() } })
     bot._client.on('login', (pk) => { const s = pk.hashedSeed != null ? pk.hashedSeed : pk.worldState && pk.worldState.hashedSeed; if (s != null) this._seed = Array.isArray(s) ? s.join('_') : String(s) })
     bot.loadPlugin(require('mineflayer-pathfinder').pathfinder)
     bot.loadPlugin(require('mineflayer-armor-manager'))
 
     bot.once('spawn', () => {
       try { this._onSpawn(bot) } catch (e) { U.log('start: ' + (e.stack || e.message)) }
+      this.applyView() // zasięg serwera już znany
     })
     bot.on('playerLeft', (p) => {
       const owner = this.getCfg().bot.owner

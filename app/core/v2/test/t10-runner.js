@@ -65,15 +65,23 @@ cfg.server.host = 'mojserwer.pl'; cfg.bot.owner = 'Piotrek'; cfg.ai.bridgeDir = 
     stop()
     r._teardown()
   })
-  await T('zasięg widzenia: 12/8/6 chunków, zła wartość = 12, zmiana w locie bez ponownego łączenia', () => {
+  await T('zasięg widzenia: 4–32 chunki albo „jak serwer”, nigdy więcej niż serwer, zmiana w locie bez ponownego łączenia', () => {
     const r2 = new BotRunner(() => cfg, { dataDir: tmp })
     const sent = []
     r2.bot = { entity: {}, settings: { viewDistance: 12 }, setSettings (o) { sent.push(o.viewDistance); Object.assign(this.settings, o) } }
-    for (const [v, want] of [[undefined, 12], [8, 8], ['6', 6], [5, 12], [64, 12]]) { cfg.server.viewDistance = v; assert.strictEqual(r2._view(), want, String(v)) }
-    cfg.server.viewDistance = 6; r2.applyView(); r2.applyView()
-    cfg.server.viewDistance = 12; r2.applyView()
-    assert.deepStrictEqual(sent, [6, 12], 'wysłane tylko przy zmianie')
+    // przed wejściem (zasięg serwera nieznany): wybrany; „jak serwer” prosi o 32; zła wartość = 12
+    for (const [v, want] of [[undefined, 12], [8, 8], ['6', 6], [20, 20], [0, 32], [5, 12], [64, 12]]) { cfg.server.viewDistance = v; assert.strictEqual(r2._view(), want, String(v)) }
+    r2._serverView = 16 // serwer: view-distance=16
+    for (const [v, want] of [[20, 16], [32, 16], [16, 16], [12, 12], [4, 4], [0, 16]]) { cfg.server.viewDistance = v; assert.strictEqual(r2._view(), want, 'serwer 16, wybrane ' + v) }
+    cfg.server.viewDistance = 20
+    assert.deepStrictEqual(r2.viewInfo(), { chosen: 20, server: 16, used: 16 })
+    r2.applyView(); r2.applyView()
+    cfg.server.viewDistance = 6; r2.applyView()
+    assert.deepStrictEqual(sent, [16, 6], 'wysłane tylko przy zmianie, 20 przycięte do 16')
+    r2._serverView = 10; cfg.server.viewDistance = 0; r2.applyView() // serwer zmienił zasięg, bot „jak serwer”
+    assert.strictEqual(sent[sent.length - 1], 10)
     r2.bot = null; r2.applyView() // bez bota – nic się nie dzieje
+    cfg.server.viewDistance = 12
     r2.dispose()
   })
   r.dispose()

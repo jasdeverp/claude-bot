@@ -5,11 +5,15 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: poprawka
-wersja: 3.3.1
+wersja: 3.3.2
 
-# Co nowego – Craftmate 3.3.1 (kanał jasdeverp, autor: Jaś)
-- Numer kanału jasdeverp równa się z main: po 3.0.8 jest 3.3.1 (w środku to samo co 3.0.8 – Craftmate 3.3.0 z main
-  i ulepszenia Jasia niżej). Kolejne wersje kanału: 3.3.2, 3.3.3…
+# Co nowego – Craftmate 3.3.2 (kanał jasdeverp, autor: Jaś)
+- Zasięg widzenia bota: więcej wyborów – 4, 6, 8, 10, 12 (domyślnie), 16, 20, 24, 32 chunki albo „jak serwer”
+- Bot nigdy nie prosi o więcej, niż pozwala serwer: np. ustawione 20, a serwer ma 16 → bot sam bierze 16
+  (sprawdzone na serwerze 26.1.2 z zasięgiem 10: ustawione 20 i 12 → 10). Gdy serwer zmieni zasięg w trakcie gry, bot też
+- Pod ustawieniem widać, ile chunków bot naprawdę ma teraz i na ile pozwala serwer
+
+# Wcześniej – Craftmate 3.3.1: numer kanału jasdeverp jak w main (to samo co 3.0.8)
 
 # Wcześniej – zasięg widzenia bota (kanał jasdeverp, autor: Jaś)
 - Serwer → „Zasięg widzenia bota”: daleko 12 chunków (domyślnie, jak dotąd), średnio 8, blisko 6. Mniej chunków = mniej
