@@ -39,6 +39,17 @@ Zrobione w 2.1.0 (12.12): punkty 1–5 poniżej (testy: t11-tools.js, t10-runner
    (wróciło zwykłe rozpoznawanie Mineflayera). Zanim wróci: sprawdzić, jaki format czatu wysyła serwer (wtyczka/mod czatu?),
    zapisać kilka prawdziwych wiadomości do testu i dopiero wtedy filtrować.
 
+## Lista z 19.12 (kanał jasdeverp – po optymalizacji akcji)
+1. **Zasięg widzenia bota jako ustawienie** – bot prosi serwer o 12 chunków (domyślnie w Mineflayerze), serwer daje swoje
+   (zwykle 10). Mniej chunków = dużo mniej RAM i CPU przy chodzeniu, ale radar szuka materiałów tylko do granicy
+   wczytanego świata (do 160 bloków). Pomysł: „Mam mniej zasobów” → zasięg 6–8 (`createBot({ viewDistance })` w runner.js),
+   z tłumaczeniem w 4 językach.
+2. **Ścinanie drzew w teście wydajności** – na lokalnym serwerze 26.1.2 (świat z ziarnem, start na liściach drzewa / w górach)
+   bot w 90 s nie zebrał ani jednej kłody („drzewo …: nie dosięgam kłód”) – tak samo przed i po optymalizacji.
+   Sprawdzić `collect` w jobs.js / actions.js dla drzew na zboczach i wysokich lasów.
+3. **Wygląd aplikacji a GPU** – pasek „Zapisz” i dolny pasek mają `backdrop-filter: blur()` zawsze (style.css),
+   nie tylko w stylu „szkło”; przy przewijaniu długich zakładek to praca dla karty graficznej. Do sprawdzenia w Electronie.
+
 ## Zasady pracy (Piotrek)
 - Patrz na problem całościowo: „napraw A” = napraw PRZYCZYNĘ, żeby znikł każdy błąd z tej samej przyczyny,
   także taki, który objawia się inaczej – nie pojedynczy przypadek.

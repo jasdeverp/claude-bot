@@ -3,10 +3,22 @@
 #   aktualizacja  → np. 2.5.2 → 2.6.0   (nowe funkcje)
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
-rodzaj: aktualizacja
-wersja: 3.3.0
+kanal: jasdeverp
+rodzaj: poprawka
 
-# Co nowego – Craftmate 3.3.0
+# Co nowego – optymalizacja w akcjach (kanał jasdeverp, autor: Jaś)
+Pomiar na prawdziwym serwerze 26.1.2 (lokalnie, Apple Silicon, po 2 przebiegi przed i po):
+- Szukanie drogi zużywa o połowę mniej CPU: przy powrocie z daleka 80% → 38% rdzenia, przy ścinaniu drzew 78% → 34%,
+  w walce 31% → 8%. Bot sprawdzał każdy krok trasy, budując pełny blok (biom, światło); teraz bierze gotowy szablon
+  stanu bloku prosto z chunka (2–3× szybciej, ten sam wynik – pilnuje tego test) i liczy trasę najwyżej 15 ms na tick
+- Mniej zacięć: w akcjach przerwy w pracy bota (p99) ~50 ms → ~25 ms, więc ruch i walka są płynniejsze
+- Mniej RAM: ok. 20–25% (RSS ~220 MB → ~165 MB). Bot nie przechowuje już światła bloków (nigdzie go nie używał)
+- Migawki świata kompresowane w tle i szybciej; chunk widziany w ostatnich 10 min nie jest kopiowany od nowa;
+  spis znanych chunków zapisuje się co 30 s zamiast co 3 s
+- Fizyka nie wczytuje już danych gry od nowa 20 razy na sekundę
+- Postój bez zmian (już po 3.3.0 był lekki: ~0,65% rdzenia)
+
+# Wcześniej – Craftmate 3.3.0
 Optymalizacja – autor: jasdeverp (Jaś), PR #9. Dzięki!
 - Bot w spoczynku zużywa ok. 59% mniej CPU (pomiar na Apple Silicon, szczegóły w WYNIKI-3.3.md): jeden wspólny tick
   fizyki dla ruchu, walki i odruchów, mózg sprawdza rzadziej, gdy jest spokojnie, a most do Claude reaguje na pliki od razu

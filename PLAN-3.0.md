@@ -85,6 +85,7 @@ Każda wersja 2.x dokłada 1–2 kawałki przyszłego jądra, za przełącznikie
 ## Kanał Jasia (jasdeverp) – zadania dla niego
 - **Aplikacja ChatGPT jako myślenie bota**: ChatGPT ma przeanalizować, jak działa „Aplikacja Claude” (folder-most `~/CraftmateBridge`, skrypt `most.py`, pętla czekaj → odpowiedz, kod w `app/core/bridge.js` i `app/core/bridge/`) i zrobić odpowiednik dla aplikacji ChatGPT na Maca (ChatGPT Desktop) – jeśli ChatGPT Desktop umie czytać/pisać pliki albo uruchamiać polecenia w pętli. Najpierw sprawdzić, czy to w ogóle możliwe; jeśli nie – napisać dlaczego i co by było potrzebne.
 - Tryb ChatGPT (Codex) był na kanale Jasia; w 2.9.0 (main) usunięty – umiał tylko podgląd i czat, nie sterował botem.
+- ✅ **Wydajność w akcjach (po 3.3.0)**: szybkie sprawdzanie bloków dla szukania drogi (szablony stanów, test porównuje z biblioteką), 15 ms szukania na tick, bez światła bloków w pamięci, migawki świata w tle. Wynik: CPU w ruchu/pracy/walce o połowę i więcej mniej, RAM −20–25%. Pomiar na lokalnym serwerze 26.1.2.
 - Numeracja: Jaś może przeskoczyć od razu na **3.0** (w WYDANIE.txt jednorazowo linijka `wersja: 3.0.0`), żeby numery kanałów szły równo z planem.
 
 ## Zebrane 13–14.12 (testy Piotrka) – do 3.0
