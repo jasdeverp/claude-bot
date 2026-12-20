@@ -366,6 +366,13 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     assert(/głód 20\/20, życie 4\/20/.test(r.say), r.say)
     bot.health = 20
   })
+  await T('3.4.0 (#32): „jedz” przy pełnym głodzie → „Jestem najedzony”, bez błędu „Food is full”', async () => {
+    inv.clear(); give('bread', 5); bot.food = 20; bot.health = 20
+    bot.consume = async () => { throw new Error('Food is full') }
+    const r = await c.JOBS.eat.run(c, Object.assign(job('eat'), { args: { urgent: true } }), U.signal())
+    assert(r.ok && /najedzony/.test(r.say), JSON.stringify(r))
+    assert.strictEqual(inv.get('bread'), 5)
+  })
   await T('style domów: 4 style, żaden blok nie wisi, sufit (pierwsza warstwa dachu) pełny i równy', () => {
     const { styledBlueprint, STYLES } = require('../lib/build')
     for (const st of Object.keys(STYLES)) for (const [W, D] of [[5, 5], [7, 6], [9, 7]]) {
@@ -396,6 +403,22 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     c.combat.tick()
     assert.strictEqual(hits, 1, 'uderza, gdy ma czas')
     c.combat.stop(); delete bot.entities[941]; bot.setControlState = () => {}
+  })
+  await T('3.4.0 (#33 #34): pościg z bezpiecznymi ruchami (bez kopania); ucieczka do bazy nie prowadzi obok wroga', () => {
+    bot.entity.position = new Vec3(0.5, 64, -10.5)
+    const set = []; const sm = bot.pathfinder.setMovements; bot.pathfinder.setMovements = (m) => { set.push(m); return sm.call(bot.pathfinder, m) }
+    bot.pathfinder.setMovements(c.move.moves.work) // poprzednie zadanie miało zgodę na kopanie
+    try {
+      const z = zombie(942, 0.5, -20.5); c.combat.engage(z, 'test'); c.combat.tick()
+      assert.strictEqual(set[set.length - 1], c.move.moves.safe, 'pościg bez kopania')
+      assert.strictEqual(c.move.moves.safe.canDig, false)
+      c.combat.stop(); delete bot.entities[942]
+    } finally { bot.pathfinder.setMovements = sm; bot.pathfinder.setGoal(null) }
+    const V = (x, z) => new Vec3(x, 64, z); const away = c.instinct.awayFrom
+    assert.strictEqual(away(V(0, 0), V(100, 0), V(3, 0)), false, 'creeper między botem a bazą')
+    assert.strictEqual(away(V(0, 0), V(-100, 0), V(3, 0)), true, 'baza za plecami')
+    assert.strictEqual(away(V(0, 0), V(0, 100), V(3, 5)), false, 'wróg tuż przy drodze do bazy')
+    assert.strictEqual(away(V(0, 0), V(0, 100), V(10, 5)), true, 'wróg daleko od drogi do bazy')
   })
   await T('drzwi: otwarte przez bota zamyka za sobą, nawet gdy właściciel stoi obok (nie w progu)', async () => {
     const d0 = new Vec3(-10, 64, -10)

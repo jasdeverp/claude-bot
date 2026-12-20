@@ -334,10 +334,14 @@ function createBuildJob () {
         if (r.noPerm) { if (!ctx._cmdPermSaid) ctx.chat.say('Nie mam uprawnień do komend (OP) – buduję normalnie.', { to: job.for }); ctx._cmdPermSaid = true }
         else { cp.cleared = true; cp.filled = true; cp.table = cp.chest = true; cp.found = 'cobblestone'; brain.step('sprawdzam każdy blok po komendach') }
       }
-      const want = (m) => m === 'FOUND' && pal.id === 'jednolity' ? (act.count('cobblestone') >= 4 || cp.found === 'cobblestone' ? 'cobblestone' : W + '_planks') : pal[m] || null
+      // 3.4.0 (#31): okno z takiego szkła, jakie bot ma (szkło, szyby, barwione) – wcześniej „mam szkło” liczyło szyby,
+      // a stawiać chciał tylko zwykłe „glass”, więc dom nigdy nie był gotowy. Butelka (glass_bottle) to nie szkło.
+      const GLASS_RE = /^(\w+_)?glass(_pane)?$/
+      const glassItem = () => free || act.count(pal.GLASS) > 0 ? pal.GLASS : ((act.findItem(GLASS_RE) || {}).name || pal.GLASS)
+      const want = (m) => m === 'FOUND' && pal.id === 'jednolity' ? (act.count('cobblestone') >= 4 || cp.found === 'cobblestone' ? 'cobblestone' : W + '_planks') : m === 'GLASS' ? glassItem() : pal[m] || null
       // gotowe = właściwy blok I właściwy stan (schody odwrócone w złą stronę to nie dach)
-      const isDone = (b, item, st) => { const x = bot.blockAt(U.v(b)); return x && (x.name === item || (/glass/.test(item) && /glass/.test(x.name))) && act.stateOk(x, st) }
-      const hasGlass = () => free || act.count(/glass/) > 0
+      const isDone = (b, item, st) => { const x = bot.blockAt(U.v(b)); return x && (x.name === item || (GLASS_RE.test(item) && GLASS_RE.test(x.name))) && act.stateOk(x, st) }
+      const hasGlass = () => free || act.count(GLASS_RE) > 0
       const todo = () => plan.blocks.filter(b => { const it = want(b.m); if (b.m === 'GLASS' && !hasGlass()) return false; return !isDone(O.offset(...b.p), it, b.s) })
 
       // --- materiały (liczone tylko na BRAKI) ---

@@ -1008,7 +1008,9 @@ function createActions (ctx) {
       if (c) { const r = await A.take(sig, { pos: c.chest, item: c.item, count: 8 }); if (r.ok) return A.eat(sig, Object.assign({}, a, { noChest: true })) }
     }
     const f = foods[0]; if (!f) return fail('nie mam nic do jedzenia (ani w znanych skrzyniach)', { blocked: { kind: 'food' } })
-    if (bot.food >= 20 && !(a && a.urgent)) return { ok: true, already: true }
+    // 3.4.0 (#32): przy pełnym głodzie gra nie da zjeść zwykłego jedzenia („Food is full”) – tylko złote jabłko i chorus;
+    // „jedz” przy pełnym pasku = „jestem najedzony”, nie błąd. Złote jabłko na pełnym głodzie tylko pilnie i bez pełnego życia.
+    if (bot.food >= 20 && !(a && a.urgent && bot.health < 20 && /^(enchanted_)?golden_apple$|^chorus_fruit$/.test(f.name))) return { ok: true, already: true }
     // lepsza opcja domyślnie: surowe mięso/ryba/ziemniak → najpierw upiecz (2–3× więcej najedzenia), chyba że głód pilny
     const cooked = RAW_COOK[f.name]
     if (cooked && !(a && a.urgent) && bot.food > 6 && !(a && a.noCook) && (A.count(/^(coal|charcoal)$/) || A.count(/_planks$/) >= 2 || A.count(/_log$|_stem$/))) {

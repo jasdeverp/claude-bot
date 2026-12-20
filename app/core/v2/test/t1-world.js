@@ -130,6 +130,15 @@ T('pathfinding NIE przebija ściany domu nawet z kopaniem', () => {
   assert(!res.path.some(p => (p.toBreak || []).some(b => W.isProtected(b))), 'nie kopie chronionych')
   assert.notStrictEqual(res.status, 'success')
 })
+T('3.4.0 (#35): niezmieniony chunk odświeża „widziany” w spisie – pomijanie świeżych chunków działa też po 10 min', () => {
+  assert(W.snapshotNow(1, 1))
+  const known = store.get('znane', () => ({ cols: {} }))
+  const k = Object.keys(known.cols).find(x => x.endsWith('/1,1'))
+  assert(k, 'kolumna w spisie: ' + Object.keys(known.cols).join(' '))
+  known.cols[k].seen = Date.now() - 20 * 60000
+  assert(W.snapshotNow(1, 1)) // bez zmian
+  assert(Date.now() - known.cols[k].seen < 5000, 'odświeżone')
+})
 M.dispose(); W.stop(); store.stop()
 console.log(`\n${ok} testów OK`)
 setTimeout(() => process.exit(), 100)

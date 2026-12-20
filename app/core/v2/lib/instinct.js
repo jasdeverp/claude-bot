@@ -41,13 +41,24 @@ function createInstinct (ctx) {
     const g = bot.inventory.items().find(i => /golden_apple/.test(i.name)); if (!g) return false
     try { await bot.equip(g, 'hand'); await bot.consume(); return true } catch (e) { return false }
   }
+  // 3.4.0 (#34): do bazy tylko wtedy, gdy droga nie prowadzi obok wroga – kierunek do bazy „od wroga” (kąt > 90°)
+  // albo wróg na tyle z boku, że prosta do bazy mija go o co najmniej 6 bloków. Inaczej uciekamy od wroga.
+  I.awayFrom = (me, to, foe) => {
+    const ax = to.x - me.x, az = to.z - me.z, bx = foe.x - me.x, bz = foe.z - me.z
+    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz)
+    if (lb < 0.5) return false // wróg nad/pod nami – nie wiadomo, gdzie „od niego”
+    if (la < 0.5) return true
+    const cos = (ax * bx + az * bz) / (la * lb)
+    return cos <= 0 || lb * Math.sqrt(Math.max(0, 1 - cos * cos)) >= 6
+  }
+  const nearest = (list) => list.slice().sort((a, b) => a.position.distanceTo(bot.entity.position) - b.position.distanceTo(bot.entity.position))[0]
   async function flee (sig, from, ms) {
     if (U.flag('danger')) await move.clearDanger(sig, 1) // krzaki malin przy nogach – zanim zaczną ranić w ucieczce
     const base = world.base()
     const me = bot.entity.position
-    if (base && base.distanceTo(me) > 8 && (!from || base.distanceTo(from.position) > 10)) bot.pathfinder.setGoal(new goals.GoalNear(base.x, base.y, base.z, 2))
+    bot.pathfinder.setMovements(move.moves.safe) // przed celem: zmiana ruchów po ustawieniu celu kasuje wyliczoną trasę
+    if (base && base.distanceTo(me) > 8 && (!from || (base.distanceTo(from.position) > 10 && I.awayFrom(me, base, from.position)))) bot.pathfinder.setGoal(new goals.GoalNear(base.x, base.y, base.z, 2))
     else if (from) bot.pathfinder.setGoal(new goals.GoalInvert(new goals.GoalFollow(from, 14)), true)
-    bot.pathfinder.setMovements(move.moves.safe)
     const t0 = Date.now()
     try { while (Date.now() - t0 < ms && !sig.aborted) { if (from && (!from.isValid || from.position.distanceTo(bot.entity.position) > 16)) break; await U.sleep(200) } } finally { bot.pathfinder.setGoal(null); bot.clearControlStates() }
   }
@@ -211,7 +222,7 @@ function createInstinct (ctx) {
     // 5) mało HP przy wrogach / gwałtowna utrata HP
     if (foes.length && (bot.health <= 6 || (hpDrop() >= 6 && bot.health <= 12)) && !cool('uciekam', 4000) && !(cur && cur.kind === 'uciekam')) {
       I.last.uciekam = Date.now()
-      return { kind: 'uciekam', urgent: true, label: `uciekam (mam ${Math.ceil(bot.health)} HP)`, run: async (sig) => { eatGapple(); await flee(sig, foes[0], 6000) } }
+      return { kind: 'uciekam', urgent: true, label: `uciekam (mam ${Math.ceil(bot.health)} HP)`, run: async (sig) => { eatGapple(); await flee(sig, nearest(foes), 6000) } }
     }
     // 6) walka: wróg przy mnie albo przy Piotrku
     if (cur && cur.kind === 'walka') return null

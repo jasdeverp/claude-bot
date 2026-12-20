@@ -130,6 +130,8 @@ function createWorld (bot, store, opts) {
     if (previous && previous.minY === minY && previous.height === height &&
         Buffer.from(previous.data.buffer).equals(Buffer.from(packed.buffer))) {
       previous.seen = seen
+      // 3.4.0 (#35): pomijanie świeżych chunków (onColLoad) patrzy na known.cols – bez tego po 10 min znowu pełne zdjęcia
+      if (known.cols[k]) { known.cols[k].seen = seen; markKnown() }
       return true
     }
     colCache.set(k, { seen, minY, height, data: packed }); trimCache()

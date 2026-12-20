@@ -83,7 +83,8 @@ function createCore (bot, store, o) {
     ownerInDanger: () => false, critsEnabled: () => true, hasWeapon: c.hasWeapon, dangerAt: (p) => c.move.danger(p),
     selfDefense: () => (c.settings().behavior || {}).selfDefense !== false,
     onPlayerHit: (name, what, ent) => onPlayerHit(c, name, what, ent),
-    retreatFrom: (e) => { bot.pathfinder.setGoal(new c.move.goals.GoalInvert(new c.move.goals.GoalFollow(e, 10)), true) },
+    safeMoves: () => c.move.moves.safe,
+    retreatFrom: (e) => { bot.pathfinder.setMovements(c.move.moves.safe); bot.pathfinder.setGoal(new c.move.goals.GoalInvert(new c.move.goals.GoalFollow(e, 10)), true) },
     equipGear: (item) => {
       const equip = () => bot.equip(item, 'off-hand')
       if (c.dead) return

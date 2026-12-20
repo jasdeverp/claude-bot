@@ -82,6 +82,7 @@ J.eat = {
     for (let n = 0; r.ok && n < 6 && bot().food < want; n++) { const more = await ctx.act.eat(sig, { urgent: job.args.urgent, noChest: true }); if (!more.ok) break }
     if (!r.ok) return r
     const st = `głód ${bot().food}/20, życie ${Math.round(bot().health)}/20`
+    if (r.already) return { ok: true, say: job.by === 'bot-local' ? `Jestem najedzony (${st}).` : null, result: { food: bot().food, hp: Math.round(bot().health) } }
     return { ok: true, say: job.by === 'bot-local' ? 'Zjadłem ' + (r.ate || '') + ' (' + st + ').' : null, result: { food: bot().food, hp: Math.round(bot().health) } }
   }
 }

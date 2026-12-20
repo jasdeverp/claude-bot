@@ -309,6 +309,9 @@ function createCombat (bot, ctx) {
   function approach (e, d) {
     bot.setControlState('back', false)
     if (ctx.getGoalKind() !== 'combat' || !bot.pathfinder.goal) {
+      // 3.4.0 (#33): pościg zawsze z bezpiecznymi zasadami ruchu (bez kopania i wież, z ochroną budowli) –
+      // wcześniej brał te, które zostały po poprzednim zadaniu, a zaraz po wejściu domyślne z biblioteki (kopią ściany)
+      if (ctx.safeMoves) bot.pathfinder.setMovements(ctx.safeMoves())
       bot.pathfinder.setGoal(new goals.GoalFollow(e, 2), true)
       ctx.setGoalKind('combat')
     }
