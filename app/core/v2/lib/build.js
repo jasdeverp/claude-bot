@@ -338,7 +338,8 @@ function createBuildJob () {
       // a stawiać chciał tylko zwykłe „glass”, więc dom nigdy nie był gotowy. Butelka (glass_bottle) to nie szkło.
       const GLASS_RE = /^(\w+_)?glass(_pane)?$/
       const glassItem = () => free || act.count(pal.GLASS) > 0 ? pal.GLASS : ((act.findItem(GLASS_RE) || {}).name || pal.GLASS)
-      const want = (m) => m === 'FOUND' && pal.id === 'jednolity' ? (act.count('cobblestone') >= 4 || cp.found === 'cobblestone' ? 'cobblestone' : W + '_planks') : m === 'GLASS' ? glassItem() : pal[m] || null
+      // 3.4.1 (#57): fundament raz wybrany (cp.found) zostaje – wcześniej cel skakał bruk ↔ deski razem z liczbą bruku w plecaku
+      const want = (m) => m === 'FOUND' && pal.id === 'jednolity' ? ((cp.found ? cp.found === 'cobblestone' : act.count('cobblestone') >= 4) ? 'cobblestone' : W + '_planks') : m === 'GLASS' ? glassItem() : pal[m] || null
       // gotowe = właściwy blok I właściwy stan (schody odwrócone w złą stronę to nie dach)
       const isDone = (b, item, st) => { const x = bot.blockAt(U.v(b)); return x && (x.name === item || (GLASS_RE.test(item) && GLASS_RE.test(x.name))) && act.stateOk(x, st) }
       const hasGlass = () => free || act.count(GLASS_RE) > 0

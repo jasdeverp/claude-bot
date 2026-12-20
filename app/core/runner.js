@@ -315,7 +315,8 @@ class BotRunner extends EventEmitter {
     if (!cfg.server.host) return
     const s = await this._ping(cfg.server.host, cfg.server.port)
     this.emit('server', s)
-    const ownerOn = s.online && cfg.bot.owner && s.players.includes(cfg.bot.owner)
+    const lc = (x) => String(x || '').toLowerCase() // 3.4.1 (#69): nick właściciela bez względu na wielkość liter
+    const ownerOn = s.online && cfg.bot.owner && s.players.some(p => lc(p) === lc(cfg.bot.owner))
     if (!ownerOn) this._hold = false // właściciel wyszedł – przy następnym wejściu bot znowu dołączy
     if (ownerOn && !this.bot && this.auto && !this._hold && this.state !== 'connecting') {
       U.log(`${cfg.bot.owner} jest na serwerze – dołączam.`)
@@ -384,13 +385,13 @@ class BotRunner extends EventEmitter {
     })
     bot.on('playerLeft', (p) => {
       const owner = this.getCfg().bot.owner
-      if (!this.auto || !owner || p.username !== owner) return
+      if (!this.auto || !owner || String(p.username).toLowerCase() !== owner.toLowerCase()) return
       clearTimeout(this._ownerGoneTimer)
       this._ownerGoneTimer = setTimeout(() => {
-        if (!bot.players[owner]) { U.log('Właściciel wyszedł – wychodzę.'); this.wanted = false; this._disconnect('właściciel wyszedł') }
+        if (!Object.keys(bot.players).some(n => n.toLowerCase() === owner.toLowerCase())) { U.log('Właściciel wyszedł – wychodzę.'); this.wanted = false; this._disconnect('właściciel wyszedł') }
       }, OWNER_GONE_MS)
     })
-    bot.on('playerJoined', (p) => { if (p.username === this.getCfg().bot.owner) clearTimeout(this._ownerGoneTimer) })
+    bot.on('playerJoined', (p) => { if (String(p.username).toLowerCase() === String(this.getCfg().bot.owner || '').toLowerCase()) clearTimeout(this._ownerGoneTimer) })
     bot.on('chat', (username, message) => { if (username !== bot.username) this.emit('chat', { username, message }) })
     bot.on('whisper', (username, message) => this.emit('chat', { username, message: '(szept) ' + message }))
     bot.on('kicked', (reason) => {
@@ -440,7 +441,7 @@ class BotRunner extends EventEmitter {
     const migrated = migrateV1(this.store, U.BRIDGE)
     if (migrated.length) U.log('Przeniesiona stara pamięć: ' + migrated.join(', '))
     const CFG = { username: cfg.bot.username, leashFar: cfg.behavior.leashFar || 100, leashNear: cfg.behavior.leashNear || 60 }
-    if (cfg.behavior.idleWork === false) this.flags.idleWork = false
+    this.flags.idleWork = cfg.behavior.idleWork !== false // 3.4.1 (#71): także z powrotem na „tak” (wcześniej tylko wyłączało)
     const c = require('./v2/lib/core').createCore(bot, this.store, { CFG, flags: this.flags, settings: this.getCfg, exit: (code) => this._exit(code), devMode: this.devMode })
     c.appVersion = this.codeInfo ? this.codeInfo.version + (this.codeInfo.kind === 'patch' ? ' (poprawka)' : this.codeInfo.kind === 'dev' ? ' (tryb dewelopera)' : '') : null
     this.c = c

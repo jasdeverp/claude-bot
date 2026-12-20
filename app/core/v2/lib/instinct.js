@@ -254,7 +254,10 @@ function createInstinct (ctx) {
       return { kind: 'odwrót grupowy', urgent: true, label: `szukam wyjścia przed grupą (${crowd.length})`, run: retreatGroup }
     }
     // 5) mało HP przy wrogach / gwałtowna utrata HP
-    if (foes.length && (bot.health <= 6 || (hpDrop() >= 6 && bot.health <= 12)) && !cool('uciekam', 4000) && !(cur && cur.kind === 'uciekam')) {
+    // 3.4.1 (#65): próg jak w walce (≤ 8 HP i Piotrek nie jest w opałach) – wcześniej walka przy 7–8 HP od razu się
+    // poddawała, a odruch kończył się i kasował cofanie: bot stał przy zombie bez ciosów i bez odwrotu
+    const weakNow = bot.health <= 8 && !(ctx.ownerInDanger && ctx.ownerInDanger())
+    if (foes.length && (bot.health <= 6 || weakNow || (hpDrop() >= 6 && bot.health <= 12)) && !cool('uciekam', 4000) && !(cur && cur.kind === 'uciekam')) {
       I.last.uciekam = Date.now()
       return { kind: 'uciekam', urgent: true, label: `uciekam (mam ${Math.ceil(bot.health)} HP)`, run: async (sig) => { eatGapple(); await flee(sig, nearest(foes), 6000) } }
     }
@@ -264,7 +267,7 @@ function createInstinct (ctx) {
     const own = ctx.ownerEntity()
     const target = combat.pickTarget(own, 7)
     if (target && !cool('walka', 1000)) {
-      if (!combat.canTake(crowd.length)) return null
+      if (!combat.canTake(crowd.length) || weakNow) return null
       return { kind: 'walka', label: 'walczę z ' + target.name, run: async (sig) => {
         combat.engage(target, 'defend')
         const t0 = Date.now()

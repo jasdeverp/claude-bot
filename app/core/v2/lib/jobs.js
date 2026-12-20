@@ -46,9 +46,20 @@ J.wait = {
 
 // ---------- chodzenie ----------
 J.goto = {
-  label: (a) => 'idę ' + (a.name ? 'do: ' + a.name : 'na ' + U.fmt(U.v(a.pos))),
+  label: (a) => 'idę ' + (a.name ? 'do: ' + a.name : a.pos ? 'na ' + U.fmt(U.v(a.pos)) : 'nie wiem dokąd'),
   run: async (ctx, job, sig) => {
-    const r = await ctx.act.goto(sig, { pos: job.args.pos, range: job.args.range }, job)
+    // 3.4.1 (#67): AI podaje samą nazwę miejsca ({name: 'baza'}) – szukamy jej w pamięci, zamiast iść do „null”
+    let pos = job.args.pos
+    if (!pos && job.args.name) {
+      const n = String(job.args.name).toLowerCase().trim()
+      const b = /^(baz[aęy]|dom|home|base)$/.test(n) ? ctx.world.base() : null
+      const p = b ? { pos: U.arr(b) } : ctx.world.place(n)
+      if (p && p.ask) return { ok: false, why: p.ask }
+      if (!p || !p.pos) return { ok: false, why: 'nie znam miejsca: ' + job.args.name }
+      pos = p.pos
+    }
+    if (!pos) return { ok: false, why: 'nie wiem, dokąd iść (brak pozycji)' }
+    const r = await ctx.act.goto(sig, { pos, range: job.args.range }, job)
     return r.ok ? { ok: true, say: job.args.quiet ? null : 'Jestem' + (job.args.name ? ' przy: ' + job.args.name : '') + '.' } : r
   }
 }
@@ -313,6 +324,8 @@ J.collect = {
         await move.goto(sig, [Math.round(me.x + Math.cos(ang) * dist), Math.floor(me.y), Math.round(me.z + Math.sin(ang) * dist)], 8)
         continue
       }
+      // 3.4.1 (#55): pełny plecak – kłody zostałyby na ziemi, a bot ścinałby drzewa bez końca
+      if (!act.roomFor(/_log$|_stem$/)) return { ok: false, why: `pełny plecak – mam ${got()}/${want} drewna; zrób miejsce albo powiedz „schowaj rzeczy”` }
       const r = await chopTree(ctx, job, sig, tree)
       // 3.4.0 (#17): nie wszedł na skarpę do tego drzewa → inne drzewa wysoko nad nim też odpuszcza (szuka dalej, na równym)
       if (!r.ok) { job.cp.bad.push(U.key(tree.base)); U.log('drzewo ' + U.fmt(tree.base) + ': ' + r.why); if (tree.base.y - Math.floor(bot.entity.position.y) > 4) { job.cp.highFail = (job.cp.highFail || 0) + 1; job.cp.bad.push('las:' + (tree.base.x >> 4) + ',' + (tree.base.z >> 4)) } } else misses = 0
@@ -335,7 +348,7 @@ function pickTree (ctx, job) {
   for (const p of logs) {
     const b = bot.blockAt(p); if (!b) continue
     const below = bot.blockAt(p.offset(0, -1, 0))
-    if (!below || !/^(dirt|grass_block|podzol|coarse_dirt|rooted_dirt|mycelium|moss_block|mud|muddy_mangrove_roots|snow_block)$/.test(below.name)) continue // tylko pień przy ziemi
+    if (!below || !/^(dirt|grass_block|podzol|coarse_dirt|rooted_dirt|mycelium|moss_block|mud|muddy_mangrove_roots|mangrove_roots|snow_block|crimson_nylium|warped_nylium|netherrack|pale_moss_block)$/.test(below.name)) continue // tylko pień przy ziemi (3.4.1 #61: Nether, namorzyny)
     if (world.isProtected(p, b.name)) continue
     if (job.cp.bad.includes(U.key(p))) continue
     const sp = b.name.replace(/_(log|stem)$/, '')
@@ -461,7 +474,7 @@ async function removeScaffold (ctx, job, sig) {
 }
 
 // ---------- SCHRONIENIE NA NOC: słaby (bez broni i zbroi) i bez łóżka – jak gracz: do domu albo budka 1×1 do rana ----------
-// schronienie bez niczego: dół 1×2 w naturalnym gruncie (ściany z ziemi/kamienia dookoła), otwór zamknięty wykopanym blokiem
+// schronienie bez niczego: dół 1×3 w naturalnym gruncie (ściany z ziemi/kamienia dookoła), otwór zamknięty wykopanym blokiem
 const SOFT = /^(dirt|grass_block|coarse_dirt|podzol|rooted_dirt|mud|sand|red_sand|gravel|clay|snow_block)$/
 const ROCK = /^(stone|deepslate|andesite|diorite|granite|tuff)$/
 async function digIn (ctx, job, sig) {
@@ -469,16 +482,18 @@ async function digIn (ctx, job, sig) {
   const p = bot.entity.position.floored()
   const at = (q) => bot.blockAt(q)
   const solid = (q) => { const b = at(q); return !!b && b.boundingBox === 'block' && !/lava|water/.test(b.name) }
-  const holes = [p.offset(0, -1, 0), p.offset(0, -2, 0)]
+  // 3.4.1 (#58): 3 bloki w dół – bot stoi na dnie (nogi p−3, głowa p−2), a otwór p−1 ma ziemię po bokach, więc jest
+  // się czego zaczepić. Wcześniej (2 w dół) blok szedł w miejsce głowy, a na poziomie gruntu nie ma podparcia.
+  const holes = [p.offset(0, -1, 0), p.offset(0, -2, 0), p.offset(0, -3, 0)]
   const sidesOk = holes.every(h => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => solid(h.offset(dx, 0, dz))))
   const pick = !!act.findItem(/_pickaxe$/) // kamień tylko z kilofem (bez niego bot utknąłby w połowie dołu)
-  if (!holes.every(h => { const b = at(h); return b && (SOFT.test(b.name) || (pick && ROCK.test(b.name))) }) || !solid(p.offset(0, -3, 0)) || !sidesOk) return false
+  if (!holes.every(h => { const b = at(h); return b && (SOFT.test(b.name) || (pick && ROCK.test(b.name))) }) || !solid(p.offset(0, -4, 0)) || !sidesOk) return false
   ctx.brain.step('wkopuję się w ziemię na noc')
   for (const h of holes) { U.check(sig); const r = await act.dig(sig, { pos: U.arr(h), grants: { digDown: true } }, Object.assign({}, job, { grants: { digDown: true } })).catch(e => ({ ok: false, why: e.message })); if (!r.ok) { U.log('wkopanie: ' + r.why); return false } }
   await U.wait(sig, 700) // spadnij na dno
   const item = act.findItem(/^(dirt|cobblestone|cobbled_deepslate|sand|red_sand|gravel|andesite|diorite|granite|tuff|netherrack)$/)
   if (!item) return false
-  const top = p.offset(0, -1, 0) // otwór nad głową (bot stoi 2 niżej)
+  const top = p.offset(0, -1, 0) // otwór nad głową (bot stoi 3 niżej)
   await act.place(sig, { pos: U.arr(top), item: item.name, tag: 'temp' }, job).catch(() => {})
   return solid(top)
 }

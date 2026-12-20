@@ -58,9 +58,12 @@ function setup (env) {
     const conn = (x) => JSON.stringify([{ ...x.server, viewDistance: 0 }, x.bot.username, x.bot.auth]) // zasięg widzenia zmienia się bez ponownego łączenia
     const before = conn(S())
     const devBefore = !!S().app.devMode
+    const idle = () => (S().behavior || {}).idleWork !== false
+    const idleBefore = idle()
     env.saveSettings(s)
     runner._prepare()
     runner.applyView()
+    if (idle() !== idleBefore) runner.flags.idleWork = idle() // 3.4.1 (#71): od razu, bez ponownego łączenia
     runner.setAuto(!!S().app.autoJoin)
     if (devBefore !== !!S().app.devMode) setTimeout(() => env.setDevMode(!!S().app.devMode), 200)
     startWeb()

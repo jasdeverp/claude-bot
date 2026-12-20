@@ -31,8 +31,9 @@ function createCore (bot, store, o) {
   let lastCarried = null
   // właściciel: z ustawień aplikacji; gdy pusty – pierwszy gracz, którego bot zobaczy
   c.ownerName = () => {
-    const set = (c.settings().bot || {}).owner
-    if (set) { U.setOwner(set); return set }
+    let set = (c.settings().bot || {}).owner
+    // 3.4.1 (#69): w ustawieniach „piotrek”, w grze „Piotrek” – bierzemy nick tak, jak go pisze gra
+    if (set) { set = Object.keys(bot.players).find(n => n.toLowerCase() === set.toLowerCase()) || set; U.setOwner(set); return set }
     for (const n of Object.keys(bot.players)) if (n !== bot.username) { U.guessOwner(n); break }
     return U.owner() === 'właściciel' ? null : U.owner()
   }
@@ -53,7 +54,7 @@ function createCore (bot, store, o) {
   c.gameStage = () => gameStage(c)
   c.isNight = () => { const t = bot.time && bot.time.timeOfDay; return t != null && t > 12540 && t < 23460 }
   c.hasWeapon = () => bot.inventory.items().some(i => /_(sword|axe)$/.test(i.name))
-  c.nearestEntity = (name, r) => Object.values(bot.entities).filter(e => e !== bot.entity && (e.name === name || e.username === name) && e.position.distanceTo(bot.entity.position) < (r || 24)).sort((a, b) => a.position.distanceTo(bot.entity.position) - b.position.distanceTo(bot.entity.position))[0] || null
+  c.nearestEntity = (name, r) => !name ? null : Object.values(bot.entities).filter(e => e !== bot.entity && (e.name === name || e.username === name) && e.position.distanceTo(bot.entity.position) < (r || 24)).sort((a, b) => a.position.distanceTo(bot.entity.position) - b.position.distanceTo(bot.entity.position))[0] || null
 
   c.chat = createChat(bot, store, { settings: c.settings, owner: () => c.ownerName() })
   c.world = createWorld(bot, store, { ownerPos: c.ownerPos })
