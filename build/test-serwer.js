@@ -65,7 +65,9 @@ async function main () {
   ok('połączenie i spawn', spawned, spawned ? 'wersja ' + bot.version : errors.join('; '))
   if (!spawned) { srv.kill(); return finish(1) }
   await sleep(2000)
-  cmd('op ' + NAME); cmd('time set day'); await sleep(800)
+  // #18: na 26.1.x „spawn-monsters=false” w server.properties nie wyłącza potworów (gamerule spawn_monsters zostaje true),
+  // przez co slime losowo zabijał bota w scenariuszu z łóżkiem → gamerule wprost + sprzątnięcie tego, co już się pojawiło
+  cmd('op ' + NAME); cmd('time set day'); cmd('gamerule spawn_monsters false'); cmd('kill @e[type=!player]'); await sleep(800)
   const Vec3 = require('vec3').Vec3
   const me = bot.entity.position.floored()
 
@@ -181,6 +183,7 @@ async function main () {
       teleport(site)
       cmd(`give ${NAME} shears`)
       cmd(`give ${NAME} oak_planks 8`)
+      cmd('kill @e[type=slime]')
       for (let i = 0; i < 4; i++) cmd(`summon sheep ${at(site.offset(2 + i, 0, 1))} {NoAI:1b,Color:0b,Tags:["test-sheep"]}`)
       await sleep(800)
       core.flags.idleWork = true

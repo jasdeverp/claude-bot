@@ -84,7 +84,7 @@ jobs:
 
 
   wydanie:
-    needs: mac
+    needs: [mac, serwer] # #18: wydanie tylko, gdy bot przejdzie test na prawdziwym serwerze
     if: needs.mac.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -131,10 +131,9 @@ jobs:
 
   # 2.7: TEST NA PRAWDZIWYM SERWERZE – oficjalny serwer Minecraft w chmurze GitHuba, bot łączy się i sprawdza
   # kopanie (czas serwera), stawianie (czy nic nie przepada), dźwięki (syk creepera, wybuch) i źródło obrażeń.
-  # Nie blokuje wydania (continue-on-error) – raport do pobrania w zakładce Actions („test-serwer”).
+  # #18: blokuje wydanie (potwory wyłączone gamerule, test stabilny) – raport do pobrania w zakładce Actions („test-serwer”).
   serwer:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
