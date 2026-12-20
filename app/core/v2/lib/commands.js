@@ -27,12 +27,13 @@ function createCommands (ctx) {
   })
 
   // --- odpowiedzi na pytanie „na pewno?” ---
-  on(/^(tak|na pewno|pewnie|dawaj|tak,? (rób|zrób|rozwal|niszcz)\w*|potwierdzam)[.!]*$/iu, () => { const j = brain.answer(true); return j ? 'OK, robię: ' + j.label + '.' : false })
-  on(/^(nie|nie rób|anuluj|stop,? nie|jednak nie)[.!]*$/iu, () => { const j = brain.answer(false); return j ? 'OK, nie robię tego.' : false })
+  on(/^(tak|na pewno|pewnie|dawaj|tak,? (rób|zrób|rozwal|niszcz)\w*|potwierdzam)[.!]*$/iu, () => { const j = brain.answer(true, ctx._asker); return j ? 'OK, robię: ' + j.label + '.' : false })
+  on(/^(nie|nie rób|anuluj|stop,? nie|jednak nie)[.!]*$/iu, () => { const j = brain.answer(false, ctx._asker); return j ? 'OK, nie robię tego.' : false })
 
   // --- przerwij / tryby ---
   on(/^(stop|przesta[nń]|anuluj( wszystko)?|zostaw to|nie r[óo]b tego|koniec)(?![\p{L}\d])/iu, () => { const c = brain.cancel('all', 'stop od ' + (ctx._asker || U.owner())); return c.length ? 'Przerywam: ' + c.join(', ') + '.' : 'OK, nic nie robię — pilnuję bazy.' })
-  on(/^(chod[źz]|cho[ćc]|do mnie|za mn[ąa]|follow|id[źz] za mn[ąa])(?![\p{L}\d])/iu, () => { brain.add('follow', {}, L()); return 'Idę za tobą.' })
+  // 3.4.1 (#51): „chodź do/na <miejsce>” to miejsce, nie „idź za mną”; przeczenie („do mnie nie podchodź”) nie włącza chodzenia
+  on(/^(chod[źz]|cho[ćc]|do mnie|za mn[ąa]|follow|id[źz] za mn[ąa])(?![\p{L}\d])(?! (do|na) (?!mnie(?![\p{L}\d])))(?!.*(^|\s)nie(?![\p{L}\d]))/iu, () => { brain.add('follow', {}, L()); return 'Idę za tobą.' })
   on(/^(czekaj|st[óo]j|zosta[nń]( tu)?|wait|poczekaj)(?![\p{L}\d])/iu, () => { brain.add('wait', {}, L()); return 'Czekam tu.' })
   on(/^(r[óo]b swoje|wzn[óo]w|kontynuuj|wracaj do pracy|r[óo]b dalej|luz|ju[żz] starczy|starczy|swobodnie|mo[żz]esz i[śs][ćc])(?![\p{L}\d])/iu, () => {
     brain.cancel((j) => j.kind === 'follow' || j.kind === 'wait', 'rób swoje')
@@ -93,12 +94,12 @@ function createCommands (ctx) {
   on(/^(wracaj do bazy|do bazy|wr[óo][ćc] do bazy|id[źz] do bazy)(?![\p{L}\d])/iu, () => { const b = world.base(); if (!b) return 'Nie mam jeszcze bazy — powiedz „tu jest baza”.'; brain.add('goto', { pos: U.arr(b), range: 2, name: 'baza' }, L()); return 'Wracam do bazy.' })
   on(/^(zapami[ęe]taj|zapisz) miejsce (.+)$/iu, (m) => { world.setPlace(m[2].trim(), ownerSpot().floored()); return `Zapamiętałem miejsce „${m[2].trim()}”.` })
   on(/^(id[źz]|chod[źz]|wr[óo][ćc]) (do|na) (.+)$/iu, (m) => { const p = world.place(m[3]); if (!p) return false; if (p.ask) return p.ask; brain.add('goto', { pos: p.pos, range: 2, name: p.name }, L()); return 'Idę: ' + p.name + '.' })
-  on(/(tu|tutaj|to)( jest)? (twoje|dla ciebie) (łóżko|lozko)|^twoje (łóżko|lozko)/iu, () => {
+  on(/^(?!.*\?)(?:(tu|tutaj|to)( jest)? (twoje|dla ciebie) (łóżko|lozko)|twoje (łóżko|lozko))/iu, () => {
     const b = ctx.bot.findBlock({ matching: (x) => ctx.bot.isABed(x) && !world.isOwnerBed(x.position), maxDistance: 6, point: ownerSpot() })
     if (!b) return 'Nie widzę wolnego łóżka obok ciebie.'
     world.setBed('mine', b.position); return 'OK, to moje łóżko (' + U.fmt(b.position) + ').'
   })
-  on(/(tu|tutaj|to)( jest)? (moje) (łóżko|lozko)|^moje (łóżko|lozko) (jest )?(tu|tutaj)/iu, () => {
+  on(/^(?!.*\?)(?:(tu|tutaj|to)( jest)? (moje) (łóżko|lozko)|moje (łóżko|lozko) (jest )?(tu|tutaj))/iu, () => {
     const b = ctx.bot.findBlock({ matching: (x) => ctx.bot.isABed(x), maxDistance: 6, point: ownerSpot() })
     if (!b) return 'Nie widzę łóżka obok ciebie.'
     world.setBed('owner', b.position); return 'Zapamiętane: to twoje łóżko — nigdy w nim nie śpię.'
@@ -262,6 +263,8 @@ function createCommands (ctx) {
   /** Obsłuż tekst. Zwraca {handled, reply}. */
   ctx.extraCommands = ctx.extraCommands || []
   return {
+    // czy tekst to wbudowane polecenie (makro nie może go zasłonić)
+    isCommand: (text) => ctx.extraCommands.concat(R).some(([re]) => re.test(String(text).trim())),
     handle (text) {
       const t = String(text).trim().replace(/^@?claude[,:]?\s*/i, '')
       if (ctx.teach) { const r = ctx.teach.handle(t); if (r.handled) return r }

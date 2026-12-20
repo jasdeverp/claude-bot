@@ -592,6 +592,15 @@ const T = [
   ['błąd', 'error', 'Fehler', 'error'],
   ['żadne', 'none', 'keine', 'ninguno'],
   ['API OpenAI', 'OpenAI API', 'OpenAI-API', 'API de OpenAI'],
+  // 3.4.1 (#52): komunikaty dziennika z runner.js
+  ['Restart rdzenia…', 'Restarting the core…', 'Kern wird neu gestartet…', 'Reiniciando el núcleo…'],
+  ['mac spał', 'the Mac was asleep', 'der Mac hat geschlafen', 'el Mac estaba en reposo'],
+  ['Mac zasypia – bot nie gra, gdy Mac śpi (zamknięta klapa też usypia Maca).', 'The Mac is going to sleep – the bot doesn\'t play while the Mac sleeps (closing the lid also puts it to sleep).', 'Der Mac schläft ein – der Bot spielt nicht, solange der Mac schläft (Deckel zu = Ruhezustand).', 'El Mac entra en reposo: el bot no juega mientras el Mac duerme (cerrar la tapa también lo duerme).'],
+  ['Zatrzymany – sam nie dołączę, dopóki nie wyjdziesz z gry albo nie klikniesz „Dołącz”.', 'Stopped – I won\'t join on my own until you leave the game or click “Join”.', 'Gestoppt – ich trete nicht von selbst bei, bis du das Spiel verlässt oder auf „Beitreten“ klickst.', 'Detenido: no me uniré solo hasta que salgas del juego o pulses «Unirse».'],
+  ['Mac spał (zamknięta klapa albo uśpienie) – serwer nie dostawał odpowiedzi od bota', 'the Mac was asleep (lid closed or sleep) – the server got no replies from the bot', 'der Mac hat geschlafen (Deckel zu oder Ruhezustand) – der Server bekam keine Antwort vom Bot', 'el Mac estaba en reposo (tapa cerrada o suspensión): el servidor no recibía respuesta del bot'],
+  ['serwer nie odpowiadał przez 60 s – internet się zaciął albo serwer się zawiesił', 'the server didn\'t respond for 60 s – the internet stalled or the server froze', 'der Server hat 60 s nicht geantwortet – Internet hing oder der Server ist eingefroren', 'el servidor no respondió durante 60 s: internet se atascó o el servidor se colgó'],
+  ['serwer zamknął połączenie (restart, awaria albo internet)', 'the server closed the connection (restart, crash or internet)', 'der Server hat die Verbindung getrennt (Neustart, Absturz oder Internet)', 'el servidor cerró la conexión (reinicio, fallo o internet)'],
+  ['Logowanie konta bota nie wyszło – kliknij „Dołącz”, żeby spróbować jeszcze raz.', 'Signing in the bot account failed – click “Join” to try again.', 'Anmeldung des Bot-Kontos fehlgeschlagen – klicke auf „Beitreten“, um es erneut zu versuchen.', 'No se pudo iniciar sesión con la cuenta del bot: pulsa «Unirse» para intentarlo de nuevo.'],
 ]
 const LANGS = { pl: 0, en: 1, de: 2, es: 3 }
 const DICT = {}; for (const row of T) DICT[row[0]] = row
@@ -631,6 +640,10 @@ const PATTERNS = [ // teksty z liczbami
   [/^Jest (\S+) – aktualizacja wymaga ponownego uruchomienia aplikacji \(przycisk u góry\)\.$/, ['', '$1 is out – the update needs an app restart (button at the top).', '$1 ist da – das Update braucht einen Neustart der App (Knopf oben).', 'Ya está $1: la actualización requiere reiniciar la app (botón arriba).']],
   [/^Nie udało się: (.+)$/, ['', 'Failed: $1', 'Fehlgeschlagen: $1', 'No se pudo: $1']],
   [/^Porządki: wyczyszczono (.+)$/, ['', 'Clean-up: cleared $1', 'Aufräumen: gelöscht $1', 'Limpieza: borrado $1']],
+  [/^Zespawnowany w świecie \((.+)\)$/, ['', 'Spawned in the world ($1)', 'In der Welt gespawnt ($1)', 'Apareció en el mundo ($1)']],
+  [/^Zasięg widzenia: (\d+) chunk(?:ów|i)\.$/, ['', 'View distance: $1 chunks.', 'Sichtweite: $1 Chunks.', 'Distancia de visión: $1 chunks.']],
+  [/^Zasięg widzenia: (\d+) chunk(?:ów|i) \(serwer pozwala na (\d+)\)\.$/, ['', 'View distance: $1 chunks (the server allows $2).', 'Sichtweite: $1 Chunks (der Server erlaubt $2).', 'Distancia de visión: $1 chunks (el servidor permite $2).']],
+  [/^Mac się obudził po (\S+) min – łączę od nowa\.$/, ['', 'The Mac woke up after $1 min – reconnecting.', 'Der Mac ist nach $1 Min aufgewacht – verbinde neu.', 'El Mac despertó tras $1 min: reconecto.']],
   [/^Rozłączono: (.+)$/, ['', 'Disconnected: $1', 'Getrennt: $1', 'Desconectado: $1']],
   [/^Wyrzucony: (.+)$/, ['', 'Kicked: $1', 'Rausgeworfen: $1', 'Expulsado: $1']],
   [/^Dlaczego: (.+)$/, ['', 'Why: $1', 'Warum: $1', 'Por qué: $1']],

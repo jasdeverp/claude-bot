@@ -485,18 +485,24 @@ function createWorld (bot, store, opts) {
   // ============================================================
   const P = store.get('miejsca', () => ({ base: null, beds: { mine: null, owner: null }, named: {}, chests: {}, furnaces: {} }))
   P.beds = P.beds || { mine: null, owner: null }; P.named = P.named || {}; P.chests = P.chests || {}; P.furnaces = P.furnaces || {}
+  // 3.4.1 (#49): baza, łóżka i miejsca pamiętają wymiar – w Netherze/Endzie nie ma bazy ani łóżka z Overworldu
+  // (wcześniej bot kasował łóżko, bo pod tymi współrzędnymi w Netherze go nie było, i szedł do „bazy” w Netherze).
+  // Stare wpisy bez wymiaru: baza i łóżka = Overworld, nazwane miejsca = każdy wymiar (jak dotąd).
+  P.dims = P.dims || {}
+  const here = (k, def) => { const d = P.dims[k] || def; return !d || d === W.dim() }
+  const tag = (k, pos) => { if (pos) P.dims[k] = W.dim(); else delete P.dims[k] }
   W.places = () => P
-  W.base = () => P.base ? U.v(P.base) : null
-  W.setBase = (pos, why) => { P.base = U.arr(pos); P.baseWhy = why || ''; store.mark('miejsca'); U.emit('base_set', { pos: P.base, why }) }
-  W.bed = (who) => P.beds[who === 'owner' ? 'owner' : 'mine'] ? U.v(P.beds[who === 'owner' ? 'owner' : 'mine']) : null
-  W.isOwnerBed = (pos) => !!(P.beds.owner && U.d3(P.beds.owner, U.arr(pos)) < 2.5)
+  W.base = () => P.base && here('base', 'overworld') ? U.v(P.base) : null
+  W.setBase = (pos, why) => { P.base = U.arr(pos); tag('base', pos); P.baseWhy = why || ''; store.mark('miejsca'); U.emit('base_set', { pos: P.base, why }) }
+  W.bed = (who) => { const k = who === 'owner' ? 'owner' : 'mine'; return P.beds[k] && here('bed:' + k, 'overworld') ? U.v(P.beds[k]) : null }
+  W.isOwnerBed = (pos) => !!(P.beds.owner && here('bed:owner', 'overworld') && U.d3(P.beds.owner, U.arr(pos)) < 2.5)
   W.setBed = (who, pos) => {
     const k = who === 'owner' ? 'owner' : 'mine'
-    P.beds[k] = pos ? U.arr(pos) : null
+    P.beds[k] = pos ? U.arr(pos) : null; tag('bed:' + k, pos)
     if (k === 'owner' && pos && P.beds.mine && U.d3(P.beds.mine, P.beds.owner) < 2.5) P.beds.mine = null
     store.mark('miejsca')
   }
-  W.setPlace = (name, pos) => { P.named[String(name).toLowerCase()] = U.arr(pos); store.mark('miejsca') }
+  W.setPlace = (name, pos) => { const k = String(name).toLowerCase(); P.named[k] = U.arr(pos); tag('p:' + k, pos); store.mark('miejsca') }
 
   // ---------- STREFY: miasta / wsie (rogi A–D od właściciela) ----------
   // Strefa = wielokąt z rogów (A→B→C→D); 2 rogi = prostokąt. W strefie i przy domach okolica ma zostać ładna:
@@ -556,14 +562,14 @@ function createWorld (bot, store, opts) {
   }
   W.place = (name, from) => {
     const s = String(name || '').toLowerCase().trim()
-    if (P.named[s]) return { name: s, pos: P.named[s] }
+    if (P.named[s] && here('p:' + s)) return { name: s, pos: P.named[s] }
     const sp = W.findSpot(s, from || ownerPos()?.pos || bot.entity?.position)
     if (sp) return sp.ask ? sp : { name: sp.label + (sp.town ? ' (' + sp.town + ')' : ''), pos: sp.pos }
     // odmiana: „kopalni” -> „kopalnia”
-    for (const [k, v] of Object.entries(P.named)) if (k.slice(0, Math.max(4, k.length - 2)) === s.slice(0, Math.max(4, k.length - 2))) return { name: k, pos: v }
+    for (const [k, v] of Object.entries(P.named)) if (here('p:' + k) && k.slice(0, Math.max(4, k.length - 2)) === s.slice(0, Math.max(4, k.length - 2))) return { name: k, pos: v }
     return null
   }
-  W.forgetPlace = (name) => { const p = W.place(name); if (p) { delete P.named[p.name]; store.mark('miejsca') } return !!p }
+  W.forgetPlace = (name) => { const p = W.place(name); if (p) { delete P.named[p.name]; delete P.dims['p:' + p.name]; store.mark('miejsca') } return !!p }
   W.setChest = (pos, items) => { P.chests[U.key(pos)] = { items, seen: Date.now() }; store.mark('miejsca') }
   W.chests = () => P.chests
   /** Gdzie leży przedmiot (wg zapamiętanych zawartości skrzyń). */

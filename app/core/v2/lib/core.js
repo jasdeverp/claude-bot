@@ -431,7 +431,7 @@ function needs (c, top) {
   const knownBed = bed && bot.blockAt(bed)
   if (knownBed && !bot.isABed(knownBed)) c.world.setBed('mine', null)
   if (!top && flags.idleWork !== false && !c.isNight() && !bot.isSleeping && !bot.entity.isInWater &&
-    !c.world.bed('mine') && Date.now() - (c._bedT || 0) > 180000) {
+    c.world.dim() === 'overworld' && !c.world.bed('mine') && Date.now() - (c._bedT || 0) > 180000) {
     c._bedT = Date.now()
     return { kind: 'bed', args: {}, meta: { by: 'bot', for: 'ja', why: 'potrzebuję łóżka przed nocą' } }
   }
@@ -601,14 +601,16 @@ function onPlayerHit (c, name, what, ent) {
 // zabity jednym ciosem przez gracza → po odrodzeniu prośba o zwrot; odmowa albo śmiech → atak
 function askedBack (c, name, text) {
   const q = c._askBack
-  if (!q || q.name !== name || Date.now() - q.t > 120000) return false
-  if (/^(nie\b|no\b|nope|spadaj|haha|hehe|xd|lol|ha ha|nie oddam|zapomnij|frajer)/iu.test(text)) {
-    c._askBack = null; c.combat.markHostile(name, 'nie oddał rzeczy')
-    c.chat.say(`${name}, dobra – to traktuję jako atak.`, { public: true }); return true
-  }
-  if (/^(tak|ok|okej|jasne|sorry|sory|przepraszam|oddam|łap|lap|masz|trzymaj)/iu.test(text)) {
+  // 3.4.1 (#43): tylko gdy bot naprawdę poprosił o zwrot; najpierw zgoda („no jasne”, „nie ma sprawy”, „nie no, oddam” to zgoda)
+  if (!q || !q.asked || q.name !== name || Date.now() - q.t > 120000) return false
+  const t = String(text).trim().toLowerCase().replace(/^@?\S+[,:]\s+/, '')
+  if (/^(no )?(tak|ok|okej|jasne|pewnie|sorry|sory|przepraszam|oddam|łap|lap|masz|trzymaj|spoko)\b|^no to (łap|lap|masz|trzymaj)|^nie ma sprawy|^nie no\b|\boddam\b(?!.*\bnie\b)/iu.test(t) && !/\bnie oddam\b/iu.test(t)) {
     c._askBack = null; c.combat.forgive(name)
     c.chat.say(`Dzięki, ${name}! Zbieram.`); return true
+  }
+  if (/^(nie\b|nope|spadaj|haha|hehe|xd|lol|ha ha|zapomnij|frajer)|\bnie oddam\b/iu.test(t)) {
+    c._askBack = null; c.combat.markHostile(name, 'nie oddał rzeczy')
+    c.chat.say(`${name}, dobra – to traktuję jako atak.`, { public: true }); return true
   }
   return false
 }
@@ -657,7 +659,7 @@ function onRespawn (c) {
       const v = lootValue(d.items)
       if (v < 5) { c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' – zostały same drobiazgi, nie wracam po nie.'); return }
     }
-    if (c._askBack && c._askBack.oneHit && Date.now() - c._askBack.t < 60000) { c._askBack.t = Date.now(); c.chat.say(`${c._askBack.name}, zabiłeś mnie jednym ciosem – oddasz moje rzeczy?`, { public: true }) }
+    if (c._askBack && c._askBack.oneHit && Date.now() - c._askBack.t < 60000) { c._askBack.t = Date.now(); c._askBack.asked = true; c.chat.say(`${c._askBack.name}, zabiłeś mnie jednym ciosem – oddasz moje rzeczy?`, { public: true }) }
     c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' — idę po swoje rzeczy.')
     const job = c.brain.add('recover', d, { by: 'bot', for: 'ja', why: 'zginąłem' })
     job.cp.before = kept

@@ -77,8 +77,10 @@ class BotRunner extends EventEmitter {
     const cfg = this.getCfg()
     const bdir = bridge.ensure(cfg.ai)
     const key = worldKey(cfg.server, cfg.server.lan ? this.lanWorld : null)
-    if (this._worldKey === key && this.store) return
+    // 3.4.1 (#46): świat rozpoznany pod starym adresem – adres się nie zmienił, więc zostajemy przy jego pamięci
+    if (this.store && (this._worldKey === key || this._adoptedFrom === key)) return
     if (this.store) this.store.stop()
+    this._adoptedFrom = null
     const mem = path.join(this.dataDir, 'swiaty', key)
     U.init(bdir, { memory: mem })
     U.setOwner(cfg.bot.owner)
@@ -100,6 +102,7 @@ class BotRunner extends EventEmitter {
     if (known && known !== this._worldKey && has(known)) {
       U.log(`Rozpoznaję ten sam świat pod innym adresem – wczytuję jego pamięć (${known}).`)
       if (this.store) this.store.stop()
+      this._adoptedFrom = this._worldKey // klucz z adresu, pod którym bot gra – _prepare nie przełącza już na pustą pamięć
       U.init(U.BRIDGE, { memory: path.join(root, known) })
       U.setOwner(this.getCfg().bot.owner)
       this.store = createStore(U.MEM)
@@ -289,8 +292,9 @@ class BotRunner extends EventEmitter {
     if (on) {
       this._watchTimer = setInterval(() => this._watch(), 10000)
       this._watch()
-      if (!this.bot) this._setState('watching')
-    } else if (!this.bot) this._setState('offline')
+      // 3.4.1 (#53): w trakcie odliczania do ponownego łączenia stan zostaje „connecting”
+      if (!this.bot && /^(offline|watching)$/.test(this.state || 'offline')) this._setState('watching')
+    } else if (!this.bot && this.state === 'watching') this._setState('offline')
   }
 
   async _watch () {
@@ -402,8 +406,13 @@ class BotRunner extends EventEmitter {
       U.log('Błąd: ' + err.message)
       if (err.code === 'ECONNREFUSED') U.log(cfg.server.lan ? 'Świat LAN się zamknął albo zmienił port – szukam go ponownie.' : `Serwer ${target.host}:${target.port} nie odpowiada – sprawdź adres i czy serwer działa.`)
       if (err.code === 'ENOTFOUND') U.log(`Nie ma takiego adresu: ${target.host} – sprawdź pisownię.`)
+      // 3.4.1 (#45): przy koncie Microsoft gniazdo powstaje dopiero po zalogowaniu – nieudane logowanie nie wysyła „end”,
+      // więc sprzątamy sami (inaczej this.bot zostaje na zawsze i „Dołącz” nic nie robi)
+      if (!bot._client || !bot._client.socket) setTimeout(() => { if (!bot._cmEnded) U.log('Logowanie konta bota nie wyszło – kliknij „Dołącz”, żeby spróbować jeszcze raz.'); onEnd(err.message) }, 1500)
     })
-    bot.on('end', (reason) => {
+    const onEnd = (reason) => {
+      if (bot._cmEnded) return
+      bot._cmEnded = true
       U.log('Rozłączono: ' + reason); U.emit('bot_disconnected', { reason: String(reason) })
       if (this.bot && this.bot !== bot) return // stare połączenie – nie ruszamy rdzenia bota, który właśnie gra
       const why = this._resumeAt && Date.now() - this._resumeAt < 120000 ? 'Mac spał (zamknięta klapa albo uśpienie) – serwer nie dostawał odpowiedzi od bota'
@@ -419,7 +428,9 @@ class BotRunner extends EventEmitter {
         setTimeout(() => { if (this.wanted && !this.bot) this._connectSmart() }, this.reconnectDelay)
         this.reconnectDelay = Math.min(this.reconnectDelay * 2, 60000)
       } else this._setState(this.auto ? 'watching' : 'offline')
-    })
+    }
+    bot.on('end', onEnd)
+    bot._cmFinish = onEnd
   }
 
   _onSpawn (bot) {
@@ -458,7 +469,9 @@ class BotRunner extends EventEmitter {
     const bot = this.bot
     if (!bot) return
     try { if (this.c) this.c.act.closeWindows() } catch (e) {}
+    const noSocket = !bot._client || !bot._client.socket
     try { bot.quit(reason) } catch (e) { try { bot.end(reason) } catch (e2) {} }
+    if (noSocket && bot._cmFinish) bot._cmFinish(reason) // logowanie Microsoft w toku – „end” nie przyjdzie (#45)
   }
 
   dispose () {

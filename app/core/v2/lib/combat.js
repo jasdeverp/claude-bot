@@ -31,6 +31,7 @@ function createCombat (bot, ctx) {
   }
 
   /** Wybór celu: creeper blisko > moby blisko gracza > najbliższy wróg. */
+  C.MAX_CHASE = 24
   C.pickTarget = (owner, radius) => {
     let best = null, bestScore = 1e9
     const me = bot.entity.position
@@ -43,6 +44,7 @@ function createCombat (bot, ctx) {
       const d = e.position.distanceTo(me)
       const dOwner = owner ? e.position.distanceTo(owner.position) : 99
       if (d > radius && dOwner > radius) continue
+      if (d > C.MAX_CHASE) continue // 3.4.1 (#48): walka i tak kończy się dalej niż 24 bloki – taki cel tylko co sekundę przerywał pracę
       if (Math.abs(e.position.y - me.y) > 6) continue // nie gonić w górę/dół po jaskiniach
       let score = Math.min(d, dOwner + 2)
       if (e.name === 'creeper' && d < 6) score -= 8
@@ -187,7 +189,7 @@ function createCombat (bot, ctx) {
       if (n && n !== e && n.position.distanceTo(bot.entity.position) + 1.5 < e.position.distanceTo(bot.entity.position)) { C.target = e = n; C.critAt = -1 }
     }
     const d = eyeDist(e)
-    if (d > 24) { C.stop(); return }
+    if (d > C.MAX_CHASE) { C.stop(); return }
     if (C.eating) return
     const crowd = near(5).length
     // Odruch grupowy wybiera drogę z dala od wszystkich przeciwników.
