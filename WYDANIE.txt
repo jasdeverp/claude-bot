@@ -5,9 +5,15 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: poprawka
-wersja: 3.4.3
+wersja: 3.4.4
 
-# Co nowego – Craftmate 3.4.3 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.4.4 (kanał jasdeverp, autor: Jaś)
+- Kamień pod ziemią: bot przekopuje się do niego bezpiecznymi schodami (lawa i woda przerywają), zamiast „wokół celu
+  nie ma gdzie stanąć”. Tylko w zadaniu od Ciebie i nie przy budowlach – sam z siebie dalej nie kopie w dół (#77)
+- „Przekop się przez ziemię”: bot wykopuje też blok pod stopami, gdy pod nim jest twardy grunt – wcześniej
+  poddawał się po kilku blokach („wykopałem 6, nie wyszło 9”) (#78)
+
+# Wcześniej – Craftmate 3.4.3 (kanał jasdeverp, autor: Jaś)
 - Drewno z najbliższego drzewa: na sawannie bot tnie akacje obok siebie, zamiast iść do lasu z pamięci i szukać drzew
   setki bloków dalej. Akacja, brzoza i rzadkie gatunki to już tylko lekka preferencja; „zbierz dąb” dalej = same dęby (#74)
 - Po przerwie na jedzenie albo walkę bot najpierw podnosi kłody ściętego drzewa – wcześniej zostawały na ziemi,

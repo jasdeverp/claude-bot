@@ -308,7 +308,18 @@ function createActions (ctx) {
       const nm = bl.name; world.expect(p, why(job), a.tag)
       if (await cmdSet(sig, p, 'air', () => { const b = bot.blockAt(p); return !b || AIR_RE.test(b.name) })) return { ok: true, block: nm, cmd: true }
     }
-    if (!A.reachOk(p)) { const r = await A.goNear(sig, p, null, job); if (!r.ok) return r }
+    if (!A.reachOk(p)) {
+      let r = await A.goNear(sig, p, null, job)
+      // 3.4.4 (#77): blok pod ziemią („wokół celu nie ma gdzie stanąć”) – przekop się do niego schodami jak gracz (tylko
+      // zadanie od gracza, nie przy budowlach). Wcześniej bot widział kamień 2 bloki pod trawą i się poddawał.
+      if (!r.ok && !a._noTunnel && A.buried(p, job)) {
+        step(`przekopuję się do ${bl.name} ${U.fmt(p)}`)
+        const s = await A.digToward(sig, p, job)
+        if (s.ok || s.steps) r = A.reachOk(p) ? { ok: true } : await A.goNear(sig, p, null, job)
+        if (!r.ok && !s.ok) r = fail(r.why + '; schody: ' + s.why, { blocked: r.blocked })
+      }
+      if (!r.ok) return r
+    }
     bl = bot.blockAt(p)
     if (!bl || AIR_RE.test(bl.name)) return { ok: true, already: true }
     // instynkt: blok pod nogami – policz, z jakiej wysokości spadnę i ile to zabierze życia
@@ -376,6 +387,17 @@ function createActions (ctx) {
   }
 
   /** Kop obszar (od góry, warstwami). Zwraca ile wykopał i co nie wyszło. */
+  // 3.4.4 (#78): blok pod własnymi stopami w obszarze do wykopania – wolno, gdy spadnę najwyżej 1 blok na twardy grunt
+  // i obok nie ma lawy ani wody (jak gracz kopiący dół). Wcześniej „nie kopię się pod siebie” przy każdym takim bloku,
+  // a „przekop się przez ziemię” kończyło się po kilku blokach („wykopałem 6, nie wyszło 9”).
+  const LIQ_RE = /^(lava|flowing_lava|water|flowing_water)$/
+  A.safeUnder = (p) => {
+    p = U.v(p).floored()
+    const below = bot.blockAt(p.offset(0, -1, 0))
+    if (!below || below.boundingBox !== 'block' || LIQ_RE.test(below.name)) return false
+    for (const f of FACES) { const n = bot.blockAt(p.plus(f)); if (n && LIQ_RE.test(n.name)) return false }
+    return true
+  }
   A.digArea = async (sig, a, job) => {
     const [x1, y1, z1] = a.from, [x2, y2, z2] = a.to
     const pos = []
@@ -388,7 +410,10 @@ function createActions (ctx) {
       const bl = world.blockAt(pos[i])
       if (bl && (AIR_RE.test(bl.name) || /^(water|lava)$/.test(bl.name))) continue
       if (a.only && bl && !A.matcher(a.only)(bl.name)) continue
-      const r = await A.dig(sig, { pos: pos[i], collect: a.collect, tag: a.tag }, job)
+      const me = bot.entity.position.floored(); const pv = U.v(pos[i])
+      const under = pv.x === me.x && pv.z === me.z && pv.y < me.y && pv.y >= me.y - 1
+      const jb = under && U.trusted(job) && A.safeUnder(pv) ? Object.assign({}, job, { grants: Object.assign({}, job && job.grants, { digDown: true }) }) : job
+      const r = await A.dig(sig, { pos: pos[i], collect: a.collect, tag: a.tag }, jb)
       if (r.ok) { if (!r.already) done++ } else { bad.push(U.fmt(U.v(pos[i])) + ': ' + r.why); if (r.protected || bad.length > 8) break }
       if (job) job.cp = Object.assign(job.cp || {}, { digArea: i })
     }
@@ -1089,6 +1114,22 @@ function createActions (ctx) {
     return { ok: true, alive: e.isValid }
   }
 
+  // 3.4.4 (#77): cel pod ziemią, niżej niż bot (do 16 bloków), zadanie od gracza, z dala od budowli → można się przekopać
+  A.buried = (pos, job) => {
+    const p = U.v(pos).floored(); const me = bot.entity.position
+    if (!U.ownerOrder(job) || p.y >= Math.floor(me.y) || me.y - p.y > 16) return false
+    if (world.buildingAt && world.buildingAt(me.floored(), 4)) return false
+    return true
+  }
+  /** Schody w dół w stronę celu, aż stopy będą 1 blok nad nim (wtedy cel jest w zasięgu ręki). */
+  A.digToward = async (sig, pos, job) => {
+    const p = U.v(pos).floored(); const me = bot.entity.position
+    const dx = p.x + 0.5 - me.x; const dz = p.z + 0.5 - me.z
+    const dir = Math.abs(dx) < 1 && Math.abs(dz) < 1 ? null : Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'east' : 'west') : (dz > 0 ? 'south' : 'north')
+    const jb = Object.assign({}, job, { grants: Object.assign({}, job && job.grants, { digDown: true }) })
+    return A.stairsDown(sig, { dir, toY: p.y + 1 }, jb)
+  }
+
   // ---------- BEZPIECZNE SCHODY W DÓŁ (tylko z poleceniem: kopalnia, zejście do jaskini) ----------
   // Schodek = 1 blok do przodu i 1 w dół, przejście wysokie na 3 (głowa nie uderza). Przed każdym krokiem sprawdza:
   // lawa/woda obok i pod spodem, pustka pod stopniem (stawia blok), spadające bloki nad głową.
@@ -1110,7 +1151,7 @@ function createActions (ctx) {
       for (const c of cells) {
         const b = bot.blockAt(c); if (!b) return fail('nie widzę dalej', { steps })
         if (/water/.test(b.name)) return fail('woda na drodze — przerywam schody', { steps })
-        if (!REPLACEABLE_RE.test(b.name)) { const r = await A.dig(sig, { pos: U.arr(c), tag: 'schody' }, job); if (!r.ok) return fail('schody: ' + r.why, { steps }) }
+        if (!REPLACEABLE_RE.test(b.name)) { const r = await A.dig(sig, { pos: U.arr(c), tag: 'schody', _noTunnel: true }, job); if (!r.ok) return fail('schody: ' + r.why, { steps }) }
       }
       const floor = bot.blockAt(next.offset(0, -1, 0))
       if (!floor || floor.boundingBox !== 'block') {
