@@ -5,9 +5,15 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: poprawka
-wersja: 3.4.1
+wersja: 3.4.3
 
-# Co nowego – Craftmate 3.4.1 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.4.3 (kanał jasdeverp, autor: Jaś)
+- Drewno z najbliższego drzewa: na sawannie bot tnie akacje obok siebie, zamiast iść do lasu z pamięci i szukać drzew
+  setki bloków dalej. Akacja, brzoza i rzadkie gatunki to już tylko lekka preferencja; „zbierz dąb” dalej = same dęby (#74)
+- Po przerwie na jedzenie albo walkę bot najpierw podnosi kłody ściętego drzewa – wcześniej zostawały na ziemi,
+  licznik stał na 0/8, a bot szedł szukać kolejnego lasu (#75)
+
+# Wcześniej – Craftmate 3.4.1 (kanał jasdeverp, autor: Jaś)
 Same poprawki: 32 zgłoszenia z listy błędów (#41–#71, #73), znalezionych przy przeglądzie 3.4.0 – także błędy na styku
 modułów (myślenie ↔ zadania, walka ↔ odruchy, aplikacja ↔ bot).
 - Świat w nowszym Minecrafcie (np. 26.4.1): zamiast łączyć się w kółko z błędem „Unsupported protocol version”, bot
