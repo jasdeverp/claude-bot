@@ -432,6 +432,24 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     await sleep(500)
     assert.strictEqual(bot.blockAt(d0).getProperties().open, false, 'zamknięte za sobą')
   })
+  await T('3.4.0 (#20): drzwi zostawione za zasięgiem ręki – bot wraca i zamyka, gdy nie ma nic pilnego', async () => {
+    const d0 = new Vec3(-10, 64, -14)
+    bot.setBlock(d0, 'oak_door', { facing: 'north', half: 'lower', hinge: 'left', open: false, powered: false })
+    bot.setBlock(d0.offset(0, 1, 0), 'oak_door', { facing: 'north', half: 'upper', hinge: 'left', open: false, powered: false })
+    bot.players.Piotrek.entity.position = new Vec3(20.5, 64, 20.5)
+    bot.entity.position = new Vec3(-9.5, 64, -15.5)
+    await bot.activateBlock(bot.blockAt(d0))
+    bot.entity.position = new Vec3(-9.5, 64, -3.5) // odbiegł sprintem (11 bloków) – ręką już nie sięga
+    await sleep(500)
+    assert.strictEqual(bot.blockAt(d0).getProperties().open, true, 'z daleka nie zamknie')
+    assert(c.move.missedDoors.has(U.key(d0)), 'zapamiętane do zamknięcia')
+    const texts = []; const busy = c.brain.jobs().filter(j => ['czeka', 'trwa'].includes(j.status)).length
+    assert.strictEqual(busy, 0)
+    await c.routineStep(U.signal(), (t) => texts.push(t))
+    assert(texts.some(t => /zamknąć drzwi/.test(t)), texts.join(' | '))
+    assert.strictEqual(bot.blockAt(d0).getProperties().open, false, 'wrócił i zamknął')
+    assert(!c.move.missedDoors.has(U.key(d0)))
+  })
   await T('„nie wchodź do domu”: środek budowli z zakazem jest dla pathfindera nie do przejścia', () => {
     const b = c.world.addBuilding({ name: 'dom testowy', owner: 'Piotrek', made: 'Piotrek', min: [-20, 63, 20], max: [-14, 68, 26], doors: [] })
     const inside = bot.blockAt(new Vec3(-17, 64, 23))

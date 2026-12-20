@@ -205,8 +205,11 @@ function createMove (bot, world, sharedTick) {
     if (doorOrigin && p.distanceTo(doorOrigin) <= 5) invalidateDoors()
   })
   bot.on('chunkColumnLoad', invalidateDoors)
+  // 3.4.0 (#20): drzwi otwarte przez bota, a już za zasięgiem ręki (odbiegł, jadł w marszu, ręce zajęte) – nie znikają
+  // po 20 s z pamięci, tylko czekają tu, aż bot będzie wolny; wtedy wraca je zamknąć (routineStep w core.js)
+  M.missedDoors = new Map() // klucz -> {pos, t}
   function checkDoors () {
-    if (!bot.entity || M.handsBusy) return
+    if (!bot.entity) return
     const me = bot.entity.position
     if (!doorOrigin || !me.equals(doorOrigin) || Date.now() >= nextCheck) {
       nearbyDoors = bot.findBlocks({ matching: [...doorIds], maxDistance: 3, count: 6 })
@@ -222,16 +225,17 @@ function createMove (bot, world, sharedTick) {
       doorWatch.set(k, w)
     }
     for (const [k, w] of doorWatch) {
-      if (Date.now() - w.t > 20000) { doorWatch.delete(k); continue }
-      if (!w.openedByMe || M.noClose) continue
       const d = w.pos.offset(0.5, 0, 0.5).distanceTo(me)
       const bl = bot.blockAt(w.pos)
-      if (!bl || !bl.getProperties().open) { doorWatch.delete(k); continue }
+      if (!bl || !doorIds.has(bl.type) || !bl.getProperties().open) { doorWatch.delete(k); M.missedDoors.delete(k); continue }
+      if (w.openedByMe && !M.noClose && d >= 4.4) { doorWatch.delete(k); M.missedDoors.set(k, { pos: w.pos, t: Date.now() }); continue }
+      if (Date.now() - w.t > 20000) { doorWatch.delete(k); continue }
+      if (!w.openedByMe || M.noClose || M.handsBusy) continue
       // zamknij, gdy już przeszedł (nie stoi w drzwiach), a jeszcze sięga ręką; nie zamykaj komuś przed nosem (ktoś w progu)
       if (d > (U.flag('doors') ? 1.4 : 1.8) && d < 4.4 && !ownerNear(w.pos, U.flag('doors') ? 0.9 : 1.5)) {
         const close = () => bot.activateBlock(bl)
         const work = M.closeDoor ? M.closeDoor(close) : close()
-        if (work) { doorWatch.delete(k); work.catch(() => {}) }
+        if (work) { doorWatch.delete(k); M.missedDoors.delete(k); work.catch(() => {}) }
       }
     }
   }

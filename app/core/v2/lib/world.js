@@ -245,6 +245,30 @@ function createWorld (bot, store, opts) {
   W.expect = (pos, why, tag) => { expected.set(U.key(pos), { why: why || '', tag: tag || '', t: Date.now() }) }
   W.isExpected = (pos) => { const e = expected.get(U.key(pos)); return !!(e && Date.now() - e.t <= 8000) }
 
+  // 3.4.0 (#21): KTO postawił/zniszczył blok – po zdarzeniach z gry, nie po odległości właściciela. Serwer wysyła
+  // machnięcie ręką każdego gracza (pakiet animacji); blok zmienia się chwilę po machnięciu gracza, który go sięga ręką.
+  // Odległość (jedyny gracz w zasięgu ręki) zostaje tylko jako ostateczność, gdy serwer nie przysłał żadnego machnięcia.
+  const swings = new Map() // nick -> czas ostatniego machnięcia
+  let swingsSeen = false
+  const onSwing = (ent) => { if (ent && ent.type === 'player' && ent.username && ent.username !== bot.username) { swings.set(ent.username, Date.now()); swingsSeen = true } }
+  bot.on('entitySwingArm', onSwing)
+  const REACH = 6.5 // zasięg ręki (4,5 przetrwanie, 5 kreatywny) od oczu + zapas na opóźnienie pozycji
+  function whoChanged (pos) {
+    const c = pos.offset(0.5, 0.5, 0.5)
+    const near = Object.values(bot.players || {}).filter(p => p.entity && p.username !== bot.username)
+      .map(p => ({ name: p.username, d: p.entity.position.offset(0, 1.62, 0).distanceTo(c) })).filter(p => p.d <= REACH)
+    const o = ownerPos() // właściciel poza listą graczy (np. pozycja z mapy/komendy) – też kandydat
+    if (o && o.pos && !near.some(p => p.name === U.owner()) && !(bot.players && bot.players[U.owner()] && bot.players[U.owner()].entity)) {
+      const d = o.pos.offset(0, 1.62, 0).distanceTo(c); if (d <= REACH) near.push({ name: U.owner(), d })
+    }
+    const now = Date.now()
+    const swung = near.filter(p => now - (swings.get(p.name) || 0) <= 600).sort((a, b) => a.d - b.d)
+    if (swung.length) { swings.delete(swung[0].name); return swung[0].name } // jedno machnięcie = jeden blok
+    if (!swingsSeen && near.length === 1) return near[0].name // serwer bez animacji: jedyny gracz w zasięgu ręki
+    return 'świat'
+  }
+  W.whoChanged = whoChanged
+
   function logChange (oldB, newB) {
     if (oldB.name === newB.name) return // tylko zmiana stanu (drzwi, piec…)
     const k = U.key(newB.position)
@@ -254,10 +278,7 @@ function createWorld (bot, store, opts) {
     if (!mine && NOISE_RE.test(oldB.name) && NOISE_RE.test(newB.name)) return
     if (!mine && (/_leaves$/.test(oldB.name) || /^(fire|soul_fire)$/.test(newB.name))) return
     let who = 'świat'
-    if (mine) { who = 'Claude'; expected.delete(k) } else {
-      const o = ownerPos()
-      if (o && o.pos && o.pos.distanceTo(newB.position) < 7) who = U.owner()
-    }
+    if (mine) { who = 'Claude'; expected.delete(k) } else who = whoChanged(newB.position)
     const e = { t: Date.now(), p: U.arr(newB.position), from: oldB.name, to: newB.name, who }
     if (mine) { e.why = ex.why; if (ex.tag) e.tag = ex.tag }
     lastChange.set(k, e)
@@ -739,7 +760,7 @@ function createWorld (bot, store, opts) {
   W.stop = () => {
     closed = true; if (knownTimer) { clearTimeout(knownTimer); knownTimer = null; store.mark('znane') } clearTimeout(snapTimer); clearInterval(dirtyTimer); snapQueue.clear(); clearInterval(trailTimer)
     blockListeners.clear()
-    bot.removeListener('chunkColumnLoad', onColLoad); bot.removeListener('blockUpdate', onBlockUpdate)
+    bot.removeListener('chunkColumnLoad', onColLoad); bot.removeListener('blockUpdate', onBlockUpdate); bot.removeListener('entitySwingArm', onSwing)
     CH.ownerPlaced = [...ownerPlaced].slice(-20000); store.mark('zmiany')
   }
   W.snapshotNow = (cx, cz) => snapshot(cx, cz)

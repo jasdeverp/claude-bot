@@ -465,6 +465,24 @@ async function routineStep (c, sig, setText) {
     setText('wracam bliżej ciebie (' + Math.round(o.pos.distanceTo(me)) + ' bloków)')
     await c.move.goto(sig, o.pos, CFG.leashNear - 5); return true
   }
+  // 3.4.0 (#20): drzwi, które bot otworzył i nie zdążył zamknąć (odbiegł dalej niż ręka sięga) – wraca i zamyka,
+  // gdy nie ma nic pilnego; nie przy wrogach obok drzwi i nie przed nosem gracza, który właśnie przez nie idzie
+  const door = c.move.missedDoors && [...c.move.missedDoors.values()].filter(d => Date.now() - d.t < 600000 && d.pos.distanceTo(me) < 48)
+    .sort((a, b) => a.pos.distanceTo(me) - b.pos.distanceTo(me))[0]
+  if (c.move.missedDoors) for (const [k, d] of c.move.missedDoors) if (Date.now() - d.t >= 600000 || d.pos.distanceTo(me) >= 96) c.move.missedDoors.delete(k)
+  if (door && !c.combat.target) {
+    const k = U.key(door.pos); c.move.missedDoors.delete(k)
+    const open = () => { const b = bot.blockAt(door.pos); return b && /_door$/.test(b.name) && b.getProperties().open ? b : null }
+    const foes = Object.values(bot.entities).some(e => e.isValid !== false && c.combat.isEnemy(e) && e.position.distanceTo(door.pos) < 8)
+    const someone = Object.values(bot.players).some(p => p.entity && p.username !== bot.username && p.entity.position.distanceTo(door.pos.offset(0.5, 0, 0.5)) < 2)
+    if (open() && !foes && !someone) {
+      setText('wracam zamknąć drzwi na ' + U.fmt(door.pos))
+      const r = await c.move.goto(sig, door.pos, 2)
+      const b = r.ok && open()
+      if (b && bot.entity.position.distanceTo(door.pos.offset(0.5, 0, 0.5)) > 1.2) { await bot.activateBlock(b).catch(() => {}); U.log('zamknąłem drzwi na ' + U.fmt(door.pos)) } else if (b) c.move.missedDoors.set(k, door)
+      return true
+    }
+  }
   const base = c.world.base()
   if (base && base.distanceTo(me) > 10) { setText('wracam do bazy'); const r = await c.move.goto(sig, base, 3); if (!r.ok) await U.wait(sig, 10000); return true }
   const fur = Object.entries(c.world.places().furnaces || {}).map(([k, v]) => ({ pos: k.split(',').map(Number), v })).find(x => x.v.ready && Date.now() > x.v.ready && U.v(x.pos).distanceTo(me) < 48)
