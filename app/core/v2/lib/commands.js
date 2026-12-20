@@ -153,7 +153,9 @@ function createCommands (ctx) {
     brain.add('sleep', {}, L()); return 'Idę spać.'
   })
   on(/^(usu[nń]|zabierz|posprz[ąa]taj)( swoje)? (bloki )?(robocze|rusztowani\w*|s[łl]upki|tymczasowe)/iu, () => { brain.add('cleanup', {}, L()); return null })
-  on(/(kop|wykop|zr[óo]b|zejd[źz]|kopiemy)\w* (schody|w d[óo][łl]|do jaskini|kopalni\w*|na d[óo][łl])/iu, (m) => {
+  // 3.4.0 (#25): tylko na początku wiadomości – „nie kop w dół” ani „zrób schody do domu” to nie kopanie w dół
+  on(/^(kop|wykop|zr[óo]b|zejd[źz]|kopiemy)\w* (schody|w d[óo][łl]|do jaskini|kopalni\w*|na d[óo][łl])(?![\p{L}\d])/iu, (m) => {
+    if (/(do|przy|w|na|ko[łl]o) (dom\p{L}*|baz\p{L}*|budynk\p{L}*|g[óo]r[ęeyz]\p{L}*|piętr\p{L}*|wie[żz]\p{L}*)/iu.test(m.input.slice(m[0].length))) return false
     const n = num(m.input, null)
     brain.add('stairs', { depth: n && n < 128 ? n : 12 }, L({ grants: { digDown: true } })); return 'Kopię bezpieczne schody w dół' + (n ? ` (${n})` : '') + '.'
   })
@@ -214,7 +216,15 @@ function createCommands (ctx) {
     if (!h) return 'Nie pamiętam żadnej swojej budowy.'
     brain.add('build', { plan: h.plan, id: h.id, fix: true }, L()); return 'Poprawiam dom na ' + h.origin.join(' ') + ' (tylko braki).'
   })
-  on(/(dom|domek|budowa)( jest)? (gotow|skończon|skonczon|zrobion)|nie (wznawiaj|naprawiaj|ruszaj) (już )?(domu|budowy)|zostaw (ten )?dom/iu, () => {
+  // 3.4.0 (#26): pytanie „dom gotowy?” / „czy dom jest gotowy?” to pytanie o stan, nie polecenie „zostaw dom”
+  on(/^(czy )?(ten |nasz |m[óo]j )?(dom|domek|budowa)( ju[żz])?( jest)?( ju[żz])? (gotow|skończon|skonczon|zrobion)\p{L}*( ju[żz])?\s*\?+$|^czy (ten |nasz |m[óo]j )?(dom|domek|budowa)/iu, () => {
+    const run = brain.jobs().find(j => j.kind === 'build' && ['czeka', 'trwa', 'wstrzymane'].includes(j.status))
+    const h = lastHouse()
+    if (run) return 'Jeszcze nie — ' + (run.progress || 'buduję') + '.'
+    if (!h) return 'Nie pamiętam żadnej swojej budowy.'
+    return h.status === 'gotowy' ? 'Tak, dom na ' + h.origin.join(' ') + ' jest gotowy.' : 'Dom na ' + h.origin.join(' ') + ': ' + (h.status || 'nie wiem') + '. Napisz „popraw dom”, żebym dokończył.'
+  })
+  on(/^((ten |nasz |m[óo]j )?(dom|domek|budowa)( jest)? (gotow|skończon|skonczon|zrobion)\p{L}*[.!]*$|nie (wznawiaj|naprawiaj|ruszaj) (już )?(domu|budowy)|zostaw (ten |nasz )?(dom|domek|budow[ęe])(?![\p{L}\d]))/iu, () => {
     brain.cancel(j => j.kind === 'build', 'dom gotowy')
     const h = lastHouse(); if (h) world.updateBuilding(h.id, { status: 'gotowy' })
     return 'Zapisane: dom gotowy — nie wznawiam go.'

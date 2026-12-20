@@ -9,7 +9,7 @@ const { createPolicy } = require('./policy')
 const { createActions } = require('./actions')
 const { createBrain, createChannels, BODY } = require('./brain')
 const { createInstinct } = require('./instinct')
-const { createChat, parseChat } = require('./chat')
+const { createChat, parseChat, serverNote } = require('./chat')
 const { createCommands } = require('./commands')
 const { createCombat } = require('./combat')
 const { JOBS, PRIM } = require('./jobs')
@@ -226,8 +226,9 @@ function createCore (bot, store, o) {
   // auto-jedzenie poza walką (bez osobnej biblioteki: zadanie „jem” przez mózg)
   // 3.2.7: z powrotem zwykły czat Mineflayera – rozpoznawanie po typie wiadomości (parseChat z 3.2.4) na serwerze Piotrka
   // brało prawdziwe wiadomości za komendy i bot nie odpowiadał. Wyłączone, dopóki nie sprawdzimy formatu czatu tego serwera.
-  bot.on('chat', (username, message) => onChat(c, username, message, false))
-  bot.on('whisper', (username, message) => onChat(c, username, message, true))
+  // 3.4.0 (#19): ale bez wyników komend, /say, /me, śmierci (klucz tłumaczenia komunikatu od serwera)
+  bot.on('chat', (username, message, translate, msg) => { if (!serverNote(translate, msg)) onChat(c, username, message, false) })
+  bot.on('whisper', (username, message, translate, msg) => { if (!serverNote(translate, msg)) onChat(c, username, message, true) })
   c.onChat = (u, m, d) => onChat(c, u, m, d)
   let inventoryChanged = true
   const markInventory = () => { inventoryChanged = true }
