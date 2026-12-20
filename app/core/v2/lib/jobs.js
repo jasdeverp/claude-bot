@@ -97,8 +97,10 @@ J.eat = {
     return { ok: true, say: job.by === 'bot-local' ? 'Zjadłem ' + (r.ate || '') + ' (' + st + ').' : null, result: { food: bot().food, hp: Math.round(bot().health) } }
   }
 }
-// ZDOBYWANIE JEDZENIA – po kolei od najprostszego: krzaki jagód → chleb z pszenicy → dojrzałe uprawy (marchew, ziemniaki,
-// buraki, pszenica – z ponownym zasianiem) → zwierzęta (nie z zagród, zawsze zostawia parę) → pieczenie → własne pole.
+// ZDOBYWANIE JEDZENIA – po kolei od najprostszego: bloki z jedzeniem (krzaki jagód, świecące jagody, snopki siana, arbuzy,
+// dojrzałe uprawy z ponownym zasianiem) → chleb z pszenicy → zwierzęta (nie z zagród, zawsze zostawia parę) → pieczenie → pole.
+// 3.4.5 (#80, #81): blok jest zawsze łatwiejszy niż zwierzę (stoi w miejscu, nie ucieka, nie trzeba piec) – bloki szuka
+// dalej (do 64, potem do 128 bloków) niż zwierzęta, a do widocznych zwierząt idzie dopiero, gdy żadnego bloku nie ma.
 // 3.2.7: RUCHOMY RADAR – gdy w okolicy nic nie ma, bot nie poddaje się i nie prosi o pomoc, tylko szuka coraz dalej
 // (32 → 64 → 128 → 192 bloki), idąc w nowe miejsca. Każdy krok sprawdza efekt (czy przybyło jedzenia).
 const FOOD_ANIMAL = /^(cow|pig|sheep|chicken|rabbit|mooshroom)$/
@@ -107,15 +109,43 @@ const CROPS = { carrots: { age: 7, seed: 'carrot' }, potatoes: { age: 7, seed: '
 async function getFood (ctx, job, sig) {
   const { bot, act, world } = ctx
   const edible = () => bot.inventory.items().filter(i => act.FOOD_RE.test(i.name) && !/^(rotten_flesh|spider_eye|poisonous_potato|pufferfish|chicken)$/.test(i.name)).reduce((a, i) => a + i.count, 0)
-  const start = edible(); const tried = new Set()
-  const enough = () => edible() - start >= 4
+  // 3.4.5: „wystarczy” liczone w punktach najedzenia, nie w sztukach – 3 chleby z jednego snopka (15 pkt) to dość,
+  // 4 jagody (8 pkt) też; wcześniej po sianie bot i tak szedł polować, bo „3 sztuki < 4”
+  const points = () => bot.inventory.items().filter(i => act.FOOD_RE.test(i.name) && !/^(rotten_flesh|spider_eye|poisonous_potato|pufferfish|chicken)$/.test(i.name)).reduce((a, i) => a + i.count * ((bot.registry.foodsByName && bot.registry.foodsByName[i.name] && bot.registry.foodsByName[i.name].foodPoints) || 2), 0)
+  const start = edible(); const start2 = points(); const tried = new Set()
+  const enough = () => points() - start2 >= 8
   const bread = async () => { if (act.count('wheat') >= 3) { ctx.brain.step('piekę chleb'); await act.craft(sig, { item: 'bread', count: Math.floor(act.count('wheat') / 3) }, job).catch(() => {}) } }
   const nearFence = (pos) => !!bot.findBlock({ matching: (b) => /_fence$|_fence_gate$|_wall$/.test(b.name), maxDistance: 3, point: pos })
 
   // jedna runda szukania w promieniu r wokół miejsca, gdzie bot teraz stoi
+  const ids = (...n) => n.map(x => bot.registry.blocksByName[x]?.id).filter(Number.isInteger)
+  // snopek siana „wygląda na budowlę” (MANMADE_RE), ale we wioskach i na polach to jedzenie: wolno, gdy nie postawił go
+  // gracz (właściciel ani nikt inny) i nie stoi w rozpoznanej budowli
+  const hayOk = (p) => { const ch = world.lastChangeAt && world.lastChangeAt(p); return !world.isProtected(p, 'dirt') && (!ch || ch.who === 'świat') }
+  const free = (p, name) => name === 'hay_block' ? hayOk(p) : !world.isProtected(p, name) && (!ctx.policy || ctx.policy.canBreak(p, job, name).ok)
+  // 3.4.5 (#80): bloki, które od razu dają jedzenie (bez uprawy i bez zwierząt)
+  const foodBlocks = (r) => [
+    ...bot.findBlocks({ matching: ids('hay_block', 'melon'), maxDistance: r, count: 8 }),
+    ...bot.findBlocks({ matching: ids('cave_vines', 'cave_vines_plant'), useExtraInfo: b => !!b.getProperties().berries, maxDistance: r, count: 6 })
+  ].map(p => bot.blockAt(p)).filter(b => b && free(b.position, b.name)).sort((x, y) => x.position.distanceTo(bot.entity.position) - y.position.distanceTo(bot.entity.position))
+  async function takeBlock (b) {
+    const p = b.position; const name = b.name
+    if (/^cave_vines/.test(name)) { // świecące jagody: prawy klik, pnącze zostaje
+      ctx.brain.step('zrywam świecące jagody'); tried.add('świecące jagody')
+      if (!(await act.goNear(sig, p)).ok) return
+      await bot.activateBlock(b).catch(() => {}); await act.pickup(sig, { near: U.arr(p), radius: 3, maxMs: 2500, settle: 300 }); return
+    }
+    ctx.brain.step(name === 'hay_block' ? 'biorę snopek siana (chleb)' : 'zbieram arbuza'); tried.add(name === 'hay_block' ? 'siano' : 'arbuz')
+    const jb = name === 'hay_block' ? Object.assign({}, job, { grants: Object.assign({}, job.grants, { area: [U.arr(p), U.arr(p)] }) }) : job // sprawdzone w hayOk
+    const d = await act.dig(sig, { pos: U.arr(p) }, jb).catch(() => ({ ok: false })); if (!d.ok) return
+    await act.pickup(sig, { near: U.arr(p), radius: 3, maxMs: 2000, settle: 300 })
+    if (name === 'hay_block') await act.prepareFood(sig, job)
+  }
   async function round (r) {
+    // 0) bloki z jedzeniem – szuka dalej niż zwierząt (blok zawsze łatwiejszy)
+    for (const b of foodBlocks(Math.max(r, 64)).slice(0, 6)) { U.check(sig); await takeBlock(b); if (enough()) return true }
     // a) dojrzałe krzaki jagód: zrywanie (prawy klik), krzak zostaje
-    for (const p of bot.findBlocks({ matching: bot.registry.blocksByName.sweet_berry_bush?.id ?? -1, useExtraInfo: b => (b.getProperties().age || 0) >= 2, maxDistance: r, count: 6 })) {
+    for (const p of bot.findBlocks({ matching: bot.registry.blocksByName.sweet_berry_bush?.id ?? -1, useExtraInfo: b => (b.getProperties().age || 0) >= 2, maxDistance: Math.max(r, 64), count: 6 })) {
       U.check(sig); ctx.brain.step('zrywam jagody'); tried.add('jagody')
       const b = bot.blockAt(p); if (!b) continue
       if (!(await act.goNear(sig, p)).ok) continue
@@ -123,7 +153,7 @@ async function getFood (ctx, job, sig) {
       if (enough()) return true
     }
     // b) dojrzałe uprawy (też w wioskach) – zbiór i od razu zasianie z powrotem
-    const ripe = bot.findBlocks({ matching: Object.keys(CROPS).map(n => bot.registry.blocksByName[n]?.id).filter(Number.isInteger), useExtraInfo: b => (b.getProperties().age || 0) >= CROPS[b.name].age, maxDistance: r, count: 12 })
+    const ripe = bot.findBlocks({ matching: Object.keys(CROPS).map(n => bot.registry.blocksByName[n]?.id).filter(Number.isInteger), useExtraInfo: b => (b.getProperties().age || 0) >= CROPS[b.name].age, maxDistance: Math.max(r, 64), count: 12 })
     for (const p of ripe) {
       U.check(sig); const b = bot.blockAt(p); if (!b || !CROPS[b.name]) continue
       ctx.brain.step('zbieram ' + b.name); tried.add('uprawy')
@@ -156,6 +186,17 @@ async function getFood (ctx, job, sig) {
   if (await round(32)) return { ok: true }
   // e) własne pole
   if (world.places().farm) { ctx.brain.step('zbieram z pola'); tried.add('pole'); await ctx.JOBS.farm.run(ctx, Object.assign({}, job, { args: { harvest: true }, cp: {} }), sig).catch(() => {}); await bread(); if (edible() > start) return { ok: true } }
+  // e1) 3.4.5 (#81): bloki z jedzeniem dalej (do 128) – zanim pójdzie polować na widoczne zwierzęta
+  {
+    const anyBlock = () => foodBlocks(128)[0] || bot.findBlock({ matching: bot.registry.blocksByName.sweet_berry_bush?.id ?? -1, useExtraInfo: b => (b.getProperties().age || 0) >= 2, maxDistance: 128 }) ||
+      bot.findBlock({ matching: Object.keys(CROPS).map(n => bot.registry.blocksByName[n]?.id).filter(Number.isInteger), useExtraInfo: b => (b.getProperties().age || 0) >= CROPS[b.name].age, maxDistance: 128 })
+    const b = anyBlock()
+    if (b) {
+      const t = b.position; ctx.brain.step('idę do jedzenia, które widzę: ' + b.name); tried.add('jedzenie w zasięgu wzroku')
+      await act.goto(sig, { pos: [t.x, t.y, t.z], range: 3 }, job).catch(() => {})
+      if (await round(32)) return { ok: true }
+    }
+  }
   // e2) 3.3 (nadzór): krowy 50–60 bloków dalej były widoczne, a bot szedł losowo w drugą stronę – najpierw idź do zwierząt, które już widać
   for (let n = 0; n < 2; n++) {
     U.check(sig)

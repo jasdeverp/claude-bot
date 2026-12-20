@@ -1042,7 +1042,16 @@ function createActions (ctx) {
   A.eatWhileWalking = (sig, food) => eatHeld(sig, food, true)
 
   const RAW_COOK = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', cod: 'cooked_cod', salmon: 'cooked_salmon', potato: 'baked_potato', rabbit: 'cooked_rabbit' }
+  // 3.4.5 (#80): jedzenie „o jeden krok”: snopek siana → 9 pszenicy → chleb; 3 pszenice → chleb. Bot z sianem w plecaku
+  // nie jest „bez jedzenia” (wcześniej szedł polować, mając siano przy sobie).
+  A.foodSoon = () => A.count('hay_block') > 0 || A.count('wheat') >= 3
+  A.prepareFood = async (sig, job) => {
+    if (A.count('hay_block') && A.count('wheat') < 3) { step('rozkładam snopek siana na pszenicę'); await A.craft(sig, { item: 'wheat', count: 9 }, job).catch(() => {}) }
+    if (A.count('wheat') >= 3) { step('piekę chleb'); await A.craft(sig, { item: 'bread', count: Math.floor(A.count('wheat') / 3) }, job).catch(() => {}) }
+    return A.count('bread') > 0
+  }
   A.eat = async (sig, a) => {
+    if (!items().some(i => FOOD_RE.test(i.name) && !BAD_FOOD_RE.test(i.name)) && A.foodSoon()) await A.prepareFood(sig)
     const foods = items().filter(i => FOOD_RE.test(i.name) && !BAD_FOOD_RE.test(i.name))
     const pref = (n) => /golden/.test(n) ? (a && a.urgent ? -1 : 9) : /^cooked_|bread|baked_potato|pie|stew|golden_carrot/.test(n) ? 0 : 5
     foods.sort((x, y) => pref(x.name) - pref(y.name))
