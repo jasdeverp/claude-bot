@@ -39,13 +39,30 @@ async function pingServer (host, port) {
     const r = await require('minecraft-protocol').ping({ host, port, closeTimeout: 4000 })
     const names = (r.players && r.players.sample ? r.players.sample : []).map(p => p.name)
     const motd = typeof r.description === 'string' ? r.description : (r.description && (r.description.text || '')) || ''
-    return { online: true, version: r.version && r.version.name, players: names, count: r.players ? r.players.online : names.length, max: r.players ? r.players.max : 0, motd }
+    return { online: true, version: r.version && r.version.name, protocol: r.version && r.version.protocol, players: names, count: r.players ? r.players.online : names.length, max: r.players ? r.players.max : 0, motd }
   } catch (e) {
     return { online: false, error: e.code === 'ECONNREFUSED' ? 'serwer nie odpowiada' : e.message }
   }
 }
 
 /** Pamięć świata osobno dla każdego serwera (adres + port); świat LAN po nazwie (port LAN jest losowy). */
+// 3.4.1 (#73): wersja Minecrafta, w której bot nie umie grać (np. świat z 26.4.1, bot zna do 26.1.2). Biblioteka sama
+// tylko rzucała „Unsupported protocol version '779'”, wisiała 30 s i aplikacja łączyła w kółko. Sprawdzamy przed wejściem.
+function versionProblem (s) {
+  const p = Number(s && s.protocol); if (!p) return null
+  try {
+    const mcd = require('minecraft-data'); const V = require('mineflayer/lib/version')
+    const name = (v) => { const l = (mcd.postNettyVersionsByProtocolVersion.pc[v.version] || []).map(x => x.minecraftVersion).filter(x => !/-|w/.test(x)); return l[0] || v.minecraftVersion }
+    const hi = mcd.versionsByMinecraftVersion.pc[V.latestSupportedVersion]; const lo = mcd.versionsByMinecraftVersion.pc[V.oldestSupportedVersion]
+    if (!hi || !lo) return null
+    const known = (mcd.postNettyVersionsByProtocolVersion.pc[p] || [])[0]
+    const ver = String(s.version || (known && known.minecraftVersion) || '?').replace(/^\D+/, '') || '?'
+    if (p > hi.version) return `Ten świat jest w Minecraft ${ver}, a bot umie grać najwyżej w ${name(hi)}. Otwórz świat w ${name(hi)} (launcher → Instalacje → Nowa instalacja) i kliknij „Dołącz”.`
+    if (p < lo.version) return `Ten świat jest w Minecraft ${ver}, a bot umie grać od wersji ${name(lo)}.`
+  } catch (e) {}
+  return null
+}
+
 const worldKey = (s, lanWorld) => (lanWorld ? 'lan_' + lanWorld.motd : String(s.host || 'serwer') + '_' + (Number(s.port) || 25565)).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9._]+/g, '-').replace(/^-+|-+$/g, '')
 
 class BotRunner extends EventEmitter {
@@ -346,13 +363,37 @@ class BotRunner extends EventEmitter {
   }
 
   _connect () {
-    if (this.bot) return // już połączony (auto i „Dołącz” naraz) – drugi bot wyrzuciłby pierwszego (duplicate_login)
+    if (this.bot || this._checking) return // już połączony (auto i „Dołącz” naraz) – drugi bot wyrzuciłby pierwszego (duplicate_login)
     const cfg = this.getCfg()
     this._prepare()
     this._setState('connecting')
     const target = cfg.server.lan && this.lanWorld ? { host: this.lanWorld.host, port: this.lanWorld.port } : { host: cfg.server.host, port: Number(cfg.server.port) || 25565 }
     if (!target.host) { U.log('Nie ustawiono adresu serwera.'); this.wanted = false; this._setState('offline'); return }
     U.log(`Łączę z ${target.host}:${target.port} jako ${cfg.bot.username}…`)
+    // 3.4.1 (#73): najpierw pytamy serwer o wersję – bez sensu wchodzić do świata, w którym bot nie umie grać
+    if (!cfg.server.version || cfg.server.version === 'auto') {
+      this._checking = true
+      Promise.resolve(this._ping(target.host, target.port)).catch(() => null).then((s) => {
+        this._checking = false
+        if (this.bot || !this.wanted) return // w międzyczasie „Zatrzymaj” albo inne połączenie
+        const bad = s && s.online && versionProblem(s)
+        if (bad) return this._wrongVersion(bad)
+        this._createBot(cfg, target)
+      })
+      return
+    }
+    this._createBot(cfg, target)
+  }
+
+  /** Świat w wersji, w której bot nie gra: jedna jasna wiadomość, bez łączenia w kółko. */
+  _wrongVersion (why) {
+    U.log(why); this.lastKick = { t: Date.now(), reason: 'wersja', why }
+    this.wanted = false
+    if (this.auto) this._hold = true // auto nie próbuje co chwilę – dopiero po zamknięciu świata albo „Dołącz”
+    this._setState(this.auto ? 'watching' : 'offline')
+  }
+
+  _createBot (cfg, target) {
     const microsoft = cfg.bot.auth === 'microsoft'
     const bot = require('mineflayer').createBot({
       host: target.host,
@@ -404,6 +445,14 @@ class BotRunner extends EventEmitter {
       if (/outdated|version|incompatible/i.test(text)) U.log('Niezgodna wersja – ustaw wersję „automatycznie” albo taką jak na serwerze.')
     })
     bot.on('error', (err) => {
+      // 3.4.1 (#73): zapas, gdyby serwer zmienił wersję między pytaniem a wejściem – bez czekania 30 s i bez pętli
+      if (/Unsupported protocol version|is not supported|reading 'minecraftVersion'/.test(err.message)) {
+        if (bot._cmVersion) return
+        bot._cmVersion = true
+        this._wrongVersion('Ten świat jest w wersji Minecrafta, w której bot nie umie grać – otwórz go w 26.1.2 i kliknij „Dołącz”.')
+        try { bot._client.end('wersja') } catch (e) {}
+        return setTimeout(() => onEnd('niezgodna wersja'), 0)
+      }
       U.log('Błąd: ' + err.message)
       if (err.code === 'ECONNREFUSED') U.log(cfg.server.lan ? 'Świat LAN się zamknął albo zmienił port – szukam go ponownie.' : `Serwer ${target.host}:${target.port} nie odpowiada – sprawdź adres i czy serwer działa.`)
       if (err.code === 'ENOTFOUND') U.log(`Nie ma takiego adresu: ${target.host} – sprawdź pisownię.`)
@@ -486,4 +535,4 @@ class BotRunner extends EventEmitter {
   }
 }
 
-module.exports = { explainKick, BotRunner, pingServer, worldKey }
+module.exports = { explainKick, BotRunner, pingServer, worldKey, versionProblem }

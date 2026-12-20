@@ -178,12 +178,14 @@ const said = () => (bot._said || []).join(' | ')
       const mf = require('mineflayer'); const cb = mf.createBot
       mf.createBot = (o) => cb(Object.assign({}, o, { auth: (client) => setTimeout(() => client.emit('error', new Error('kod wygasł')), 50) }))
       cfg.bot.auth = 'microsoft'
+      r._ping = async () => ({ online: false }) // #73: przed wejściem pytanie o wersję (tu: serwer nie odpowiada → łączymy jak dotąd)
+      const join = async () => { r.start(); for (let i = 0; i < 20 && !r.bot; i++) await sleep(10) }
       try {
-        r.start(); assert(r.bot, 'brak bota po start()')
+        await join(); assert(r.bot, 'brak bota po start()')
         for (let i = 0; i < 40 && r.bot; i++) await sleep(100)
         assert.strictEqual(r.bot, null, 'bot został po nieudanym logowaniu')
         r.stop('test')
-        r.start(); assert(r.bot); r.stop('zatrzymano'); await sleep(50)
+        await join(); assert(r.bot); r.stop('zatrzymano'); await sleep(50)
         assert.strictEqual(r.bot, null, '„Zatrzymaj” w trakcie logowania zostawił bota')
       } finally { mf.createBot = cb; r.wanted = false }
     } finally { r.dispose() }

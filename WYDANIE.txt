@@ -8,8 +8,10 @@ rodzaj: poprawka
 wersja: 3.4.1
 
 # Co nowego – Craftmate 3.4.1 (kanał jasdeverp, autor: Jaś)
-Same poprawki: 31 zgłoszeń z listy błędów (#41–#71), znalezionych przy przeglądzie 3.4.0 – także błędy na styku
+Same poprawki: 32 zgłoszenia z listy błędów (#41–#71, #73), znalezionych przy przeglądzie 3.4.0 – także błędy na styku
 modułów (myślenie ↔ zadania, walka ↔ odruchy, aplikacja ↔ bot).
+- Świat w nowszym Minecrafcie (np. 26.4.1): zamiast łączyć się w kółko z błędem „Unsupported protocol version”, bot
+  od razu pisze, że umie grać najwyżej w 26.1.2 i jak otworzyć świat w tej wersji (#73)
 - Claude API działa z obecnymi modelami (domyślny claude-haiku-5-5 dostawał błąd 400 przy każdym pytaniu): bez
   temperatury, „myślenie” = adaptive + effort; OpenAI o3/o4-mini/gpt-5 bez „myślenia” też bez błędu (#44)
 - Tylko właściciel: odpowiada „tak/nie” na „Na pewno?” (spalenie, rozbiórka) (#41), uczy i każe zapominać komendy,
