@@ -180,8 +180,10 @@ function createBrain (ctx) {
     throw new U.Abort('czekam na potwierdzenie')
   }
   B.pendingQuestion = () => S.jobs.find(j => j.status === 'pyta') || null
-  B.answer = (yes) => {
+  // 3.4.1 (#41): „tak/nie” liczy się tylko od właściciela albo gracza, dla którego jest zadanie – nie od dowolnego gracza
+  B.answer = (yes, who) => {
     const j = B.pendingQuestion(); if (!j) return null
+    if (who && !U.isOwner(who) && String(who).toLowerCase() !== String(j.for || '').toLowerCase()) return null
     if (yes) { j.confirmed = true; j.status = 'czeka'; save(); kick(); return j }
     endJob(j, 'anulowane', 'brak potwierdzenia'); return j
   }

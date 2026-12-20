@@ -130,6 +130,8 @@ function createWorld (bot, store, opts) {
     if (previous && previous.minY === minY && previous.height === height &&
         Buffer.from(previous.data.buffer).equals(Buffer.from(packed.buffer))) {
       previous.seen = seen
+      // 3.4.0 (#35): pomijanie świeżych chunków (onColLoad) patrzy na known.cols – bez tego po 10 min znowu pełne zdjęcia
+      if (known.cols[k]) { known.cols[k].seen = seen; markKnown() }
       return true
     }
     colCache.set(k, { seen, minY, height, data: packed }); trimCache()
@@ -243,6 +245,30 @@ function createWorld (bot, store, opts) {
   W.expect = (pos, why, tag) => { expected.set(U.key(pos), { why: why || '', tag: tag || '', t: Date.now() }) }
   W.isExpected = (pos) => { const e = expected.get(U.key(pos)); return !!(e && Date.now() - e.t <= 8000) }
 
+  // 3.4.0 (#21): KTO postawił/zniszczył blok – po zdarzeniach z gry, nie po odległości właściciela. Serwer wysyła
+  // machnięcie ręką każdego gracza (pakiet animacji); blok zmienia się chwilę po machnięciu gracza, który go sięga ręką.
+  // Odległość (jedyny gracz w zasięgu ręki) zostaje tylko jako ostateczność, gdy serwer nie przysłał żadnego machnięcia.
+  const swings = new Map() // nick -> czas ostatniego machnięcia
+  let swingsSeen = false
+  const onSwing = (ent) => { if (ent && ent.type === 'player' && ent.username && ent.username !== bot.username) { swings.set(ent.username, Date.now()); swingsSeen = true } }
+  bot.on('entitySwingArm', onSwing)
+  const REACH = 6.5 // zasięg ręki (4,5 przetrwanie, 5 kreatywny) od oczu + zapas na opóźnienie pozycji
+  function whoChanged (pos) {
+    const c = pos.offset(0.5, 0.5, 0.5)
+    const near = Object.values(bot.players || {}).filter(p => p.entity && p.username !== bot.username)
+      .map(p => ({ name: p.username, d: p.entity.position.offset(0, 1.62, 0).distanceTo(c) })).filter(p => p.d <= REACH)
+    const o = ownerPos() // właściciel poza listą graczy (np. pozycja z mapy/komendy) – też kandydat
+    if (o && o.pos && !near.some(p => p.name === U.owner()) && !(bot.players && bot.players[U.owner()] && bot.players[U.owner()].entity)) {
+      const d = o.pos.offset(0, 1.62, 0).distanceTo(c); if (d <= REACH) near.push({ name: U.owner(), d })
+    }
+    const now = Date.now()
+    const swung = near.filter(p => now - (swings.get(p.name) || 0) <= 600).sort((a, b) => a.d - b.d)
+    if (swung.length) { swings.delete(swung[0].name); return swung[0].name } // jedno machnięcie = jeden blok
+    if (!swingsSeen && near.length === 1) return near[0].name // serwer bez animacji: jedyny gracz w zasięgu ręki
+    return 'świat'
+  }
+  W.whoChanged = whoChanged
+
   function logChange (oldB, newB) {
     if (oldB.name === newB.name) return // tylko zmiana stanu (drzwi, piec…)
     const k = U.key(newB.position)
@@ -252,10 +278,7 @@ function createWorld (bot, store, opts) {
     if (!mine && NOISE_RE.test(oldB.name) && NOISE_RE.test(newB.name)) return
     if (!mine && (/_leaves$/.test(oldB.name) || /^(fire|soul_fire)$/.test(newB.name))) return
     let who = 'świat'
-    if (mine) { who = 'Claude'; expected.delete(k) } else {
-      const o = ownerPos()
-      if (o && o.pos && o.pos.distanceTo(newB.position) < 7) who = U.owner()
-    }
+    if (mine) { who = 'Claude'; expected.delete(k) } else who = whoChanged(newB.position)
     const e = { t: Date.now(), p: U.arr(newB.position), from: oldB.name, to: newB.name, who }
     if (mine) { e.why = ex.why; if (ex.tag) e.tag = ex.tag }
     lastChange.set(k, e)
@@ -462,18 +485,24 @@ function createWorld (bot, store, opts) {
   // ============================================================
   const P = store.get('miejsca', () => ({ base: null, beds: { mine: null, owner: null }, named: {}, chests: {}, furnaces: {} }))
   P.beds = P.beds || { mine: null, owner: null }; P.named = P.named || {}; P.chests = P.chests || {}; P.furnaces = P.furnaces || {}
+  // 3.4.1 (#49): baza, łóżka i miejsca pamiętają wymiar – w Netherze/Endzie nie ma bazy ani łóżka z Overworldu
+  // (wcześniej bot kasował łóżko, bo pod tymi współrzędnymi w Netherze go nie było, i szedł do „bazy” w Netherze).
+  // Stare wpisy bez wymiaru: baza i łóżka = Overworld, nazwane miejsca = każdy wymiar (jak dotąd).
+  P.dims = P.dims || {}
+  const here = (k, def) => { const d = P.dims[k] || def; return !d || d === W.dim() }
+  const tag = (k, pos) => { if (pos) P.dims[k] = W.dim(); else delete P.dims[k] }
   W.places = () => P
-  W.base = () => P.base ? U.v(P.base) : null
-  W.setBase = (pos, why) => { P.base = U.arr(pos); P.baseWhy = why || ''; store.mark('miejsca'); U.emit('base_set', { pos: P.base, why }) }
-  W.bed = (who) => P.beds[who === 'owner' ? 'owner' : 'mine'] ? U.v(P.beds[who === 'owner' ? 'owner' : 'mine']) : null
-  W.isOwnerBed = (pos) => !!(P.beds.owner && U.d3(P.beds.owner, U.arr(pos)) < 2.5)
+  W.base = () => P.base && here('base', 'overworld') ? U.v(P.base) : null
+  W.setBase = (pos, why) => { P.base = U.arr(pos); tag('base', pos); P.baseWhy = why || ''; store.mark('miejsca'); U.emit('base_set', { pos: P.base, why }) }
+  W.bed = (who) => { const k = who === 'owner' ? 'owner' : 'mine'; return P.beds[k] && here('bed:' + k, 'overworld') ? U.v(P.beds[k]) : null }
+  W.isOwnerBed = (pos) => !!(P.beds.owner && here('bed:owner', 'overworld') && U.d3(P.beds.owner, U.arr(pos)) < 2.5)
   W.setBed = (who, pos) => {
     const k = who === 'owner' ? 'owner' : 'mine'
-    P.beds[k] = pos ? U.arr(pos) : null
+    P.beds[k] = pos ? U.arr(pos) : null; tag('bed:' + k, pos)
     if (k === 'owner' && pos && P.beds.mine && U.d3(P.beds.mine, P.beds.owner) < 2.5) P.beds.mine = null
     store.mark('miejsca')
   }
-  W.setPlace = (name, pos) => { P.named[String(name).toLowerCase()] = U.arr(pos); store.mark('miejsca') }
+  W.setPlace = (name, pos) => { const k = String(name).toLowerCase(); P.named[k] = U.arr(pos); tag('p:' + k, pos); store.mark('miejsca') }
 
   // ---------- STREFY: miasta / wsie (rogi A–D od właściciela) ----------
   // Strefa = wielokąt z rogów (A→B→C→D); 2 rogi = prostokąt. W strefie i przy domach okolica ma zostać ładna:
@@ -533,14 +562,14 @@ function createWorld (bot, store, opts) {
   }
   W.place = (name, from) => {
     const s = String(name || '').toLowerCase().trim()
-    if (P.named[s]) return { name: s, pos: P.named[s] }
+    if (P.named[s] && here('p:' + s)) return { name: s, pos: P.named[s] }
     const sp = W.findSpot(s, from || ownerPos()?.pos || bot.entity?.position)
     if (sp) return sp.ask ? sp : { name: sp.label + (sp.town ? ' (' + sp.town + ')' : ''), pos: sp.pos }
     // odmiana: „kopalni” -> „kopalnia”
-    for (const [k, v] of Object.entries(P.named)) if (k.slice(0, Math.max(4, k.length - 2)) === s.slice(0, Math.max(4, k.length - 2))) return { name: k, pos: v }
+    for (const [k, v] of Object.entries(P.named)) if (here('p:' + k) && k.slice(0, Math.max(4, k.length - 2)) === s.slice(0, Math.max(4, k.length - 2))) return { name: k, pos: v }
     return null
   }
-  W.forgetPlace = (name) => { const p = W.place(name); if (p) { delete P.named[p.name]; store.mark('miejsca') } return !!p }
+  W.forgetPlace = (name) => { const p = W.place(name); if (p) { delete P.named[p.name]; delete P.dims['p:' + p.name]; store.mark('miejsca') } return !!p }
   W.setChest = (pos, items) => { P.chests[U.key(pos)] = { items, seen: Date.now() }; store.mark('miejsca') }
   W.chests = () => P.chests
   /** Gdzie leży przedmiot (wg zapamiętanych zawartości skrzyń). */
@@ -737,7 +766,7 @@ function createWorld (bot, store, opts) {
   W.stop = () => {
     closed = true; if (knownTimer) { clearTimeout(knownTimer); knownTimer = null; store.mark('znane') } clearTimeout(snapTimer); clearInterval(dirtyTimer); snapQueue.clear(); clearInterval(trailTimer)
     blockListeners.clear()
-    bot.removeListener('chunkColumnLoad', onColLoad); bot.removeListener('blockUpdate', onBlockUpdate)
+    bot.removeListener('chunkColumnLoad', onColLoad); bot.removeListener('blockUpdate', onBlockUpdate); bot.removeListener('entitySwingArm', onSwing)
     CH.ownerPlaced = [...ownerPlaced].slice(-20000); store.mark('zmiany')
   }
   W.snapshotNow = (cx, cz) => snapshot(cx, cz)

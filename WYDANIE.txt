@@ -5,8 +5,71 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: poprawka
+wersja: 3.4.1
 
-# Co nowego – Craftmate 3.3.3 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.4.1 (kanał jasdeverp, autor: Jaś)
+Same poprawki: 32 zgłoszenia z listy błędów (#41–#71, #73), znalezionych przy przeglądzie 3.4.0 – także błędy na styku
+modułów (myślenie ↔ zadania, walka ↔ odruchy, aplikacja ↔ bot).
+- Świat w nowszym Minecrafcie (np. 26.4.1): zamiast łączyć się w kółko z błędem „Unsupported protocol version”, bot
+  od razu pisze, że umie grać najwyżej w 26.1.2 i jak otworzyć świat w tej wersji (#73)
+- Claude API działa z obecnymi modelami (domyślny claude-haiku-5-5 dostawał błąd 400 przy każdym pytaniu): bez
+  temperatury, „myślenie” = adaptive + effort; OpenAI o3/o4-mini/gpt-5 bez „myślenia” też bez błędu (#44)
+- Tylko właściciel: odpowiada „tak/nie” na „Na pewno?” (spalenie, rozbiórka) (#41), uczy i każe zapominać komendy,
+  miejsca i fakty; makro nie zasłoni wbudowanego polecenia (np. „stop”), a kroki makra mają uprawnienia tego, kto je
+  wywołał (#42)
+- Po zabiciu bota: „no jasne, oddam”, „nie ma sprawy”, „nie no, oddam” to zgoda, nie powód do ataku; bot reaguje tylko,
+  gdy naprawdę poprosił o zwrot (#43)
+- Logowanie Microsoft, które się nie udało (kod wygasł, „Zatrzymaj” w trakcie), nie zawiesza bota na „Łączy…” (#45)
+- Ten sam świat pod nowym adresem: zapis ustawień i dodanie zadania nie przełączają już na pustą pamięć (#46)
+- Ustawienia zapisywane bezpiecznie (plik tymczasowy) – awaria w trakcie zapisu nie kasuje ustawień i kluczy (#54);
+  zapis ustawień w trakcie ponownego łączenia nie pokazuje złego stanu (#53); „praca w wolnym czasie” włącza się
+  i wyłącza od razu (#71)
+- Nick właściciela wpisany inną wielkością liter („piotrek” / „Piotrek”): bot chodzi za nim, dołącza i wychodzi razem
+  z nim (#69)
+- Makra: krok, który dodaje zadanie, nie powtarza się w kółko (#47); krok dla AI trafia do wbudowanego myślenia (#70)
+- Nether/End: bot nie kasuje swojego łóżka i nie idzie do bazy ze zwykłego świata – baza, łóżka i miejsca pamiętają
+  wymiar; łóżka nie stawia w Netherze (#49)
+- Walka: potwór przy dalekim właścicielu nie przerywa pracy co sekundę (#48); creaking omijany zamiast bitwy bez
+  końca (#50); przy 7–8 HP bot się wycofuje, zamiast stać przy zombie (#65); „atakuj zombie” po zabiciu celu przez
+  odruch to sukces, nie „nie widzę celu: 77” (#66); „atakuj mnie”, gdy bot Cię nie widzi, nie bije krowy (#68)
+- Czat: „chodź do kuźni” idzie do miejsca, „do mnie nie podchodź” nie włącza chodzenia, „czy to twoje łóżko?” nie
+  zmienia łóżka (#51); polecenie AI „idź do bazy” (sama nazwa miejsca) działa (#67)
+- Drewno i surowce: pełny plecak kończy zbieranie zamiast ścinać drzewa bez końca (#55); bot nie wraca w kółko do bloku,
+  do którego nie dochodzi (#59); drzewa w Netherze i namorzyny (#61)
+- Budowa: ponad 256 desek naraz – duże i wielkie domy (#56); fundament z jednego materiału, dom kończy się „gotowy” (#57);
+  stół/piec za ścianą → bot stawia własny (#62); klik w kowadło, lejek itp. nie zastępuje stawiania, szyba to nie
+  szkło (#63)
+- Schron w ziemi na noc zamyka się nad głową (#58); piec: szkło z piasku i czerwonego piasku, węgiel drzewny z samych
+  kłód (#60), pieczony królik (#64)
+- Dziennik po angielsku/niemiecku/hiszpańsku także dla nowych komunikatów (sen Maca, zasięg widzenia, restart) (#52)
+
+# Wcześniej – Craftmate 3.4.0 (kanał jasdeverp, autor: Jaś)
+Naprawione zgłoszenia z listy błędów (Issues): 17 w aplikacji, a #18 (test na serwerze w GitHub Actions) w osobnej
+poprawce budowania. Plan przesunięty o jedną wersję: Niezawodność → 3.5,
+Windows → 3.6, Instinct++ → 3.7; 4.0.0 bez zmian.
+- Rozłączenia „client timed out” to był sen Maca (zamknięta klapa, uśpienie po bezczynności) – dzienniki pokazały
+  wybudzenie dokładnie w chwili rozłączenia. Gdy bot gra, Mac nie zasypia z bezczynności; po wybudzeniu bot od razu
+  łączy się od nowa, a dziennik pisze „Dlaczego: …” także przy takich rozłączeniach (#22)
+- „Zatrzymaj” działa przy auto-dołączaniu: bot nie wraca po 10 s, dopiero gdy wyjdziesz i wrócisz albo klikniesz „Dołącz” (#29)
+- Zmiana kanału aktualizacji działa także przy tym samym numerze wersji; zepsuta poprawka nie instaluje się w kółko (#28)
+- OpenAI z „myśleniem”: zwykłe modele (np. gpt-4o-mini) nie dostają już błędu 400 (#30)
+- Czat: „nie kop w dół” i „zrób schody do domu” to nie kopanie w dół (#25); pytanie „dom gotowy?” nie przerywa budowy (#26);
+  „opuszczam”, „przekazuję ci” nie znikają z wypowiedzi (#27); wyniki komend, /say, /me nie są pytaniami (#19);
+  szept komendą, którą serwer ma (/tell, /msg, /w…) (#23)
+- Budowa: okna z szyb albo barwionego szkła – dom kończy się „gotowy” (#31)
+- „jedz” przy pełnym głodzie: „Jestem najedzony” zamiast błędu „Food is full” (#32)
+- Walka: pościg i odwrót nie kopią przez ściany (#33); ucieczka do bazy nie prowadzi obok creepera (#34)
+- Drzwi zostawione otwarte za zasięgiem ręki: bot wraca je zamknąć, gdy jest wolny (#20)
+- Kto postawił blok: po machnięciu ręką gracza, nie po odległości właściciela – blok kolegi obok Ciebie nie jest Twój (#21)
+- Drzewa: drzewo, do którego nie da się dojść (np. na skarpie nad dołem z wodą), bot odpuszcza po 30 s bez postępu
+  i bierze inne; drzewa wysoko nad nim są „dalej” niż te obok; po nieudanej wspinaczce omija las na tej skarpie i nie
+  wraca w kółko do tego samego lasu z pamięci (#17). Wcześniej jedno takie drzewo zjadało całe zadanie – 0 kłód
+- Lawa: bot stojący przy brzegu jeziora lawy (ciało zahacza o lawę obok, choć pod nim jest powietrze) od razu z niej
+  wychodzi – także gdy wokół nie ma suchego miejsca (płynie do wody albo odchodzi od lawy). Trasy omijają brzeg lawy.
+  Wcześniej bot potrafił zginąć, stojąc w miejscu (znalezione przy sprawdzaniu #17 na prawdziwym serwerze)
+- Mniej pracy przy chodzeniu tam i z powrotem po znanych chunkach także po 10 min (#35)
+
+# Wcześniej – Craftmate 3.3.3 (kanał jasdeverp, autor: Jaś)
 - Świat LAN na tym samym Macu jest znowu widoczny: macOS potrafi po cichu blokować ogłoszenia LAN (Prywatność →
   Sieć lokalna), więc „Szukaj światów LAN” i dołączanie pokazywały „nie widzę otwartego świata LAN”, chociaż świat był
   otwarty. Teraz Craftmate pyta też wprost grę na tym komputerze (jak lista serwerów) – bez zgody na sieć lokalną

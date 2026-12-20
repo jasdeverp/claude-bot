@@ -9,7 +9,7 @@ const { createPolicy } = require('./policy')
 const { createActions } = require('./actions')
 const { createBrain, createChannels, BODY } = require('./brain')
 const { createInstinct } = require('./instinct')
-const { createChat, parseChat } = require('./chat')
+const { createChat, parseChat, serverNote } = require('./chat')
 const { createCommands } = require('./commands')
 const { createCombat } = require('./combat')
 const { JOBS, PRIM } = require('./jobs')
@@ -31,8 +31,9 @@ function createCore (bot, store, o) {
   let lastCarried = null
   // właściciel: z ustawień aplikacji; gdy pusty – pierwszy gracz, którego bot zobaczy
   c.ownerName = () => {
-    const set = (c.settings().bot || {}).owner
-    if (set) { U.setOwner(set); return set }
+    let set = (c.settings().bot || {}).owner
+    // 3.4.1 (#69): w ustawieniach „piotrek”, w grze „Piotrek” – bierzemy nick tak, jak go pisze gra
+    if (set) { set = Object.keys(bot.players).find(n => n.toLowerCase() === set.toLowerCase()) || set; U.setOwner(set); return set }
     for (const n of Object.keys(bot.players)) if (n !== bot.username) { U.guessOwner(n); break }
     return U.owner() === 'właściciel' ? null : U.owner()
   }
@@ -53,7 +54,7 @@ function createCore (bot, store, o) {
   c.gameStage = () => gameStage(c)
   c.isNight = () => { const t = bot.time && bot.time.timeOfDay; return t != null && t > 12540 && t < 23460 }
   c.hasWeapon = () => bot.inventory.items().some(i => /_(sword|axe)$/.test(i.name))
-  c.nearestEntity = (name, r) => Object.values(bot.entities).filter(e => e !== bot.entity && (e.name === name || e.username === name) && e.position.distanceTo(bot.entity.position) < (r || 24)).sort((a, b) => a.position.distanceTo(bot.entity.position) - b.position.distanceTo(bot.entity.position))[0] || null
+  c.nearestEntity = (name, r) => !name ? null : Object.values(bot.entities).filter(e => e !== bot.entity && (e.name === name || e.username === name) && e.position.distanceTo(bot.entity.position) < (r || 24)).sort((a, b) => a.position.distanceTo(bot.entity.position) - b.position.distanceTo(bot.entity.position))[0] || null
 
   c.chat = createChat(bot, store, { settings: c.settings, owner: () => c.ownerName() })
   c.world = createWorld(bot, store, { ownerPos: c.ownerPos })
@@ -83,7 +84,8 @@ function createCore (bot, store, o) {
     ownerInDanger: () => false, critsEnabled: () => true, hasWeapon: c.hasWeapon, dangerAt: (p) => c.move.danger(p),
     selfDefense: () => (c.settings().behavior || {}).selfDefense !== false,
     onPlayerHit: (name, what, ent) => onPlayerHit(c, name, what, ent),
-    retreatFrom: (e) => { bot.pathfinder.setGoal(new c.move.goals.GoalInvert(new c.move.goals.GoalFollow(e, 10)), true) },
+    safeMoves: () => c.move.moves.safe,
+    retreatFrom: (e) => { bot.pathfinder.setMovements(c.move.moves.safe); bot.pathfinder.setGoal(new c.move.goals.GoalInvert(new c.move.goals.GoalFollow(e, 10)), true) },
     equipGear: (item) => {
       const equip = () => bot.equip(item, 'off-hand')
       if (c.dead) return
@@ -226,8 +228,9 @@ function createCore (bot, store, o) {
   // auto-jedzenie poza walką (bez osobnej biblioteki: zadanie „jem” przez mózg)
   // 3.2.7: z powrotem zwykły czat Mineflayera – rozpoznawanie po typie wiadomości (parseChat z 3.2.4) na serwerze Piotrka
   // brało prawdziwe wiadomości za komendy i bot nie odpowiadał. Wyłączone, dopóki nie sprawdzimy formatu czatu tego serwera.
-  bot.on('chat', (username, message) => onChat(c, username, message, false))
-  bot.on('whisper', (username, message) => onChat(c, username, message, true))
+  // 3.4.0 (#19): ale bez wyników komend, /say, /me, śmierci (klucz tłumaczenia komunikatu od serwera)
+  bot.on('chat', (username, message, translate, msg) => { if (!serverNote(translate, msg)) onChat(c, username, message, false) })
+  bot.on('whisper', (username, message, translate, msg) => { if (!serverNote(translate, msg)) onChat(c, username, message, true) })
   c.onChat = (u, m, d) => onChat(c, u, m, d)
   let inventoryChanged = true
   const markInventory = () => { inventoryChanged = true }
@@ -429,7 +432,7 @@ function needs (c, top) {
   const knownBed = bed && bot.blockAt(bed)
   if (knownBed && !bot.isABed(knownBed)) c.world.setBed('mine', null)
   if (!top && flags.idleWork !== false && !c.isNight() && !bot.isSleeping && !bot.entity.isInWater &&
-    !c.world.bed('mine') && Date.now() - (c._bedT || 0) > 180000) {
+    c.world.dim() === 'overworld' && !c.world.bed('mine') && Date.now() - (c._bedT || 0) > 180000) {
     c._bedT = Date.now()
     return { kind: 'bed', args: {}, meta: { by: 'bot', for: 'ja', why: 'potrzebuję łóżka przed nocą' } }
   }
@@ -462,6 +465,24 @@ async function routineStep (c, sig, setText) {
   if (o && o.pos.distanceTo(me) > CFG.leashFar) {
     setText('wracam bliżej ciebie (' + Math.round(o.pos.distanceTo(me)) + ' bloków)')
     await c.move.goto(sig, o.pos, CFG.leashNear - 5); return true
+  }
+  // 3.4.0 (#20): drzwi, które bot otworzył i nie zdążył zamknąć (odbiegł dalej niż ręka sięga) – wraca i zamyka,
+  // gdy nie ma nic pilnego; nie przy wrogach obok drzwi i nie przed nosem gracza, który właśnie przez nie idzie
+  const door = c.move.missedDoors && [...c.move.missedDoors.values()].filter(d => Date.now() - d.t < 600000 && d.pos.distanceTo(me) < 48)
+    .sort((a, b) => a.pos.distanceTo(me) - b.pos.distanceTo(me))[0]
+  if (c.move.missedDoors) for (const [k, d] of c.move.missedDoors) if (Date.now() - d.t >= 600000 || d.pos.distanceTo(me) >= 96) c.move.missedDoors.delete(k)
+  if (door && !c.combat.target) {
+    const k = U.key(door.pos); c.move.missedDoors.delete(k)
+    const open = () => { const b = bot.blockAt(door.pos); return b && /_door$/.test(b.name) && b.getProperties().open ? b : null }
+    const foes = Object.values(bot.entities).some(e => e.isValid !== false && c.combat.isEnemy(e) && e.position.distanceTo(door.pos) < 8)
+    const someone = Object.values(bot.players).some(p => p.entity && p.username !== bot.username && p.entity.position.distanceTo(door.pos.offset(0.5, 0, 0.5)) < 2)
+    if (open() && !foes && !someone) {
+      setText('wracam zamknąć drzwi na ' + U.fmt(door.pos))
+      const r = await c.move.goto(sig, door.pos, 2)
+      const b = r.ok && open()
+      if (b && bot.entity.position.distanceTo(door.pos.offset(0.5, 0, 0.5)) > 1.2) { await bot.activateBlock(b).catch(() => {}); U.log('zamknąłem drzwi na ' + U.fmt(door.pos)) } else if (b) c.move.missedDoors.set(k, door)
+      return true
+    }
   }
   const base = c.world.base()
   if (base && base.distanceTo(me) > 10) { setText('wracam do bazy'); const r = await c.move.goto(sig, base, 3); if (!r.ok) await U.wait(sig, 10000); return true }
@@ -581,14 +602,16 @@ function onPlayerHit (c, name, what, ent) {
 // zabity jednym ciosem przez gracza → po odrodzeniu prośba o zwrot; odmowa albo śmiech → atak
 function askedBack (c, name, text) {
   const q = c._askBack
-  if (!q || q.name !== name || Date.now() - q.t > 120000) return false
-  if (/^(nie\b|no\b|nope|spadaj|haha|hehe|xd|lol|ha ha|nie oddam|zapomnij|frajer)/iu.test(text)) {
-    c._askBack = null; c.combat.markHostile(name, 'nie oddał rzeczy')
-    c.chat.say(`${name}, dobra – to traktuję jako atak.`, { public: true }); return true
-  }
-  if (/^(tak|ok|okej|jasne|sorry|sory|przepraszam|oddam|łap|lap|masz|trzymaj)/iu.test(text)) {
+  // 3.4.1 (#43): tylko gdy bot naprawdę poprosił o zwrot; najpierw zgoda („no jasne”, „nie ma sprawy”, „nie no, oddam” to zgoda)
+  if (!q || !q.asked || q.name !== name || Date.now() - q.t > 120000) return false
+  const t = String(text).trim().toLowerCase().replace(/^@?\S+[,:]\s+/, '')
+  if (/^(no )?(tak|ok|okej|jasne|pewnie|sorry|sory|przepraszam|oddam|łap|lap|masz|trzymaj|spoko)\b|^no to (łap|lap|masz|trzymaj)|^nie ma sprawy|^nie no\b|\boddam\b(?!.*\bnie\b)/iu.test(t) && !/\bnie oddam\b/iu.test(t)) {
     c._askBack = null; c.combat.forgive(name)
     c.chat.say(`Dzięki, ${name}! Zbieram.`); return true
+  }
+  if (/^(nie\b|nope|spadaj|haha|hehe|xd|lol|ha ha|zapomnij|frajer)|\bnie oddam\b/iu.test(t)) {
+    c._askBack = null; c.combat.markHostile(name, 'nie oddał rzeczy')
+    c.chat.say(`${name}, dobra – to traktuję jako atak.`, { public: true }); return true
   }
   return false
 }
@@ -637,7 +660,7 @@ function onRespawn (c) {
       const v = lootValue(d.items)
       if (v < 5) { c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' – zostały same drobiazgi, nie wracam po nie.'); return }
     }
-    if (c._askBack && c._askBack.oneHit && Date.now() - c._askBack.t < 60000) { c._askBack.t = Date.now(); c.chat.say(`${c._askBack.name}, zabiłeś mnie jednym ciosem – oddasz moje rzeczy?`, { public: true }) }
+    if (c._askBack && c._askBack.oneHit && Date.now() - c._askBack.t < 60000) { c._askBack.t = Date.now(); c._askBack.asked = true; c.chat.say(`${c._askBack.name}, zabiłeś mnie jednym ciosem – oddasz moje rzeczy?`, { public: true }) }
     c.chat.say('Zginąłem na ' + d.pos.join(' ') + ' — idę po swoje rzeczy.')
     const job = c.brain.add('recover', d, { by: 'bot', for: 'ja', why: 'zginąłem' })
     job.cp.before = kept

@@ -39,13 +39,30 @@ async function pingServer (host, port) {
     const r = await require('minecraft-protocol').ping({ host, port, closeTimeout: 4000 })
     const names = (r.players && r.players.sample ? r.players.sample : []).map(p => p.name)
     const motd = typeof r.description === 'string' ? r.description : (r.description && (r.description.text || '')) || ''
-    return { online: true, version: r.version && r.version.name, players: names, count: r.players ? r.players.online : names.length, max: r.players ? r.players.max : 0, motd }
+    return { online: true, version: r.version && r.version.name, protocol: r.version && r.version.protocol, players: names, count: r.players ? r.players.online : names.length, max: r.players ? r.players.max : 0, motd }
   } catch (e) {
     return { online: false, error: e.code === 'ECONNREFUSED' ? 'serwer nie odpowiada' : e.message }
   }
 }
 
 /** Pamięć świata osobno dla każdego serwera (adres + port); świat LAN po nazwie (port LAN jest losowy). */
+// 3.4.1 (#73): wersja Minecrafta, w której bot nie umie grać (np. świat z 26.4.1, bot zna do 26.1.2). Biblioteka sama
+// tylko rzucała „Unsupported protocol version '779'”, wisiała 30 s i aplikacja łączyła w kółko. Sprawdzamy przed wejściem.
+function versionProblem (s) {
+  const p = Number(s && s.protocol); if (!p) return null
+  try {
+    const mcd = require('minecraft-data'); const V = require('mineflayer/lib/version')
+    const name = (v) => { const l = (mcd.postNettyVersionsByProtocolVersion.pc[v.version] || []).map(x => x.minecraftVersion).filter(x => !/-|w/.test(x)); return l[0] || v.minecraftVersion }
+    const hi = mcd.versionsByMinecraftVersion.pc[V.latestSupportedVersion]; const lo = mcd.versionsByMinecraftVersion.pc[V.oldestSupportedVersion]
+    if (!hi || !lo) return null
+    const known = (mcd.postNettyVersionsByProtocolVersion.pc[p] || [])[0]
+    const ver = String(s.version || (known && known.minecraftVersion) || '?').replace(/^\D+/, '') || '?'
+    if (p > hi.version) return `Ten świat jest w Minecraft ${ver}, a bot umie grać najwyżej w ${name(hi)}. Otwórz świat w ${name(hi)} (launcher → Instalacje → Nowa instalacja) i kliknij „Dołącz”.`
+    if (p < lo.version) return `Ten świat jest w Minecraft ${ver}, a bot umie grać od wersji ${name(lo)}.`
+  } catch (e) {}
+  return null
+}
+
 const worldKey = (s, lanWorld) => (lanWorld ? 'lan_' + lanWorld.motd : String(s.host || 'serwer') + '_' + (Number(s.port) || 25565)).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9._]+/g, '-').replace(/^-+|-+$/g, '')
 
 class BotRunner extends EventEmitter {
@@ -54,6 +71,7 @@ class BotRunner extends EventEmitter {
     this.getCfg = getCfg
     this.dataDir = opts.dataDir || process.env.CLAUDE_BOT_DATA || path.join(__dirname, 'data')
     this.devMode = !!opts.devMode
+    this._ping = pingServer // test podmienia
     this.codeInfo = opts.codeInfo || null // wersja i skąd kod (paczka / poprawka / tryb dewelopera)
     this.bot = null
     this.c = null
@@ -76,8 +94,10 @@ class BotRunner extends EventEmitter {
     const cfg = this.getCfg()
     const bdir = bridge.ensure(cfg.ai)
     const key = worldKey(cfg.server, cfg.server.lan ? this.lanWorld : null)
-    if (this._worldKey === key && this.store) return
+    // 3.4.1 (#46): świat rozpoznany pod starym adresem – adres się nie zmienił, więc zostajemy przy jego pamięci
+    if (this.store && (this._worldKey === key || this._adoptedFrom === key)) return
     if (this.store) this.store.stop()
+    this._adoptedFrom = null
     const mem = path.join(this.dataDir, 'swiaty', key)
     U.init(bdir, { memory: mem })
     U.setOwner(cfg.bot.owner)
@@ -99,6 +119,7 @@ class BotRunner extends EventEmitter {
     if (known && known !== this._worldKey && has(known)) {
       U.log(`Rozpoznaję ten sam świat pod innym adresem – wczytuję jego pamięć (${known}).`)
       if (this.store) this.store.stop()
+      this._adoptedFrom = this._worldKey // klucz z adresu, pod którym bot gra – _prepare nie przełącza już na pustą pamięć
       U.init(U.BRIDGE, { memory: path.join(root, known) })
       U.setOwner(this.getCfg().bot.owner)
       this.store = createStore(U.MEM)
@@ -176,7 +197,7 @@ class BotRunner extends EventEmitter {
   _emitStatus () { try { const info = this.status(); const key = JSON.stringify(info); if (key !== this._lastStatus) { this._lastStatus = key; this.emit('status', info) } } catch (e) { this.emit('log', 'status: ' + e.message) } }
 
   // ---------- ręcznie ----------
-  start () { this.wanted = true; if (!this.bot) this._connectSmart() }
+  start () { this.wanted = true; this._hold = false; if (!this.bot) this._connectSmart() }
 
   /** Tryb LAN: znajdź otwarty świat (port zmienia się przy każdym otwarciu), potem połącz. */
   async _connectSmart () {
@@ -184,6 +205,7 @@ class BotRunner extends EventEmitter {
     if (!cfg.server.lan) return this._connect()
     this._setState('connecting')
     const w = lan.pick(await lan.scan(3500), cfg.bot.owner)
+    if (this.bot || !this.wanted) return // w czasie szukania połączył się już ktoś inny (auto) albo kliknięto „Zatrzymaj”
     if (!w) { U.log('Nie widzę otwartego świata LAN. W grze: Esc → Otwórz w sieci LAN. Gra na innym komputerze? Zezwól Craftmate na „Sieć lokalna” (Ustawienia systemowe → Prywatność i ochrona).'); this.wanted = false; this._setState(this.auto ? 'watching' : 'offline'); return }
     this.lanWorld = w
     U.log(`Świat LAN: ${w.motd} (${w.host}:${w.port})`)
@@ -191,13 +213,33 @@ class BotRunner extends EventEmitter {
   }
 
   scanLan () { return lan.scan(3500) }
-  stop (reason = 'zatrzymano') {
+
+  // 3.4.0 (#22): rozłączenia „client timed out” / keepAliveError z dzienników Jasia to dokładnie chwile, gdy Mac
+  // budził się ze snu (zamknięta klapa, uśpienie po bezczynności). Gdy Mac śpi, bot nie odpowiada serwerowi.
+  // Aplikacja nie daje Macowi usnąć z bezczynności, gdy bot gra (app.js), a po wybudzeniu od razu łączy od nowa.
+  onSuspend () {
+    this._sleptAt = Date.now()
+    if (this.bot) U.log('Mac zasypia – bot nie gra, gdy Mac śpi (zamknięta klapa też usypia Maca).')
+  }
+  onResume () {
+    const slept = this._sleptAt ? Date.now() - this._sleptAt : 0
+    this._resumeAt = Date.now(); this._sleptAt = null
+    this.reconnectDelay = 5000
+    if (!this.bot || slept < 15000) return
+    U.log(`Mac się obudził po ${Math.round(slept / 60000) || '<1'} min – łączę od nowa.`)
+    this.reconnectDelay = 1000
+    try { this.bot._client.end('mac spał') } catch (e) { try { this.bot.end('mac spał') } catch (e2) {} }
+  }
+  // 3.4.0 (#29): ręczne „Zatrzymaj” (i koniec od rdzenia) wstrzymuje auto-dołączanie, dopóki właściciel nie wyjdzie
+  // z serwera (świat LAN się nie zamknie) albo nie kliknie „Dołącz” – wcześniej bot wracał po 10 s
+  stop (reason = 'zatrzymano', o = {}) {
+    if (o.hold !== false && this.auto && (this.bot || this.state === 'connecting')) { this._hold = true; U.log('Zatrzymany – sam nie dołączę, dopóki nie wyjdziesz z gry albo nie klikniesz „Dołącz”.') }
     this.wanted = false
     clearTimeout(this._ownerGoneTimer)
     this._disconnect(reason)
     this._setState(this.auto ? 'watching' : 'offline')
   }
-  restart () { this.stop('restart'); setTimeout(() => this.start(), 1500) }
+  restart () { this.stop('restart', { hold: false }); setTimeout(() => this.start(), 1500) }
   say (text) { if (this.c && text) this.c.chat.say(text, { raw: true, public: true }) }
 
   // ---------- lista zadań (ta sama, co „dodaj do listy: …” w grze) ----------
@@ -267,23 +309,33 @@ class BotRunner extends EventEmitter {
     if (on) {
       this._watchTimer = setInterval(() => this._watch(), 10000)
       this._watch()
-      if (!this.bot) this._setState('watching')
-    } else if (!this.bot) this._setState('offline')
+      // 3.4.1 (#53): w trakcie odliczania do ponownego łączenia stan zostaje „connecting”
+      if (!this.bot && /^(offline|watching)$/.test(this.state || 'offline')) this._setState('watching')
+    } else if (!this.bot && this.state === 'watching') this._setState('offline')
   }
 
   async _watch () {
-    if (this.bot || !this.auto) return
+    if (this.bot || !this.auto || this._watching) return
+    this._watching = true
+    try { await this._watchOnce() } finally { this._watching = false }
+  }
+
+  async _watchOnce () {
     const cfg = this.getCfg()
     if (cfg.server.lan) { // LAN: świat widać tylko, gdy właściciel go otworzy
       const w = lan.pick(await lan.scan(2500), cfg.bot.owner)
       this.emit('server', w ? { online: true, lan: true, motd: w.motd, version: 'LAN', players: [], count: 1, max: 8 } : { online: false, lan: true, error: 'nie widzę otwartego świata LAN' })
-      if (w && !this.bot) { this.lanWorld = w; this.wanted = true; U.log(`Świat LAN otwarty (${w.motd}) – dołączam.`); this._connect() }
+      if (!w) this._hold = false // świat zamknięty – następne otwarcie to nowa gra, bot może dołączyć
+      if (w && !this.bot && this.auto && !this._hold && this.state !== 'connecting') { this.lanWorld = w; this.wanted = true; U.log(`Świat LAN otwarty (${w.motd}) – dołączam.`); this._connect() }
       return
     }
     if (!cfg.server.host) return
-    const s = await pingServer(cfg.server.host, cfg.server.port)
+    const s = await this._ping(cfg.server.host, cfg.server.port)
     this.emit('server', s)
-    if (s.online && cfg.bot.owner && s.players.includes(cfg.bot.owner)) {
+    const lc = (x) => String(x || '').toLowerCase() // 3.4.1 (#69): nick właściciela bez względu na wielkość liter
+    const ownerOn = s.online && cfg.bot.owner && s.players.some(p => lc(p) === lc(cfg.bot.owner))
+    if (!ownerOn) this._hold = false // właściciel wyszedł – przy następnym wejściu bot znowu dołączy
+    if (ownerOn && !this.bot && this.auto && !this._hold && this.state !== 'connecting') {
       U.log(`${cfg.bot.owner} jest na serwerze – dołączam.`)
       this.wanted = true
       this._connect()
@@ -311,12 +363,37 @@ class BotRunner extends EventEmitter {
   }
 
   _connect () {
+    if (this.bot || this._checking) return // już połączony (auto i „Dołącz” naraz) – drugi bot wyrzuciłby pierwszego (duplicate_login)
     const cfg = this.getCfg()
     this._prepare()
     this._setState('connecting')
     const target = cfg.server.lan && this.lanWorld ? { host: this.lanWorld.host, port: this.lanWorld.port } : { host: cfg.server.host, port: Number(cfg.server.port) || 25565 }
     if (!target.host) { U.log('Nie ustawiono adresu serwera.'); this.wanted = false; this._setState('offline'); return }
     U.log(`Łączę z ${target.host}:${target.port} jako ${cfg.bot.username}…`)
+    // 3.4.1 (#73): najpierw pytamy serwer o wersję – bez sensu wchodzić do świata, w którym bot nie umie grać
+    if (!cfg.server.version || cfg.server.version === 'auto') {
+      this._checking = true
+      Promise.resolve(this._ping(target.host, target.port)).catch(() => null).then((s) => {
+        this._checking = false
+        if (this.bot || !this.wanted) return // w międzyczasie „Zatrzymaj” albo inne połączenie
+        const bad = s && s.online && versionProblem(s)
+        if (bad) return this._wrongVersion(bad)
+        this._createBot(cfg, target)
+      })
+      return
+    }
+    this._createBot(cfg, target)
+  }
+
+  /** Świat w wersji, w której bot nie gra: jedna jasna wiadomość, bez łączenia w kółko. */
+  _wrongVersion (why) {
+    U.log(why); this.lastKick = { t: Date.now(), reason: 'wersja', why }
+    this.wanted = false
+    if (this.auto) this._hold = true // auto nie próbuje co chwilę – dopiero po zamknięciu świata albo „Dołącz”
+    this._setState(this.auto ? 'watching' : 'offline')
+  }
+
+  _createBot (cfg, target) {
     const microsoft = cfg.bot.auth === 'microsoft'
     const bot = require('mineflayer').createBot({
       host: target.host,
@@ -349,13 +426,13 @@ class BotRunner extends EventEmitter {
     })
     bot.on('playerLeft', (p) => {
       const owner = this.getCfg().bot.owner
-      if (!this.auto || !owner || p.username !== owner) return
+      if (!this.auto || !owner || String(p.username).toLowerCase() !== owner.toLowerCase()) return
       clearTimeout(this._ownerGoneTimer)
       this._ownerGoneTimer = setTimeout(() => {
-        if (!bot.players[owner]) { U.log('Właściciel wyszedł – wychodzę.'); this.wanted = false; this._disconnect('właściciel wyszedł') }
+        if (!Object.keys(bot.players).some(n => n.toLowerCase() === owner.toLowerCase())) { U.log('Właściciel wyszedł – wychodzę.'); this.wanted = false; this._disconnect('właściciel wyszedł') }
       }, OWNER_GONE_MS)
     })
-    bot.on('playerJoined', (p) => { if (p.username === this.getCfg().bot.owner) clearTimeout(this._ownerGoneTimer) })
+    bot.on('playerJoined', (p) => { if (String(p.username).toLowerCase() === String(this.getCfg().bot.owner || '').toLowerCase()) clearTimeout(this._ownerGoneTimer) })
     bot.on('chat', (username, message) => { if (username !== bot.username) this.emit('chat', { username, message }) })
     bot.on('whisper', (username, message) => this.emit('chat', { username, message: '(szept) ' + message }))
     bot.on('kicked', (reason) => {
@@ -368,12 +445,30 @@ class BotRunner extends EventEmitter {
       if (/outdated|version|incompatible/i.test(text)) U.log('Niezgodna wersja – ustaw wersję „automatycznie” albo taką jak na serwerze.')
     })
     bot.on('error', (err) => {
+      // 3.4.1 (#73): zapas, gdyby serwer zmienił wersję między pytaniem a wejściem – bez czekania 30 s i bez pętli
+      if (/Unsupported protocol version|is not supported|reading 'minecraftVersion'/.test(err.message)) {
+        if (bot._cmVersion) return
+        bot._cmVersion = true
+        this._wrongVersion('Ten świat jest w wersji Minecrafta, w której bot nie umie grać – otwórz go w 26.1.2 i kliknij „Dołącz”.')
+        try { bot._client.end('wersja') } catch (e) {}
+        return setTimeout(() => onEnd('niezgodna wersja'), 0)
+      }
       U.log('Błąd: ' + err.message)
       if (err.code === 'ECONNREFUSED') U.log(cfg.server.lan ? 'Świat LAN się zamknął albo zmienił port – szukam go ponownie.' : `Serwer ${target.host}:${target.port} nie odpowiada – sprawdź adres i czy serwer działa.`)
       if (err.code === 'ENOTFOUND') U.log(`Nie ma takiego adresu: ${target.host} – sprawdź pisownię.`)
+      // 3.4.1 (#45): przy koncie Microsoft gniazdo powstaje dopiero po zalogowaniu – nieudane logowanie nie wysyła „end”,
+      // więc sprzątamy sami (inaczej this.bot zostaje na zawsze i „Dołącz” nic nie robi)
+      if (!bot._client || !bot._client.socket) setTimeout(() => { if (!bot._cmEnded) U.log('Logowanie konta bota nie wyszło – kliknij „Dołącz”, żeby spróbować jeszcze raz.'); onEnd(err.message) }, 1500)
     })
-    bot.on('end', (reason) => {
+    const onEnd = (reason) => {
+      if (bot._cmEnded) return
+      bot._cmEnded = true
       U.log('Rozłączono: ' + reason); U.emit('bot_disconnected', { reason: String(reason) })
+      if (this.bot && this.bot !== bot) return // stare połączenie – nie ruszamy rdzenia bota, który właśnie gra
+      const why = this._resumeAt && Date.now() - this._resumeAt < 120000 ? 'Mac spał (zamknięta klapa albo uśpienie) – serwer nie dostawał odpowiedzi od bota'
+        : /keepAlive|timed out|timeout/i.test(String(reason)) ? 'serwer nie odpowiadał przez 60 s – internet się zaciął albo serwer się zawiesił'
+          : /socketClosed|ECONNRESET/i.test(String(reason)) && this.state === 'online' ? 'serwer zamknął połączenie (restart, awaria albo internet)' : ''
+      if (why) U.log('Dlaczego: ' + why)
       this._teardown()
       if (this.bot === bot) this.bot = null
       clearTimeout(this._ownerGoneTimer)
@@ -383,7 +478,9 @@ class BotRunner extends EventEmitter {
         setTimeout(() => { if (this.wanted && !this.bot) this._connectSmart() }, this.reconnectDelay)
         this.reconnectDelay = Math.min(this.reconnectDelay * 2, 60000)
       } else this._setState(this.auto ? 'watching' : 'offline')
-    })
+    }
+    bot.on('end', onEnd)
+    bot._cmFinish = onEnd
   }
 
   _onSpawn (bot) {
@@ -393,7 +490,7 @@ class BotRunner extends EventEmitter {
     const migrated = migrateV1(this.store, U.BRIDGE)
     if (migrated.length) U.log('Przeniesiona stara pamięć: ' + migrated.join(', '))
     const CFG = { username: cfg.bot.username, leashFar: cfg.behavior.leashFar || 100, leashNear: cfg.behavior.leashNear || 60 }
-    if (cfg.behavior.idleWork === false) this.flags.idleWork = false
+    this.flags.idleWork = cfg.behavior.idleWork !== false // 3.4.1 (#71): także z powrotem na „tak” (wcześniej tylko wyłączało)
     const c = require('./v2/lib/core').createCore(bot, this.store, { CFG, flags: this.flags, settings: this.getCfg, exit: (code) => this._exit(code), devMode: this.devMode })
     c.appVersion = this.codeInfo ? this.codeInfo.version + (this.codeInfo.kind === 'patch' ? ' (poprawka)' : this.codeInfo.kind === 'dev' ? ' (tryb dewelopera)' : '') : null
     this.c = c
@@ -422,7 +519,9 @@ class BotRunner extends EventEmitter {
     const bot = this.bot
     if (!bot) return
     try { if (this.c) this.c.act.closeWindows() } catch (e) {}
+    const noSocket = !bot._client || !bot._client.socket
     try { bot.quit(reason) } catch (e) { try { bot.end(reason) } catch (e2) {} }
+    if (noSocket && bot._cmFinish) bot._cmFinish(reason) // logowanie Microsoft w toku – „end” nie przyjdzie (#45)
   }
 
   dispose () {
@@ -436,4 +535,4 @@ class BotRunner extends EventEmitter {
   }
 }
 
-module.exports = { explainKick, BotRunner, pingServer, worldKey }
+module.exports = { explainKick, BotRunner, pingServer, worldKey, versionProblem }

@@ -46,9 +46,20 @@ J.wait = {
 
 // ---------- chodzenie ----------
 J.goto = {
-  label: (a) => 'idę ' + (a.name ? 'do: ' + a.name : 'na ' + U.fmt(U.v(a.pos))),
+  label: (a) => 'idę ' + (a.name ? 'do: ' + a.name : a.pos ? 'na ' + U.fmt(U.v(a.pos)) : 'nie wiem dokąd'),
   run: async (ctx, job, sig) => {
-    const r = await ctx.act.goto(sig, { pos: job.args.pos, range: job.args.range }, job)
+    // 3.4.1 (#67): AI podaje samą nazwę miejsca ({name: 'baza'}) – szukamy jej w pamięci, zamiast iść do „null”
+    let pos = job.args.pos
+    if (!pos && job.args.name) {
+      const n = String(job.args.name).toLowerCase().trim()
+      const b = /^(baz[aęy]|dom|home|base)$/.test(n) ? ctx.world.base() : null
+      const p = b ? { pos: U.arr(b) } : ctx.world.place(n)
+      if (p && p.ask) return { ok: false, why: p.ask }
+      if (!p || !p.pos) return { ok: false, why: 'nie znam miejsca: ' + job.args.name }
+      pos = p.pos
+    }
+    if (!pos) return { ok: false, why: 'nie wiem, dokąd iść (brak pozycji)' }
+    const r = await ctx.act.goto(sig, { pos, range: job.args.range }, job)
     return r.ok ? { ok: true, say: job.args.quiet ? null : 'Jestem' + (job.args.name ? ' przy: ' + job.args.name : '') + '.' } : r
   }
 }
@@ -82,6 +93,7 @@ J.eat = {
     for (let n = 0; r.ok && n < 6 && bot().food < want; n++) { const more = await ctx.act.eat(sig, { urgent: job.args.urgent, noChest: true }); if (!more.ok) break }
     if (!r.ok) return r
     const st = `głód ${bot().food}/20, życie ${Math.round(bot().health)}/20`
+    if (r.already) return { ok: true, say: job.by === 'bot-local' ? `Jestem najedzony (${st}).` : null, result: { food: bot().food, hp: Math.round(bot().health) } }
     return { ok: true, say: job.by === 'bot-local' ? 'Zjadłem ' + (r.ate || '') + ' (' + st + ').' : null, result: { food: bot().food, hp: Math.round(bot().health) } }
   }
 }
@@ -294,12 +306,14 @@ J.collect = {
       if (!tree) {
         // las z pamięci, potem szukanie coraz dalej
         const sp = job.args.species ? [job.args.species] : null
-        const f = world.forests(sp).find(q => q.dist > 20 && !job.cp.bad.includes(q.pos.join(',')))
+        // 3.4.0 (#17): las to kolumna (x,z) – wysokość w pos to tylko wysokość bota, więc nie wchodzi do klucza
+        const fk = (q) => 'las:' + (q.pos[0] >> 4) + ',' + (q.pos[2] >> 4)
+        const f = world.forests(sp).find(q => q.dist > 20 && !job.cp.bad.includes(fk(q)))
         if (f && misses < 6) {
           misses++
           ctx.brain.step('idę do lasu, który pamiętam (' + f.dist + ' bloków)')
-          const r = await move.goto(sig, f.pos.map((v, i) => i === 1 ? Math.floor(bot.entity.position.y) : v), 6)
-          if (!r.ok) job.cp.bad.push(f.pos.join(','))
+          await move.goto(sig, f.pos.map((v, i) => i === 1 ? Math.floor(bot.entity.position.y) : v), 6)
+          job.cp.bad.push(fk(f)) // 3.4.0 (#17): byłem tam – drzewa z okolicy weźmie pickTree, drugi raz nie wracam
           continue
         }
         if (misses >= 10) return { ok: false, why: `nie znajduję więcej drzew (mam ${got()}/${want})` }
@@ -310,8 +324,11 @@ J.collect = {
         await move.goto(sig, [Math.round(me.x + Math.cos(ang) * dist), Math.floor(me.y), Math.round(me.z + Math.sin(ang) * dist)], 8)
         continue
       }
+      // 3.4.1 (#55): pełny plecak – kłody zostałyby na ziemi, a bot ścinałby drzewa bez końca
+      if (!act.roomFor(/_log$|_stem$/)) return { ok: false, why: `pełny plecak – mam ${got()}/${want} drewna; zrób miejsce albo powiedz „schowaj rzeczy”` }
       const r = await chopTree(ctx, job, sig, tree)
-      if (!r.ok) { job.cp.bad.push(U.key(tree.base)); U.log('drzewo ' + U.fmt(tree.base) + ': ' + r.why) } else misses = 0
+      // 3.4.0 (#17): nie wszedł na skarpę do tego drzewa → inne drzewa wysoko nad nim też odpuszcza (szuka dalej, na równym)
+      if (!r.ok) { job.cp.bad.push(U.key(tree.base)); U.log('drzewo ' + U.fmt(tree.base) + ': ' + r.why); if (tree.base.y - Math.floor(bot.entity.position.y) > 4) { job.cp.highFail = (job.cp.highFail || 0) + 1; job.cp.bad.push('las:' + (tree.base.x >> 4) + ',' + (tree.base.z >> 4)) } } else misses = 0
     }
     await removeScaffold(ctx, job, sig)
     return { ok: true, say: `Mam drewno: ${got()} kłód.` }
@@ -331,7 +348,7 @@ function pickTree (ctx, job) {
   for (const p of logs) {
     const b = bot.blockAt(p); if (!b) continue
     const below = bot.blockAt(p.offset(0, -1, 0))
-    if (!below || !/^(dirt|grass_block|podzol|coarse_dirt|rooted_dirt|mycelium|moss_block|mud|muddy_mangrove_roots|snow_block)$/.test(below.name)) continue // tylko pień przy ziemi
+    if (!below || !/^(dirt|grass_block|podzol|coarse_dirt|rooted_dirt|mycelium|moss_block|mud|muddy_mangrove_roots|mangrove_roots|snow_block|crimson_nylium|warped_nylium|netherrack|pale_moss_block)$/.test(below.name)) continue // tylko pień przy ziemi (3.4.1 #61: Nether, namorzyny)
     if (world.isProtected(p, b.name)) continue
     if (job.cp.bad.includes(U.key(p))) continue
     const sp = b.name.replace(/_(log|stem)$/, '')
@@ -340,7 +357,11 @@ function pickTree (ctx, job) {
     let manmade = false
     for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]) { const n = bot.blockAt(p.offset(dx, dy, dz)); if (n && world.isManMade(n.name)) manmade = true }
     if (manmade) continue
-    cands.push({ base: p, species: sp, d: p.distanceTo(bot.entity.position) + (sp === 'birch' && !job.args.species ? 40 : 0) })
+    // 3.4.0 (#17): drzewo na skarpie 12 bloków wyżej nie jest „najbliższe” – wspinaczka liczy się potrójnie, zejście podwójnie
+    const me = bot.entity.position; const dy = p.y - Math.floor(me.y)
+    if (dy > 4 && job.cp.highFail) continue
+    const d = Math.hypot(p.x - me.x, p.z - me.z) + (dy > 1 ? dy * 3 : dy < -2 ? -dy * 2 : 0)
+    cands.push({ base: p, species: sp, d: d + (sp === 'birch' && !job.args.species ? 40 : 0) })
   }
   cands.sort((a, b) => a.d - b.d)
   return cands[0] || null
@@ -361,17 +382,26 @@ async function chopTree (ctx, job, sig, tree) {
     }
   }
   ctx.brain.step(`ścinam ${PL_WOOD[tree.species] || tree.species} (${logs.length} kłód) przy ${U.fmt(tree.base)}`)
+  // 3.4.0 (#17): bez postępu (żadnej kłody) przez 30 s → to drzewo odpuszczamy i bierzemy następne. Wcześniej jedno
+  // drzewo nie do dojścia (np. na skarpie nad dołem z wodą) zjadało całe zadanie: każde podejście miało do 90 s.
+  const outer = sig
+  sig = U.signal()
+  const offOuter = outer.onAbort ? outer.onAbort(() => sig.abort(outer.why)) : null
+  let progressT = Date.now()
+  const stall = setInterval(() => { if (outer.aborted) sig.abort(outer.why); else if (Date.now() - progressT > (ctx.STALL_MS || 30000)) sig.abort('drzewo: brak postępu') }, 500)
+  const gotLog = () => { progressT = Date.now() }
+  let left = []
+  try {
   logs.sort((a, b) => a.y - b.y)
   act.planWork(logs.map(U.arr), job) // wycinka = praca dla siekiery (≥ 6 kłód → zrobi ją od razu)
   if (job.args && job.args.count >= 6) job.cp.workload.axe = Math.max(job.cp.workload.axe || 0, job.args.count)
   // 1) wszystko, co sięgam z ziemi
-  let left = []
   for (const p of logs) {
     U.check(sig)
     if (!act.reachOk(p) && p.y - tree.base.y <= 4) await act.goNear(sig, p)
     if (!act.reachOk(p)) { left.push(p); continue }
     const r = await act.dig(sig, { pos: U.arr(p), collect: false }, job)
-    if (!r.ok && !r.already) left.push(p)
+    if (!r.ok && !r.already) left.push(p); else gotLog()
   }
   // 2) wyższe: wejdź w pień i podbuduj się (bloki robocze, potem je zabierze)
   if (left.length) {
@@ -384,12 +414,19 @@ async function chopTree (ctx, job, sig, tree) {
         for (const p of left.slice()) {
           if (!act.reachOk(p)) continue
           const b = bot.blockAt(p); if (!b || !LOG_RE.test(b.name)) { left = left.filter(x => x !== p); continue }
-          const rr = await act.dig(sig, { pos: U.arr(p), collect: false }, job); if (rr.ok) left = left.filter(x => x !== p)
+          const rr = await act.dig(sig, { pos: U.arr(p), collect: false }, job); if (rr.ok) { left = left.filter(x => x !== p); gotLog() }
         }
       }
-      for (const p of left.slice()) { const b = bot.blockAt(p); if (b && LOG_RE.test(b.name) && act.reachOk(p)) { const rr = await act.dig(sig, { pos: U.arr(p), collect: false }, job); if (rr.ok) left = left.filter(x => x !== p) } }
+      for (const p of left.slice()) { const b = bot.blockAt(p); if (b && LOG_RE.test(b.name) && act.reachOk(p)) { const rr = await act.dig(sig, { pos: U.arr(p), collect: false }, job); if (rr.ok) { left = left.filter(x => x !== p); gotLog() } } }
     }
   }
+  } catch (e) {
+    if (outer.aborted || !e.abort) throw e
+    U.log('drzewo ' + U.fmt(tree.base) + ': nie dojdę do kłód w rozsądnym czasie – biorę inne')
+    left = logs.filter(p => { const b = bot.blockAt(p); return b && LOG_RE.test(b.name) })
+  } finally { clearInterval(stall); if (offOuter) offOuter() }
+  sig = outer
+  try { bot.pathfinder.setGoal(null) } catch (e) {}
   await removeScaffold(ctx, job, sig)
   await act.pickup(sig, { near: U.arr(tree.base), radius: 8, maxMs: 20000, settle: 1200, item: /_log$|_stem$|_sapling$|^stick$|^apple$/ })
   // sadzonka w miejscu pnia
@@ -437,7 +474,7 @@ async function removeScaffold (ctx, job, sig) {
 }
 
 // ---------- SCHRONIENIE NA NOC: słaby (bez broni i zbroi) i bez łóżka – jak gracz: do domu albo budka 1×1 do rana ----------
-// schronienie bez niczego: dół 1×2 w naturalnym gruncie (ściany z ziemi/kamienia dookoła), otwór zamknięty wykopanym blokiem
+// schronienie bez niczego: dół 1×3 w naturalnym gruncie (ściany z ziemi/kamienia dookoła), otwór zamknięty wykopanym blokiem
 const SOFT = /^(dirt|grass_block|coarse_dirt|podzol|rooted_dirt|mud|sand|red_sand|gravel|clay|snow_block)$/
 const ROCK = /^(stone|deepslate|andesite|diorite|granite|tuff)$/
 async function digIn (ctx, job, sig) {
@@ -445,16 +482,18 @@ async function digIn (ctx, job, sig) {
   const p = bot.entity.position.floored()
   const at = (q) => bot.blockAt(q)
   const solid = (q) => { const b = at(q); return !!b && b.boundingBox === 'block' && !/lava|water/.test(b.name) }
-  const holes = [p.offset(0, -1, 0), p.offset(0, -2, 0)]
+  // 3.4.1 (#58): 3 bloki w dół – bot stoi na dnie (nogi p−3, głowa p−2), a otwór p−1 ma ziemię po bokach, więc jest
+  // się czego zaczepić. Wcześniej (2 w dół) blok szedł w miejsce głowy, a na poziomie gruntu nie ma podparcia.
+  const holes = [p.offset(0, -1, 0), p.offset(0, -2, 0), p.offset(0, -3, 0)]
   const sidesOk = holes.every(h => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => solid(h.offset(dx, 0, dz))))
   const pick = !!act.findItem(/_pickaxe$/) // kamień tylko z kilofem (bez niego bot utknąłby w połowie dołu)
-  if (!holes.every(h => { const b = at(h); return b && (SOFT.test(b.name) || (pick && ROCK.test(b.name))) }) || !solid(p.offset(0, -3, 0)) || !sidesOk) return false
+  if (!holes.every(h => { const b = at(h); return b && (SOFT.test(b.name) || (pick && ROCK.test(b.name))) }) || !solid(p.offset(0, -4, 0)) || !sidesOk) return false
   ctx.brain.step('wkopuję się w ziemię na noc')
   for (const h of holes) { U.check(sig); const r = await act.dig(sig, { pos: U.arr(h), grants: { digDown: true } }, Object.assign({}, job, { grants: { digDown: true } })).catch(e => ({ ok: false, why: e.message })); if (!r.ok) { U.log('wkopanie: ' + r.why); return false } }
   await U.wait(sig, 700) // spadnij na dno
   const item = act.findItem(/^(dirt|cobblestone|cobbled_deepslate|sand|red_sand|gravel|andesite|diorite|granite|tuff|netherrack)$/)
   if (!item) return false
-  const top = p.offset(0, -1, 0) // otwór nad głową (bot stoi 2 niżej)
+  const top = p.offset(0, -1, 0) // otwór nad głową (bot stoi 3 niżej)
   await act.place(sig, { pos: U.arr(top), item: item.name, tag: 'temp' }, job).catch(() => {})
   return solid(top)
 }
@@ -680,7 +719,7 @@ J.recover = {
   }
 }
 
-module.exports = { JOBS: J, PRIM, validPlanStep, PL_WOOD, chopTree }
+module.exports = { JOBS: J, PRIM, validPlanStep, PL_WOOD, chopTree, pickTree }
 
 // ---------- FARMA PSZENICY: pole przy wodzie, zbiór dojrzałej i ponowne sadzenie, nasiona z trawy ----------
 J.farm = {

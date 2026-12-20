@@ -48,11 +48,13 @@ module.exports.LAB = {
     // ideas = SUGESTIE do rozważenia, nic nie jest zatwierdzone (w aplikacji oznaczone „sugestia”)
     { v: '3.3', what: 'Optymalizacja: pomiary każdego modułu, jeden wspólny tick, szybsze szukanie bloków, rzadsze skany (cel: −40% CPU)', status: 'done',
       ideas: ['Szybki podgląd na localhoście: mapa rysowana w osobnym wątku, bez przycinania bota', 'Zakładka „Wydajność” w Alfie: ile ms zjada każdy moduł', 'Krótsze podpowiedzi dla modelu lokalnego (szybsze odpowiedzi)', 'Szybszy start aplikacji i mniejszy instalator'] },
-    { v: '3.4', what: 'Niezawodność: test na prawdziwym serwerze przy każdym wydaniu, przycisk „Zgłoś problem” z dziennikiem', status: 'next',
+    // 3.4.0 (kanał jasdeverp): poprawki zamiast nowości – plan przesunięty o jedną wersję, 4.0.0 bez zmian
+    { v: '3.4', what: 'Poprawki: 18 zgłoszonych błędów (czat i polecenia, kanał aktualizacji, „Zatrzymaj”, rozłączenia po uśpieniu Maca, drzwi, okna, ucieczka, drzewa)', status: 'done' },
+    { v: '3.5', what: 'Niezawodność: test na prawdziwym serwerze przy każdym wydaniu, przycisk „Zgłoś problem” z dziennikiem', status: 'next',
       ideas: ['Ucieczka z pułapek (zamknięcie w ziemi, woda przy nogach) – test w CI', 'Mniej rozłączeń: powód rozłączenia w zgłoszeniu i automatyczna naprawa znanych przyczyn', 'Status zawsze zgodny z tym, co bot naprawdę robi', 'Sprzątanie po budowie usuwa wszystkie bloki robocze'] },
-    { v: '3.5', what: 'Wersja na Windowsa (potem Linux)', status: 'planned',
+    { v: '3.6', what: 'Wersja na Windowsa (potem Linux)', status: 'planned',
       ideas: ['Instalator .exe z tym samym wyglądem', 'Wspólne ustawienia i pamięć świata między komputerami', 'Linux (AppImage) po Windowsie'] },
-    { v: '3.6', what: 'Instinct++: własny mały model do grania (z dziennika decyzji), „Pobierz dodatkowy model”', status: 'planned',
+    { v: '3.7', what: 'Instinct++: własny mały model do grania (z dziennika decyzji), „Pobierz dodatkowy model”', status: 'planned',
       ideas: ['Walka w grupie: lepsze ustawianie się i wybór celu przeciw kilku graczom', 'Test A/B z otwartym projektem AI do Minecrafta – brać to, co lepsze', 'Bot sam proponuje ulepszenia z dziennika decyzji'] },
     { v: '4.0.0', what: 'Własny silnik – nowe wersje Minecrafta bez czekania na Mineflayera', status: 'planned',
       ideas: ['Nazwa silnika do wybrania (np. Mindwalker / Cubemind)', 'Obsługa nowych wersji Minecrafta (np. 26.4) w dniu wydania', 'Silnik jako osobna biblioteka MIT'] }

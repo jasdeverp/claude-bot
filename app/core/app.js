@@ -24,6 +24,17 @@ function setup (env) {
   const shellPkg = (() => { try { return require.main.require('./shell/code').PKG } catch (e) { return {} } })()
   // wersja aplikacji = wersja pełnej instalacji (biblioteki + powłoka), kod może być nowszy z poprawki
   const info = () => Object.assign({}, env.codeInfo, { appNo: shellPkg.claudeShell || 1, appVersion: shellPkg.version || '', fullUpdate: !!(env.updates && env.updates.full) })
+  // 3.4.0 (#22): Mac nie usypia się z bezczynności, gdy bot gra (ekran może zgasnąć); sen i wybudzenie → sterownik
+  const E = (() => { try { return require('electron') } catch (e) { return {} } })()
+  let awake = null
+  const keepAwake = (on) => {
+    if (!E.powerSaveBlocker) return
+    if (on && awake == null) awake = E.powerSaveBlocker.start('prevent-app-suspension')
+    else if (!on && awake != null) { try { E.powerSaveBlocker.stop(awake) } catch (e) {} awake = null }
+  }
+  const onSuspend = () => runner.onSuspend(); const onResume = () => runner.onResume()
+  if (E.powerMonitor) { E.powerMonitor.on('suspend', onSuspend); E.powerMonitor.on('resume', onResume) }
+  runner.on('status', (s) => { keepAwake(s.state === 'online' || s.state === 'connecting') })
   runner.on('status', (s) => send('status', Object.assign(s, { code: info() })))
   runner.on('server', (s) => send('server', s))
   runner.on('chat', (c) => send('chat', c))
@@ -47,9 +58,12 @@ function setup (env) {
     const conn = (x) => JSON.stringify([{ ...x.server, viewDistance: 0 }, x.bot.username, x.bot.auth]) // zasięg widzenia zmienia się bez ponownego łączenia
     const before = conn(S())
     const devBefore = !!S().app.devMode
+    const idle = () => (S().behavior || {}).idleWork !== false
+    const idleBefore = idle()
     env.saveSettings(s)
     runner._prepare()
     runner.applyView()
+    if (idle() !== idleBefore) runner.flags.idleWork = idle() // 3.4.1 (#71): od razu, bez ponownego łączenia
     runner.setAuto(!!S().app.autoJoin)
     if (devBefore !== !!S().app.devMode) setTimeout(() => env.setDevMode(!!S().app.devMode), 200)
     startWeb()
@@ -123,6 +137,8 @@ function setup (env) {
     dispose () {
       clearTimeout(upFirst); clearInterval(upTimer); app.removeListener('will-quit', quitOllama)
       for (const ch of channels) ipcMain.removeHandler(ch)
+      keepAwake(false)
+      if (E.powerMonitor) { E.powerMonitor.removeListener('suspend', onSuspend); E.powerMonitor.removeListener('resume', onResume) }
       try { stopWeb() } catch (e) {}
       runner.dispose()
     }
