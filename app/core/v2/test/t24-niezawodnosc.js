@@ -78,6 +78,22 @@ const refill = (x, z) => { for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz
       assert(Math.abs(at.x - x0) === 2 || Math.abs(at.z - z0) === 2, 'na zewnątrz: ' + at)
     } finally { for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let y = 64; y <= 66; y++) bot.setBlock(new Vec3(x0 + dx, y, z0 + dz), 'air'); bot.entity.position = new Vec3(0.5, 64, 0.5) }
   })
+  await T('3.5.1: drzwi przy bocie bez przeszukiwania całych sekcji (ping kilku botów)', async () => {
+    const fb = bot.findBlocks; let calls = 0
+    bot.findBlocks = (o) => { calls++; return fb(o) }
+    const door = new Vec3(3, 64, 2)
+    bot.setBlock(door, 'oak_door', { half: 'lower', open: true, facing: 'north', hinge: 'left', powered: false })
+    bot.setBlock(door.offset(0, 1, 0), 'oak_door', { half: 'upper', open: true, facing: 'north', hinge: 'left', powered: false })
+    try {
+      const t0 = Date.now()
+      for (let i = 0; i < 400; i++) { bot.entity.position = new Vec3(0.5 + (i % 7) * 0.3, 64, 0.5 + (i % 5) * 0.4); c.move.doors(Date.now() + i * 1000) }
+      assert.strictEqual(calls, 0, 'findBlocks przy drzwiach')
+      assert(Date.now() - t0 < 1500, 'za wolno: ' + (Date.now() - t0) + ' ms')
+      // otwarte drzwi obok, których bot nie otwierał – zapamiętane jako widziane (bez zamykania cudzych)
+      bot.entity.position = new Vec3(2.5, 64, 2.5); c.move.doors(Date.now() + 1e6)
+      assert(!c.move.missedDoors.has(U.key(door)), 'nie jego drzwi')
+    } finally { bot.findBlocks = fb; bot.setBlock(door, 'air'); bot.setBlock(door.offset(0, 1, 0), 'air'); bot.entity.position = new Vec3(0.5, 64, 0.5) }
+  })
   await T('dołek na 1 blok i korytarz to nie pułapka', async () => {
     bot.setBlock(new Vec3(8, 63, -8), 'air'); bot.entity.position = new Vec3(8.5, 63, -8.5)
     try { assert(!c.act.inPit(bot.entity.position), 'dołek 1') } finally { refill(8, -8) }

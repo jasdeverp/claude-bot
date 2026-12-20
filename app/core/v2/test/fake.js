@@ -25,7 +25,8 @@ function makeBot () {
   const colKey = (x, z) => `${x},${z}`
   bot.world = {
     getColumn: (cx, cz) => cols.get(colKey(cx, cz)),
-    getColumnAt: (p) => cols.get(colKey(Math.floor(p.x / 16), Math.floor(p.z / 16)))
+    getColumnAt: (p) => cols.get(colKey(Math.floor(p.x / 16), Math.floor(p.z / 16))),
+    getBlockStateId: (p) => { const c = cols.get(colKey(Math.floor(p.x / 16), Math.floor(p.z / 16))); return c ? c.getBlockStateId(new Vec3(Math.floor(p.x) & 15, Math.floor(p.y), Math.floor(p.z) & 15)) : null }
   }
   function col (cx, cz, create) {
     let c = cols.get(colKey(cx, cz))
