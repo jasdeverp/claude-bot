@@ -11,6 +11,7 @@ const fs = require('fs')
 const path = require('path')
 const zlib = require('zlib')
 const U = require('./util')
+const KU = require('./kumple')
 const { Vec3 } = U
 
 const NOTABLE_RE = /(_ore$|^ancient_debris$|^chest$|^trapped_chest$|^barrel$|_bed$|^crafting_table$|^furnace$|^blast_furnace$|^smoker$|^anvil$|^enchanting_table$|^spawner$|^trial_spawner$|^vault$|^nether_portal$|^bell$|_door$|^brewing_stand$|^end_portal_frame$)/
@@ -355,10 +356,12 @@ function createWorld (bot, store, opts) {
   W.isLog = (name) => LOG_RE.test(name || '')
 
   /** Czy blok jest chroniony (budowla / postawiony przez Piotrka / „ręcznie robiony”), chyba że to rusztowanie bota. */
+  const byFriend = (k) => { const e = lastChange.get(k); return !!(e && e.who && e.to && !AIR_RE.test(e.to) && KU.isFriend(e.who)) }
   W.isProtected = (pos, name) => {
     const k = U.key(pos)
     if (isMyTemp(k)) return false
     if (ownerPlaced.has(k)) return true
+    if (byFriend(k)) return true // 3.5: postawił inny bot z drużyny albo kumpel
     const p = pos.x != null ? pos : U.v(pos)
     for (const b of B.list) if (!b.demolish && inBox(b, p, 1)) return true
     if (name == null) { const bl = bot.blockAt(p); name = bl ? bl.name : '' }
@@ -368,6 +371,7 @@ function createWorld (bot, store, opts) {
     const p = U.v(pos); const k = U.key(p)
     if (isMyTemp(k)) return null
     if (ownerPlaced.has(k)) return 'ten blok postawił ' + U.owner()
+    if (byFriend(k)) return 'ten blok postawił bot ' + lastChange.get(k).who
     const b = B.list.find(q => !q.demolish && inBox(q, p, 1)); if (b) return 'to część budowli: ' + b.name
     const bl = bot.blockAt(p)
     if (bl && MANMADE_RE.test(bl.name)) return 'to wygląda na budowlę (' + bl.name + ')'

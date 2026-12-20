@@ -3,6 +3,7 @@
 // Każde kopanie/stawianie/atak przechodzi przez policy (zabezpieczenia + zgody z polecenia).
 'use strict'
 const U = require('./util')
+const KU = require('./kumple')
 const { Vec3 } = U
 const { goals } = require('mineflayer-pathfinder')
 
@@ -986,18 +987,34 @@ function createActions (ctx) {
   }
   A.drop = async (sig, a) => {
     const m = A.matcher(a.item); let left = a.count || 9999; let n = 0
-    if (a.toOwner && ctx.ownerEntity()) await bot.lookAt(ctx.ownerEntity().position.offset(0, 1.6, 0), true)
+    // 3.5: celuje w nogi gracza (rzut „w oczy” leci łukiem i ląduje za graczem – nie podnosi go sam)
+    // obrót dociera do serwera z najbliższym ruchem (co 50 ms) – rzut od razu poleciałby w starą stronę
+    if (a.toOwner && ctx.ownerEntity()) { await bot.lookAt(ctx.ownerEntity().position.offset(0, 0.2, 0), true); await U.sleep(200) }
+    const before = a.toOwner ? new Set(Object.values(bot.entities).filter(e => e.name === 'item').map(e => e.id)) : null
     for (const it of items().filter(i => m(i.name))) { if (left <= 0) break; const k = Math.min(left, it.count); await bot.toss(it.type, null, k); left -= k; n += k }
-    return n ? { ok: true, dropped: n } : fail('nie mam: ' + a.item)
+    // 3.5: rzeczy oddane graczowi – nie podnosić ich z powrotem przy zbieraniu z ziemi (5 min)
+    const ids = []
+    if (before && n) {
+      await U.sleep(400)
+      for (const e of Object.values(bot.entities)) if (e.name === 'item' && !before.has(e.id) && e.position.distanceTo(bot.entity.position) < 5) { A.unreach.set(e.id, Date.now() + 300000); ids.push(e.id) }
+    }
+    return n ? { ok: true, dropped: n, ids } : fail('nie mam: ' + a.item)
   }
   A.unreach = new Map() // id przedmiotu → do kiedy go pomijać
-  A.reachableDrop = (e) => e && e.name === 'item' && !(A.unreach.get(e.id) > Date.now())
+  // 3.5 drużyna: przedmiot leży bliżej innego bota z drużyny (albo kumpla) – to jego, nie zabieram
+  A.mateCloser = (e) => {
+    const me = bot.entity && bot.entity.position; if (!me) return false
+    const d = e.position.distanceTo(me)
+    return [...KU.others(bot.username), ...KU.friendList().map(f => f.nick)].some(n => { const p = bot.players[n] && bot.players[n].entity; return p && p.position.distanceTo(e.position) + 0.5 < d })
+  }
+  A.reachableDrop = (e) => e && e.name === 'item' && !(A.unreach.get(e.id) > Date.now()) && !A.mateCloser(e)
   A.pickup = async (sig, a) => {
     const c = a.near ? U.v(a.near) : bot.entity.position
     const r = a.radius || 8; const t0 = Date.now(); let n = 0
     const m = a.item ? A.matcher(a.item) : null
     const accepts = e => {
       if (e.name !== 'item' || e.isValid === false || e.position.distanceTo(c) > r) return false
+      if (!a.near && A.mateCloser(e)) return false
       if (!m && !a.accept) return true
       const item = e.getDroppedItem?.()
       return item && (!m || m(item.name)) && (!a.accept || a.accept(item))

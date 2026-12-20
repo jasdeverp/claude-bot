@@ -4,10 +4,29 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
-rodzaj: poprawka
-wersja: 3.4.6
+rodzaj: aktualizacja
+wersja: 3.5.0
 
-# Co nowego – Craftmate 3.4.6 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.5.0 (kanał jasdeverp, autor: Jaś)
+- Kilka botów naraz: w zakładce Bot → „Drużyna botów” dodajesz dodatkowe boty (do 4). Wchodzą na serwer razem
+  z głównym i wychodzą z nim. Każdy ma własny dziennik i pamięć
+- Tryb „razem”: pomocnik bierze część drewna, o które prosisz głównego, i Ci je przynosi; „chodź”, „stop”,
+  „śpij” robi razem z głównym. Tryb „osobno”: robi swoje i słucha tylko poleceń ze swoim imieniem
+- Kto odpowiada: bez imienia – główny, z imieniem – ten bot, „wszyscy …” – każdy. Boty z drużyny się nie atakują,
+  nie biorą tego samego drzewa i nie ruszają bloków postawionych przez siebie nawzajem
+- Przełącznik „takie same ustawienia dla wszystkich botów”: wyłącz, a każdy bot ma własne AI i zachowanie
+  (wybierasz, czyje ustawienia edytujesz)
+- Boty Craftmate innych graczy: przedstawiają się sobie na czacie, są „kumplami” – nie atakują się, nie biorą się
+  za właściciela, nie wykonują swoich poleceń i nie niszczą swoich bloków
+- Panel: karta „Drużyna” ze stanem każdego bota i listą kumpli
+- Niezawodność: wyjście z dołu bez sufitu (sucho albo woda przy nogach) po schodach; powód ostatniego rozłączenia
+  i co bot z tym robi (np. przy wyrzuceniu za bezczynność rusza się co kilka minut, przy duplikacie logowania
+  przestaje się łączyć); status zawsze pokazuje to, co bot naprawdę robi (i co wstrzymał)
+- „Zgłoś problem” robi paczkę z dziennikiem, zdarzeniami, stanem i zdjęciem (bez adresu serwera i kluczy)
+  i pokazuje ją w Finderze – przeciągasz do zgłoszenia
+- Sprzątanie bloków roboczych także daleko od bazy i kamienie z rusztowań w budowlach
+
+# Wcześniej – Craftmate 3.4.6 (kanał jasdeverp, autor: Jaś)
 - Kopanie rud: przedmiot z rudy (np. węgiel) wypadły w dziurze w ścianie bot wykopuje i podnosi – wcześniej mówił
   „wykopałem”, a w plecaku nic nie było (#83)
 - Ruda wysoko w ścianie: gdy nie ma gdzie stanąć, bot dochodzi z kopaniem i podbudową (tylko na Twoje polecenie,

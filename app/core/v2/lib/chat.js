@@ -64,6 +64,8 @@ function createChat (bot, store, opts) {
       to = o.to || (C.replyTo && Date.now() - C.replyTo.t < 600000 ? C.replyTo.name : null) || opts.owner?.() || null
       if (to && !bot.players[to]) to = null // nie ma go na serwerze → publicznie
     }
+    if (o.forceTo) to = bot.players[o.forceTo] ? o.forceTo : null // 3.5: szept do konkretnego gracza (powitanie bota)
+    if (o.forcePublic) to = null
     const key = (to ? to + '>' : '') + s
     if (q.some(x => x.key === key) || (key === last.key && Date.now() - last.t < 15000)) return
     // długie: dziel po zdaniach na kawałki ≤ 240 znaków (szept ma krótszy limit przez „/msg nick ”)

@@ -87,6 +87,8 @@ class BotRunner extends EventEmitter {
     this.devMode = !!opts.devMode
     this._ping = pingServer // test podmienia
     this.codeInfo = opts.codeInfo || null // wersja i skąd kod (paczka / poprawka / tryb dewelopera)
+    // 3.5: dodatkowy bot z drużyny – własna pamięć (swiaty/<świat>/boty/<nick>) i dziennik (~/CraftmateBridge/boty/<nick>)
+    this.extra = opts.extra || null
     this.bot = null
     this.c = null
     this.store = null
@@ -103,6 +105,7 @@ class BotRunner extends EventEmitter {
     this._prepare()
   }
 
+  _memDir (key) { const d = path.join(this.dataDir, 'swiaty', key); return this.extra ? path.join(d, 'boty', this.extra.replace(/[^\w-]/g, '_')) : d }
   // folder-most i pamięć tego serwera (przed połączeniem, żeby lista zadań działała też offline)
   _prepare () {
     const cfg = this.getCfg()
@@ -112,8 +115,9 @@ class BotRunner extends EventEmitter {
     if (this.store && (this._worldKey === key || this._adoptedFrom === key)) return
     if (this.store) this.store.stop()
     this._adoptedFrom = null
-    const mem = path.join(this.dataDir, 'swiaty', key)
-    U.init(bdir, { memory: mem })
+    const mem = this._memDir(key)
+    U.init(bdir, { memory: mem, botdir: this.extra ? path.join(bdir, 'boty', this.extra) : null })
+    this.botDir = U.BOTDIR
     U.setOwner(cfg.bot.owner)
     this.store = createStore(U.MEM)
     this._worldKey = key
@@ -134,12 +138,13 @@ class BotRunner extends EventEmitter {
       U.log(`Rozpoznaję ten sam świat pod innym adresem – wczytuję jego pamięć (${known}).`)
       if (this.store) this.store.stop()
       this._adoptedFrom = this._worldKey // klucz z adresu, pod którym bot gra – _prepare nie przełącza już na pustą pamięć
-      U.init(U.BRIDGE, { memory: path.join(root, known) })
+      U.init(U.BRIDGE, { memory: this._memDir(known), botdir: this.extra ? U.BOTDIR : null })
       U.setOwner(this.getCfg().bot.owner)
       this.store = createStore(U.MEM)
       this._worldKey = known
       return
     }
+    if (this.extra) return // dodatkowy bot: odciski prowadzi główny
     // pierwszy raz z odciskiem, a tu pusto: może to świat, który bot zna spod starego adresu? Sprawdź na żywo –
     // drzwi zapamiętanych domów w pobliżu muszą naprawdę stać tam, gdzie były.
     if (!known && !has(this._worldKey) && this.bot && this.bot.entity) {

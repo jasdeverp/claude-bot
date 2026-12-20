@@ -20,7 +20,13 @@ function setup (env) {
   // 3.0.0: nowe jądro włączone raz przy aktualizacji (planer celów, kanały akcji, trasy jądra 3.0); w Alfie da się wyłączyć
   if (!(S().lab || {}).v3) env.saveSettings({ ...S(), lab: { ...(S().lab || {}), v3: true, goals29: true, channels29: true, kernel30: true } })
   const runner = new BotRunner(S, { dataDir: env.dataDir, devMode: env.devMode, codeInfo: env.codeInfo })
-  const allRunners = () => [runner]
+  // 3.5: drużyna – dodatkowe boty (każdy we własnym kontekście; łączą się razem z głównym)
+  require('./v2/lib/kumple').version = (env.codeInfo && env.codeInfo.version) || ''
+  // stan drużyny jedzie razem ze stanem głównego bota (nowe zdarzenie wymagałoby nowej powłoki aplikacji)
+  const sendStatus = (s) => send('status', Object.assign(s || runner.status(), { code: info(), team: team ? team.summary() : null }))
+  let team = null
+  team = require('./team').createTeam({ S, main: runner, send: (ev, d) => ev === 'bots' ? sendStatus() : send(ev, d), makeRunner: (getCfg, nick) => new BotRunner(getCfg, { dataDir: env.dataDir, devMode: false, codeInfo: env.codeInfo, extra: nick }) })
+  const allRunners = () => team.runners()
   // numer instalacji aplikacji (claudeShell) – rośnie tylko, gdy aktualizacja wymaga zainstalowania aplikacji od nowa
   const shellPkg = (() => { try { return require.main.require('./shell/code').PKG } catch (e) { return {} } })()
   // wersja aplikacji = wersja pełnej instalacji (biblioteki + powłoka), kod może być nowszy z poprawki
@@ -33,10 +39,10 @@ function setup (env) {
     if (on && awake == null) awake = E.powerSaveBlocker.start('prevent-app-suspension')
     else if (!on && awake != null) { try { E.powerSaveBlocker.stop(awake) } catch (e) {} awake = null }
   }
-  const onSuspend = () => runner.onSuspend(); const onResume = () => runner.onResume()
+  const onSuspend = () => { runner.onSuspend(); team.onSuspend() }; const onResume = () => { runner.onResume(); team.onResume() }
   if (E.powerMonitor) { E.powerMonitor.on('suspend', onSuspend); E.powerMonitor.on('resume', onResume) }
   runner.on('status', (s) => { keepAwake(s.state === 'online' || s.state === 'connecting') })
-  runner.on('status', (s) => send('status', Object.assign(s, { code: info() })))
+  runner.on('status', (s) => sendStatus(s))
   runner.on('server', (s) => send('server', s))
   runner.on('chat', (c) => send('chat', c))
   runner.on('msa', (m) => send('msa', m))
@@ -66,11 +72,12 @@ function setup (env) {
     runner.applyView()
     if (idle() !== idleBefore) runner.flags.idleWork = idle() // 3.4.1 (#71): od razu, bez ponownego łączenia
     runner.setAuto(!!S().app.autoJoin)
+    team.sync()
     if (devBefore !== !!S().app.devMode) setTimeout(() => env.setDevMode(!!S().app.devMode), 200)
     startWeb()
     return { ok: true, restart: runner.state === 'online' && before !== conn(S()) }
   })
-  handle('bot:status', () => ({ ...runner.status(), code: info() }))
+  handle('bot:status', () => ({ ...runner.status(), code: info(), team: team.summary() }))
   handle('bot:start', () => { runner.start(); return true })
   handle('bot:stop', () => { runner.stop(); return true })
   handle('bot:restart', () => { runner.restart(); return true })
@@ -123,6 +130,8 @@ function setup (env) {
       return { ok: true, path: file, name: path.basename(file) }
     } catch (e) { return { ok: false, error: e.message } }
   })
+  handle('team:status', () => team.summary())
+  handle('team:say', (e, nick, text) => { team.say(String(nick), String(text)); return true })
   handle('app:openUrl', (e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return true })
   handle('app:openData', () => shell.openPath(env.dataDir))
   handle('app:info', () => info())
@@ -156,6 +165,7 @@ function setup (env) {
       keepAwake(false)
       if (E.powerMonitor) { E.powerMonitor.removeListener('suspend', onSuspend); E.powerMonitor.removeListener('resume', onResume) }
       try { stopWeb() } catch (e) {}
+      try { team.dispose() } catch (e) {}
       runner.dispose()
     }
   }

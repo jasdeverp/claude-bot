@@ -19,6 +19,7 @@ const { createBuildJob } = require('./build')
 const { createTeach } = require('./teach')
 const fs = require('fs')
 const { address } = require('./address')
+const KU = require('./kumple')
 
 function createCore (bot, store, o) {
   const { CFG, flags } = o
@@ -34,7 +35,7 @@ function createCore (bot, store, o) {
     let set = (c.settings().bot || {}).owner
     // 3.4.1 (#69): w ustawieniach „piotrek”, w grze „Piotrek” – bierzemy nick tak, jak go pisze gra
     if (set) { set = Object.keys(bot.players).find(n => n.toLowerCase() === set.toLowerCase()) || set; U.setOwner(set); return set }
-    for (const n of Object.keys(bot.players)) if (n !== bot.username) { U.guessOwner(n); break }
+    for (const n of Object.keys(bot.players)) if (n !== bot.username && !KU.isFriend(n)) { U.guessOwner(n); break } // 3.5: inny bot to nie właściciel
     return U.owner() === 'właściciel' ? null : U.owner()
   }
   c.ownerEntity = () => { const n = c.ownerName(); return n && bot.players[n] ? bot.players[n].entity || null : null }
@@ -318,6 +319,17 @@ function createCore (bot, store, o) {
     c.dead = true
     bot.removeListener('entitySpawn', onItemSpawn); bot.removeListener('playerCollect', onCollect); clearTimeout(picked.timer); c.chat.dispose(); clearInterval(c.scanTimer); clearInterval(c.gainTimer); clearInterval(c.progressTimer); for (const k of ['hot', 'brain', 'world']) { try { c[k].stop() } catch (e) {} } try { c.move.dispose() } catch (e) {} try { c.combat.dispose && c.combat.dispose() } catch (e) {} }
   setTimeout(() => { if (!c.dead) selfTest(c).then(r => { U.log(r.summary); if (!r.ok) U.emit('selftest', r) }).catch(e => U.log('autotest: ' + e.message)) }, 10000)
+  // 3.5: przedstaw się innym botom Craftmate – raz na wejście, tylko główny bot drużyny i tylko, gdy na serwerze jest
+  // ktoś poza właścicielem i naszymi botami (w LAN-ie we dwóch nie ma komu)
+  setTimeout(() => {
+    if (c.dead || (c.settings().team || {}).greet === false) return
+    const me = KU.me(bot.username); if (me && !me.leader) return
+    const owner = c.ownerName()
+    const strangers = Object.keys(bot.players).filter(n => n !== bot.username && !KU.isLocal(n) && (!owner || n.toLowerCase() !== owner.toLowerCase()))
+    if (!strangers.length) return
+    const mine = KU.team() ? [...KU.local.values()].map(b => b.nick) : [bot.username]
+    c.chat.say(KU.hello(owner || '?', mine), { raw: true, forcePublic: true })
+  }, 12000)
   const resumed = c.brain.jobs().filter(j => j.status === 'wstrzymane')
   if (resumed.length) U.log('Wznawiam po restarcie: ' + resumed.map(j => j.label).join(', '))
   return c
@@ -367,10 +379,18 @@ function onChat (c, username, message, direct) {
   if (!bot.players[username]) return // tylko prawdziwi gracze (nie komunikaty serwera)
   const text = String(message).trim()
   const set = c.settings(); const sb = set.bot || {}; const sbh = set.behavior || {}
+  // 3.5: powitanie innego bota Craftmate – zapamiętaj go jako kumpla (i odpowiedz szeptem, żeby on też nas znał)
+  const hi = KU.parseHello(text)
+  if (hi) { greetBack(c, username, hi, direct); return }
+  // wiadomości innych botów (z drużyny i rozpoznanych) to nie polecenia – bez pętli bot↔bot
+  if (KU.isFriend(username)) { c.chat.remember(username + ' (bot)', text); return }
+  const me = KU.me(bot.username)
+  const asking = !!c.brain.brief().queue.find(j => j.status === 'pyta')
   const a = address(username, text, {
     botName: bot.username, aliases: [sb.username, ...(sb.aliases || [])], prefixes: sbh.chatPrefix || ['!'],
     owner: c.ownerName(), obeyOthers: sb.obeyOthers !== false, ignore: sbh.ignorePlayers || [],
-    noPrefixOwner: sbh.noPrefixOwner !== false, direct
+    noPrefixOwner: sbh.noPrefixOwner !== false, direct,
+    team: KU.team() ? { others: KU.others(bot.username), leader: !me || me.leader, asking } : null
   })
   c.chat.remember(username + (direct ? ' (szept)' : ''), text)
   if (askedBack(c, username, text)) return
@@ -379,7 +399,7 @@ function onChat (c, username, message, direct) {
   c._asker = username
   let r
   try { r = c.commands.handle(a.text || 'co robisz') } finally { c._asker = null }
-  U.emit('chat', { player: username, owner: a.isOwner, whisper: !!direct, text: a.text, raw: text, handled: r.handled, reply: r.reply, state: c.brain.brief(), recent: c.chat.recent(8), situation: situation(c) })
+  U.emit('chat', { player: username, owner: a.isOwner, how: a.how, whisper: !!direct, text: a.text, raw: text, handled: r.handled, reply: r.reply, state: c.brain.brief(), recent: c.chat.recent(8), situation: situation(c) })
   // STATUS (2.7): wiadomość poszła do AI – jeśli w 1,5 s nic nie odpowie, krótko „słyszę, myślę”, żeby było wiadomo, że dotarło
   // Liczy się tylko ODPOWIEDŹ myślenia – wcześniej każda inna wiadomość bota (np. „+3 drewno”, „Zaczynam…”) w tej 1,5 s
   // kasowała „słyszę”, więc często go nie było. Gdy myślenie trwa długo (Claude z aplikacji, wolny model) – po 25 s „jeszcze myślę”.
@@ -608,6 +628,18 @@ function onPlayerHit (c, name, what, ent) {
   }
 }
 // zabity jednym ciosem przez gracza → po odrodzeniu prośba o zwrot; odmowa albo śmiech → atak
+/** 3.5: obcy bot Craftmate się przedstawił – kumpel; odpowiedz raz szeptem (tylko główny bot z drużyny). */
+function greetBack (c, from, hi, direct) {
+  for (const n of new Set([from, ...hi.bots])) if (!KU.isLocal(n)) KU.addFriend(n, { owner: hi.owner, version: hi.version })
+  U.log(`Kumpel: bot Craftmate gracza ${hi.owner} (${hi.bots.join(', ')})`)
+  U.emit('friend_bot', { from, owner: hi.owner, bots: hi.bots, version: hi.version })
+  const me = KU.me(c.bot.username)
+  c._greeted = c._greeted || new Set()
+  if (direct || (me && !me.leader) || c._greeted.has(from.toLowerCase())) return
+  c._greeted.add(from.toLowerCase())
+  const mine = KU.team() ? [...KU.local.values()].map(b => b.nick) : [c.bot.username]
+  c.chat.say(KU.hello(c.ownerName() || '?', mine), { raw: true, forceTo: from })
+}
 function askedBack (c, name, text) {
   const q = c._askBack
   // 3.4.1 (#43): tylko gdy bot naprawdę poprosił o zwrot; najpierw zgoda („no jasne”, „nie ma sprawy”, „nie no, oddam” to zgoda)

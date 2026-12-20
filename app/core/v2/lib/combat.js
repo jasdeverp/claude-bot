@@ -9,6 +9,7 @@
 'use strict'
 const K = require('./knowledge')
 const U = require('./util')
+const KU = require('./kumple')
 const { Vec3 } = U
 
 function createCombat (bot, ctx) {
@@ -85,7 +86,7 @@ function createCombat (bot, ctx) {
   const P = C.players = {}
   C.hostile = (name) => { const p = P[name]; return !!(p && p.until > Date.now()) }
   C.markHostile = (name, why) => {
-    if (!name || U.isOwner(name) || name === bot.username) return false
+    if (!name || U.isOwner(name) || name === bot.username || KU.isFriend(name)) return false // 3.5: kumpel (inny bot) – nigdy
     const p = P[name] = P[name] || { hits: 0 }
     p.until = Date.now() + 120000; p.why = why
     return true
@@ -93,6 +94,7 @@ function createCombat (bot, ctx) {
   C.forgive = (name) => { if (P[name]) P[name].until = 0 }
   C.playerHit = (name) => {
     if (!name || U.isOwner(name) || name === bot.username) return null
+    if (KU.isFriend(name)) return 'accident' // inny bot z drużyny/kumpel trafił przypadkiem (walczymy obok siebie)
     const p = P[name] = P[name] || { hits: 0 }
     const now = Date.now()
     if (now - (p.lastHit || 0) > 60000) p.hits = 0

@@ -134,7 +134,7 @@ function createBrain (ctx) {
       for: meta.for || U.owner(), by: meta.by || 'bot', grants: meta.grants || {}, status: 'czeka', t: Date.now(), cp: {}
     }
     S.jobs.push(job); save()
-    U.emit('job_added', { id: job.id, kind, label: job.label, by: job.by })
+    U.emit('job_added', { id: job.id, kind, label: job.label, by: job.by, for: job.for, args: kind === 'plan' ? undefined : job.args })
     kick()
     return job
   }

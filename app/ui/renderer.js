@@ -133,8 +133,75 @@ function showProvider () {
 }
 document.querySelectorAll('input[name=provider]').forEach(r => r.addEventListener('change', showProvider))
 
+// ---------- 3.5 DRUŻYNA BOTÓW ----------
+// EDIT = nick bota, którego AI i zachowanie teraz edytujesz ('' = główny). Przy „takich samych ustawieniach” zawsze główny.
+let EDIT = ''
+const teamOf = (x) => Object.assign({ sameSettings: true, greet: true, bots: [] }, x.team || {})
+const NICK_RE = /^[A-Za-z0-9_]{3,16}$/
+function view () {
+  const t = teamOf(S); const b = EDIT && !t.sameSettings ? t.bots.find(x => x.username === EDIT) : null
+  if (!b) return S
+  const st = b.settings || {}
+  return { ...S, ai: { ...S.ai, ...(st.ai || {}) }, behavior: { ...S.behavior, ...(st.behavior || {}) }, bot: { ...S.bot, aliases: b.aliases || [] } }
+}
+function renderTeam () {
+  const t = teamOf(S); const box = $('team-list'); box.innerHTML = ''
+  t.bots.forEach((b, i) => {
+    const row = document.createElement('div'); row.className = 'team-row'; row.dataset.i = i
+    const nick = document.createElement('input'); nick.type = 'text'; nick.className = 'tb-nick'; nick.maxLength = 16; nick.placeholder = 'nick bota'; nick.value = b.username || ''
+    const mode = document.createElement('select'); mode.className = 'tb-mode'
+    for (const [v, l] of [['razem', 'Razem – pomaga głównemu'], ['osobno', 'Osobno – działa sam']]) { const o = document.createElement('option'); o.value = v; o.textContent = l; mode.append(o) }
+    mode.value = b.mode || 'razem'
+    const auth = document.createElement('select'); auth.className = 'tb-auth'
+    for (const [v, l] of [['offline', 'Bez konta (offline)'], ['microsoft', 'Konto Microsoft']]) { const o = document.createElement('option'); o.value = v; o.textContent = l; auth.append(o) }
+    auth.value = b.auth || 'offline'
+    const on = document.createElement('label'); on.className = 'switch'; const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'tb-on'; cb.checked = b.enabled !== false; on.append(cb, document.createElement('span'))
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'tb-del'; del.textContent = 'Usuń'
+    del.onclick = () => { S = collect(); const tt = teamOf(S); tt.bots.splice(i, 1); S.team = tt; if (!tt.bots.some(x => x.username === EDIT)) EDIT = ''; renderTeam() }
+    row.append(nick, mode, auth, on, del); box.append(row)
+  })
+  if (!t.bots.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Na razie tylko jeden bot.'; box.append(p) }
+  $('team-same').checked = t.sameSettings !== false; $('team-greet').checked = t.greet !== false
+  const sel = $('team-edit'); sel.innerHTML = ''
+  for (const n of ['', ...t.bots.map(b => b.username).filter(Boolean)]) { const o = document.createElement('option'); o.value = n; o.textContent = n || (S.bot.username + ' (główny)'); sel.append(o) }
+  sel.value = EDIT; $('team-edit-row').classList.toggle('hidden', t.sameSettings !== false || !t.bots.length)
+  const editing = !!(EDIT && t.sameSettings === false)
+  document.querySelectorAll('.team-editing').forEach(el => { el.textContent = editing ? `Edytujesz ustawienia bota ${EDIT} (zmienisz to w zakładce Bot → Drużyna botów).` : ''; el.classList.toggle('hidden', !editing) })
+}
+function readTeam () {
+  const t = teamOf(S); const out = []; const bad = []
+  for (const row of document.querySelectorAll('#team-list .team-row')) {
+    const old = t.bots[Number(row.dataset.i)] || {}
+    const nick = row.querySelector('.tb-nick').value.trim()
+    if (nick && !NICK_RE.test(nick)) bad.push(nick)
+    out.push({ ...old, username: nick, mode: row.querySelector('.tb-mode').value, auth: row.querySelector('.tb-auth').value, enabled: row.querySelector('.tb-on').checked })
+  }
+  $('team-note').textContent = bad.length ? 'Nick bota: 3–16 znaków, litery, cyfry i _ (' + bad.join(', ') + ')' : ''
+  return { ...t, sameSettings: chk('team-same'), greet: chk('team-greet'), bots: out }
+}
+$('team-add').onclick = () => { S = collect(); const t = teamOf(S); if (t.bots.length >= 4) { $('team-note').textContent = 'Najwyżej 5 botów naraz (główny + 4).'; return } t.bots.push({ username: '', mode: 'razem', auth: 'offline', enabled: true }); S.team = t; renderTeam() }
+$('team-same').onchange = () => { S = collect(); if (chk('team-same')) EDIT = ''; fill() }
+$('team-edit').onchange = () => { S = collect(); EDIT = $('team-edit').value; fill() }
+function renderTeamCard (t) {
+  const card = $('team-card'); const bots = (t && t.bots) || []; const fr = (t && t.friends) || []
+  card.classList.toggle('hidden', !bots.length && !fr.length)
+  const k = JSON.stringify(t || null); if (k === card.dataset.k) return; card.dataset.k = k
+  const ul = $('team-bots'); ul.innerHTML = ''
+  const ST = { online: 'w grze', connecting: 'łączy się', offline: 'poza grą', watching: 'czeka' }
+  // każdy kawałek osobnym węzłem – tłumaczy się sam (słowa stanu i trybu są w słowniku)
+  const part = (x, t) => { const sp = document.createElement('span'); sp.textContent = t; x.append(sp) }
+  for (const b of bots) {
+    const x = document.createElement('li'); x.append(document.createTextNode(b.nick + ' · '))
+    part(x, b.mode === 'osobno' ? 'osobno' : 'razem'); x.append(document.createTextNode(' · ')); part(x, ST[b.state] || b.state || '—')
+    if (b.state === 'online') { x.append(document.createTextNode(` · ❤ ${b.health ?? '?'} · 🍗 ${b.food ?? '?'} · `)); part(x, b.doing || '—') } else if (b.lastKick && b.lastKick.why) { x.append(document.createTextNode(' · ')); part(x, b.lastKick.why) }
+    ul.append(x)
+  }
+  $('team-friends').textContent = fr.length ? 'Kumple (boty innych graczy): ' + fr.map(f => f.nick + (f.owner ? ' (' + f.owner + ')' : '')).join(', ') : ''
+}
+
 function fill () {
-  const { server, bot, ai, behavior, app } = S
+  const { server, app } = S
+  const { bot, ai, behavior } = view()
   $('lan').checked = !!server.lan
   $('host').value = server.host; $('port').value = server.port; $('version').value = server.version || 'auto'; $('viewDistance').value = String(server.viewDistance ?? 12); $('auth').value = bot.auth || 'offline'
   $('username').value = bot.username; $('owner').value = bot.owner; $('obeyOthers').checked = bot.obeyOthers
@@ -176,7 +243,7 @@ function fill () {
   $('devMode').checked = !!app.devMode
   $('viewRefreshMs').value = String(app.viewRefreshMs || 3000)
   $('webView').checked = app.webView !== false; $('viewPort').value = app.viewPort || 3007; $('viewPort-show').textContent = app.viewPort || 3007
-  showProvider(); showLan()
+  showProvider(); showLan(); renderTeam()
   refreshModels(models.ollama || ai.model)
   updateAiCard()
 }
@@ -184,7 +251,23 @@ function fill () {
 function showLan () { $('server-fields').classList.toggle('dim', chk('lan')); $('lan-row').classList.toggle('hidden', !chk('lan')) }
 $('lan').onchange = showLan
 
+// 3.5: zbiera formularz; przy edycji ustawień dodatkowego bota (osobne ustawienia) AI, zachowanie i jego imiona
+// trafiają do team.bots[n].settings, a ustawienia głównego zostają bez zmian
 function collect () {
+  const raw = collectRaw()
+  if (!$('team-list')) return raw
+  const t = readTeam(); raw.team = t
+  // po pozycji na liście, nie po nicku – zmiana nicku edytowanego bota nie może przepisać jego ustawień na głównego
+  const idx = EDIT && t.sameSettings === false ? teamOf(S).bots.findIndex(x => x.username === EDIT) : -1
+  const b = idx >= 0 ? t.bots[idx] : null
+  if (b) {
+    EDIT = b.username
+    b.settings = { ai: raw.ai, behavior: raw.behavior }; b.aliases = raw.bot.aliases
+    raw.ai = S.ai; raw.behavior = S.behavior; raw.bot = { ...raw.bot, aliases: S.bot.aliases }
+  }
+  return raw
+}
+function collectRaw () {
   const p = provider()
   const models = { ...(S.ai.models || {}), ollama: $('ollamaModel').value || (S.ai.models || {}).ollama, anthropic: val('model-anthropic'), openai: val('model-openai') }
   const keys = { anthropic: val('apiKey-anthropic'), openai: val('apiKey-openai') }
@@ -400,6 +483,7 @@ $('perf').ontoggle = showPerformance
 const chunks = (n) => n + (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? ' chunki' : ' chunków')
 function renderStatus (s) {
   perf = s.performance
+  renderTeamCard(s.team)
   showPerformance()
   const statusKey = JSON.stringify({ ...s, performance: undefined })
   if (statusKey === lastStatus) return
