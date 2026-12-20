@@ -63,6 +63,21 @@ const refill = (x, z) => { for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz
       assert(!c.act.inPit(bot.entity.position))
     } finally { refill(-6, 6); bot.entity.isInWater = false }
   })
+  await T('dół w kopcu na powierzchni (ściany 1 blok): stopień w ścianie i zeskok na zewnątrz', async () => {
+    // test na prawdziwym serwerze 26.1.2: za pierwszym stopniem było już powietrze – „brak bezpiecznego podłoża”
+    const x0 = 12; const z0 = -4
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let y = 64; y <= 66; y++) bot.setBlock(new Vec3(x0 + dx, y, z0 + dz), dx || dz ? 'stone' : 'air')
+    bot.entity.position = new Vec3(x0 + 0.5, 64, z0 + 0.5)
+    try {
+      assert(c.act.inPit(bot.entity.position), 'to jest dół')
+      const r = await c.act.escapeUp(U.signal(), { pit: true })
+      assert(r.ok, JSON.stringify(r))
+      const at = bot.entity.position.floored()
+      assert(!c.act.inPit(bot.entity.position), 'nadal w dole: ' + at)
+      assert.strictEqual(at.y, 64, 'wylądował na ziemi obok kopca: ' + at)
+      assert(Math.abs(at.x - x0) === 2 || Math.abs(at.z - z0) === 2, 'na zewnątrz: ' + at)
+    } finally { for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let y = 64; y <= 66; y++) bot.setBlock(new Vec3(x0 + dx, y, z0 + dz), 'air'); bot.entity.position = new Vec3(0.5, 64, 0.5) }
+  })
   await T('dołek na 1 blok i korytarz to nie pułapka', async () => {
     bot.setBlock(new Vec3(8, 63, -8), 'air'); bot.entity.position = new Vec3(8.5, 63, -8.5)
     try { assert(!c.act.inPit(bot.entity.position), 'dołek 1') } finally { refill(8, -8) }

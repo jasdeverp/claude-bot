@@ -275,6 +275,21 @@ function createActions (ctx) {
     }
     // dół: schody aż do miejsca, z którego da się normalnie wyjść (nie do „pod niebem” – w dole niebo widać od razu)
     const out = o.pit ? (p) => !A.inPit(p, true) : underSky
+    // 3.5: dół w kopcu / ściana grubości 1–2 bloków – za stopniem nie ma podłoża, ale obok jest wolne miejsce i bezpieczne
+    // lądowanie najwyżej 3 bloki niżej: zeskok na zewnątrz (jak gracz). Tylko przez powietrze, bez kopania tunelu.
+    const HOT = /^(magma_block|campfire|soul_campfire|cactus|sweet_berry_bush|powder_snow|pointed_dripstone|.*fire)$/
+    const dropOut = (from, dir) => {
+      const side = from.plus(dir)
+      if (![side, side.offset(0, 1, 0)].every(p => { const b = bot.blockAt(p); return b && AIR_RE.test(b.name) && !world.isProtected(p) })) return null
+      for (let d = 1; d <= 4; d++) {
+        const fl = bot.blockAt(side.offset(0, -d, 0)); if (!fl) return null
+        if (AIR_RE.test(fl.name)) continue
+        if (fl.boundingBox !== 'block' || liquid(fl) || HOT.test(fl.name)) return null
+        const land = side.offset(0, 1 - d, 0)
+        return move.fits(land) && !move.danger(land) && !A.inPit(land, true) ? land : null
+      }
+      return null
+    }
     if (!o.pit && underSky(start)) return { ok: true, climbed: 0 }
     let route = null
     const reasons = new Set()
@@ -287,6 +302,12 @@ function createActions (ctx) {
         const cells = [next.offset(0, 1, 0), next, from.offset(0, 2, 0)]
         const reason = checkCell(cells[0]) || checkCell(cells[1]) || checkCell(cells[2])
         if (reason || !checkFloor(next)) {
+          const land = o.pit && i > 0 ? dropOut(from, dir) : null
+          if (land) {
+            steps.push({ from, next: land, cells: [], drop: dir })
+            if (!route || steps.length < route.length) route = steps
+            break
+          }
           reasons.add(reason || 'brak bezpiecznego podłoża pod stopniem')
           break
         }
@@ -299,8 +320,16 @@ function createActions (ctx) {
       }
     }
     if (!route) return fail('nie znalazłem bezpiecznych schodów na powierzchnię' + (reasons.size ? ': ' + [...reasons].join(', ') : ''))
-    for (const [i, { from, next, cells }] of route.entries()) {
+    for (const [i, { from, next, cells, drop }] of route.entries()) {
       U.check(sig)
+      if (drop) {
+        const land = bot.entity.position.floored().equals(from) && dropOut(from, drop)
+        if (!land || !land.equals(next)) return fail('straciłem bezpieczne zejście')
+        step(work.label + ': zeskakuję na zewnątrz')
+        const r = await move.pf(sig, new goals.GoalBlock(next.x, next.y, next.z), move.moves.walk, { maxMs: 6000, stuckMs: 3000 })
+        if (!r.ok || !bot.entity.position.floored().equals(next)) return fail('nie zeskoczyłem' + (r.why ? ': ' + r.why : ''))
+        continue
+      }
       if (!bot.entity.position.floored().equals(from) || !checkFloor(next)) return fail('straciłem bezpieczne dojście do stopnia')
       step(work.label + ': ' + (i + 1) + '/' + route.length)
       for (const pos of cells) {
