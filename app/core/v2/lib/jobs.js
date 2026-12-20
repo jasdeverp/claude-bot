@@ -90,7 +90,7 @@ J.deliver = {
     const ids = d.ids || []; const t0 = Date.now()
     while (ids.some(id => ctx.bot.entities[id]) && Date.now() - t0 < 5000) { U.check(sig); await U.sleep(250) }
     const left = ids.filter(id => ctx.bot.entities[id]).length
-    return { ok: true, say: !left ? `Masz ${d.dropped} – ${what}.` : `Położyłem przy tobie ${what} (${d.dropped}) – podejdź i podnieś.` }
+    return { ok: true, teamSay: true, say: !left ? `Masz ${d.dropped} – ${what}.` : `Położyłem przy tobie ${what} (${d.dropped}) – podejdź i podnieś.` }
   }
 }
 J.escapeUp = {

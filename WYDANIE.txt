@@ -5,9 +5,15 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: poprawka
-wersja: 3.5.1
+wersja: 3.5.2
 
-# Co nowego – Craftmate 3.5.1 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.5.2 (kanał jasdeverp, autor: Jaś)
+- Pomocnicy z drużyny („razem”) po wejściu do gry najpierw przychodzą do Ciebie, a gdy żaden bot Cię nie widzi –
+  do głównego bota. Potem trzymają się blisko, zamiast pracować setki bloków dalej (mniej obciąża to grę)
+- Nawyki (łóżko, drewno na zapas, powrót do bazy) i komunikaty na czacie („Dzień 6, a nie mamy…”, „+5 kłód”)
+  ma tylko główny bot. Pomocnik odzywa się, gdy piszesz do niego po imieniu, gdy o coś pyta i gdy oddaje rzeczy (#91)
+
+# Wcześniej – Craftmate 3.5.1 (kanał jasdeverp, autor: Jaś)
 - Niższy ping przy kilku botach naraz: sprawdzanie drzwi za sobą przeglądało dziesiątki tysięcy bloków przy każdym
   kroku bota – teraz tylko 245 bloków wokół niego i tylko po przejściu na inny blok. Boty z drużyny dzielą się też
   czasem na szukanie drogi. Z 4 botami w nowym terenie: CPU aplikacji z ~46% na ~22%, najdłuższe zacięcie

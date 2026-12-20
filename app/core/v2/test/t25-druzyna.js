@@ -22,7 +22,8 @@ class FakeRunner extends EventEmitter {
     super(); this.getCfg = getCfg; this.nick = nick; this.state = 'offline'; this.calls = []
     U.init(path.join(tmp, 'most'), { botdir: path.join(tmp, 'most', 'boty', nick) }); U.setOwner(getCfg().bot.owner)
     const added = this.added = []
-    this.c = { brain: { add: (kind, args, meta) => { const j = { id: added.length + 1, kind, args, meta, ctx: U.botId() }; added.push(j); return j } }, commands: { handle: (t) => { this.calls.push(['cmd', t, U.botId()]); return { handled: true } } } }
+    this.c = { bot: { entity: { position: new Vec3(400, 64, 400) } }, ownerPos: () => ({ pos: new Vec3(0, 64, 0) }), ownerName: () => 'Piotrek',
+      brain: { has: (f) => added.some(f), add: (kind, args, meta) => { const j = { id: added.length + 1, kind, args, meta, ctx: U.botId() }; added.push(j); return j } }, commands: { handle: (t) => { this.calls.push(['cmd', t, U.botId()]); return { handled: true } } } }
   }
   start () { this.calls.push(['start', U.botId(), U.LOGF, this.lanWorld]); this.wanted = true; this.state = 'online'; this.bot = { username: this.nick } }
   stop (why) { this.calls.push(['stop', why]); this.wanted = false; this.state = 'offline'; this.bot = null }
@@ -71,6 +72,29 @@ class FakeRunner extends EventEmitter {
     const cmds = P.calls.filter(c => c[0] === 'cmd')
     assert.deepStrictEqual(cmds, [['cmd', 'chodź', 'Pomocnik']])
     assert(!O.calls.some(c => c[0] === 'cmd'))
+  })
+  await T('3.5.2: pomocnik „razem” po wejściu daleko od gracza najpierw do niego idzie; „osobno” nie', async () => {
+    const nP = P.added.length; const nO = O.added.length
+    U.runAs(team.member('Pomocnik').ctx, () => U.emit('bot_spawn', { pos: [400, 64, 400] }))
+    U.runAs(team.member('Samotnik').ctx, () => U.emit('bot_spawn', { pos: [400, 64, 400] }))
+    await sleep(4300)
+    const come = P.added.slice(nP).find(j => j.kind === 'come')
+    assert(come, JSON.stringify(P.added.slice(nP))); assert.strictEqual(come.ctx, 'Pomocnik'); assert.strictEqual(come.meta.for, 'Piotrek')
+    assert(!O.added.slice(nO).some(j => j.kind === 'come'))
+    // blisko gracza – bez dodatkowego chodzenia
+    P.c.bot.entity.position = new Vec3(5, 64, 5); const n2 = P.added.length
+    U.runAs(team.member('Pomocnik').ctx, () => U.emit('bot_spawn', { pos: [5, 64, 5] })); await sleep(4300)
+    assert.strictEqual(P.added.length, n2)
+    // gracza nikt nie widzi → do głównego bota
+    const own = P.c.ownerPos; const lp = K.leaderPos; const has = P.c.brain.has
+    try {
+      P.c.brain.has = () => false // poprzednie „przyjdź” już się skończyło
+      P.c.ownerPos = () => null; P.c.bot.entity.position = new Vec3(300, 64, 0); K.leaderPos = () => new Vec3(10, 64, 10)
+      const n3 = P.added.length
+      U.runAs(team.member('Pomocnik').ctx, () => U.emit('bot_spawn', { pos: [300, 64, 0] })); await sleep(4300)
+      const g = P.added.slice(n3).find(j => j.kind === 'goto')
+      assert(g && g.args.join && g.args.pos[0] === 10, JSON.stringify(P.added.slice(n3)))
+    } finally { P.c.ownerPos = own; K.leaderPos = lp; P.c.brain.has = has }
   })
   await T('kto odpowiada: bez imienia główny; po imieniu ten bot; „wszyscy” każdy', async () => {
     const s = (me) => ({ botName: me, aliases: [], prefixes: ['!'], owner: 'Piotrek', noPrefixOwner: true, team: { others: K.others(me), leader: K.me(me).leader } })
@@ -125,6 +149,27 @@ class FakeRunner extends EventEmitter {
     bot.players.Pomocnik.entity.position = new Vec3(8.5, 64, 8.5)
     const far = { id: 901, name: 'item', position: new Vec3(8, 64, 7) }; const mine = { id: 902, name: 'item', position: new Vec3(2, 64, 1) }
     assert(c.act.mateCloser(far) && !c.act.reachableDrop(far)); assert(!c.act.mateCloser(mine) && c.act.reachableDrop(mine))
+  })
+  await T('3.5.2: bot z drużyny – bez nawyków (łóżko, lista), na czacie tylko gdy ktoś pisał do niego po imieniu', async () => {
+    const local0 = [...K.local.values()]
+    try {
+      c.flags.idleWork = true
+      assert.strictEqual(c.helperMode(), null, 'główny')
+      const bedMain = c.needs(null)
+      K.setLocal([{ nick: 'Inny', leader: true }, { nick: 'Claude', mode: 'razem' }])
+      assert.strictEqual(c.helperMode(), 'razem')
+      const bedHelper = c.needs(null)
+      assert.strictEqual(bedMain && bedMain.kind, 'bed', 'główny robi sobie łóżko')
+      assert(!bedHelper || bedHelper.kind !== 'bed', 'pomocnik nie robi sobie łóżka')
+      assert(c.chat.mayTalk({ team: true }), 'pytanie / oddanie rzeczy')
+      assert(!c.chat.mayTalk({}), 'nikt do niego nie pisał')
+      c.onChat('Gracz', 'wszyscy stop', false)
+      assert(!c.chat.mayTalk({ to: 'Gracz' }), '„wszyscy …” to nie rozmowa z nim')
+      c.onChat('Piotrek', 'Claude co robisz', false)
+      assert(c.chat.mayTalk({}), 'odpowiedź temu, kto pisał po imieniu')
+      K.setLocal([{ nick: 'Claude', leader: true }, { nick: 'Inny', mode: 'razem' }])
+      assert(c.chat.mayTalk({}), 'główny mówi zawsze')
+    } finally { c.flags.idleWork = false; K.setLocal(local0) }
   })
   await T('zajęte drzewo: drugi bot z drużyny go nie bierze', async () => {
     K.claim('1,64,1', 'Pomocnik', 1000)

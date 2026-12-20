@@ -5,6 +5,7 @@
 const fs = require('fs')
 const path = require('path')
 const U = require('./util')
+const KU = require('./kumple')
 
 // 3.4.0 (#27): nazwy modeli tylko z ich końcówkami (Opusa, Sonnetem…) – „opuszczam” i zwykłe „przekazuję ci deski” zostają
 const META = /(?<![\p{L}\d])(sonnet(a|em|cie|owi|y|ów)?|haiku|opus(a|em|ie|owi|y|ów)?|drugi\p{L}* m[óo]zg\p{L}*|m[óo]zg\p{L}*|model\p{L}* (ai|językow\p{L}*)|(przekazuj[eę]|przekaza[łl]em)(?!\s+(ci|tobie|ciebie|mu|jej|wam|im|\d)(?![\p{L}\d])))(?![\p{L}\d])/giu
@@ -53,11 +54,24 @@ function createChat (bot, store, opts) {
    * o.to: komu (szept, gdy włączony „szept”), o.public: zawsze na czat publiczny (np. ostrzeżenie przed creeperem),
    * o.raw: bez czyszczenia tekstu.
    */
+  // 3.5.2: komunikaty na czacie ma główny bot. Bot z drużyny mówi tylko: gdy ktoś napisał do niego po imieniu albo
+  // szeptem (odpowiedź – do 45 s; temu graczowi o jego zadaniach – do 10 min), pytanie „na pewno?” i oddanie rzeczy
+  // (o.team). Reszta („+5 kłód”, „Zaczynam”, „Nie wyszło” z nawyków…) idzie tylko do dziennika.
+  const heard = new Map()
+  C.addressed = (name) => { if (name) heard.set(name, Date.now()) }
+  C.helper = () => { const me = KU.me(bot.username); return !!(me && !me.leader) }
+  C.mayTalk = (o) => {
+    if (!C.helper() || o.forceTo || o.team) return true
+    const now = Date.now()
+    if ([...heard.values()].some(t => now - t < 45000)) return true
+    return !!(o.to && now - (heard.get(o.to) || 0) < 600000)
+  }
   C.say = (text, o) => {
     if (closed) return
     o = o || {}
     let s = o.raw ? String(text || '').trim() : C.clean(text)
     if (!s) return
+    if (!C.mayTalk(o)) { U.log('(cicho, bot z drużyny) ' + s); return }
     const b = live().behavior || {}
     let to = null
     if (b.whisper && !(o.public && b.alertsPublic !== false)) {

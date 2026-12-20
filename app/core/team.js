@@ -31,6 +31,7 @@ function createTeam ({ S, main, makeRunner, send, stagger = 5000 }) {
   const mainNick = () => (main.bot && main.bot.username) || S().bot.username
   const syncLocal = () => K.setLocal([{ nick: mainNick(), leader: true, mode: 'razem' }, ...[...T.members.values()].map(m => ({ nick: m.nick, mode: (conf(m.nick) || {}).mode || 'razem' }))])
   const inCtx = (m, fn) => U.runAs(m.ctx, fn)
+  K.leaderPos = () => { const e = main.c && main.state === 'online' && main.c.bot && main.c.bot.entity; return e ? e.position : null }
 
   function add (b) {
     const nick = b.username
@@ -102,6 +103,27 @@ function createTeam ({ S, main, makeRunner, send, stagger = 5000 }) {
     } catch (e) { U.log('drużyna: ' + e.message) }
   })
   function onHelperEvent (m, ev) {
+    // 3.5.2: pomocnik „razem” po wejściu do gry najpierw przychodzi do Ciebie (wchodzi tam, gdzie ostatnio był –
+    // często setki bloków dalej, na spawnie świata), dopiero potem wraca do przerwanej pracy
+    if (ev.type === 'bot_spawn' && ((conf(m.nick) || {}).mode || 'razem') === 'razem') {
+      setTimeout(() => inCtx(m, () => {
+        const c = m.raw.c; const me = c && c.bot && c.bot.entity; if (!me) return
+        const o = c.ownerPos()
+        if (o && o.pos.distanceTo(me.position) <= 32) return
+        if (c.brain.has(j => j.kind === 'come' || (j.kind === 'goto' && j.args && j.args.join))) return
+        if (o) {
+          U.log(`Dołączam do ${c.ownerName() || 'gracza'} (${Math.round(o.pos.distanceTo(me.position))} bloków).`)
+          c.brain.add('come', {}, { by: 'bot-local', for: c.ownerName(), why: 'dołączam do drużyny', label: 'idę do ciebie (dołączam)' })
+          return
+        }
+        // gracza nikt nie widzi – idę do głównego bota (on trzyma się gracza)
+        const lead = K.leaderPos()
+        if (!lead || lead.distanceTo(me.position) <= 32) return
+        U.log(`Dołączam do ${mainNick()} (${Math.round(lead.distanceTo(me.position))} bloków).`)
+        c.brain.add('goto', { pos: [Math.floor(lead.x), Math.floor(lead.y), Math.floor(lead.z)], range: 3, join: true }, { by: 'bot-local', for: c.ownerName(), why: 'dołączam do drużyny', label: 'idę do ' + mainNick() + ' (dołączam)' })
+      }), 4000)
+      return
+    }
     if (ev.type !== 'job_done') return
     const t = m.jobs.get(ev.id); if (!t) return
     m.jobs.delete(ev.id)
@@ -124,7 +146,7 @@ function createTeam ({ S, main, makeRunner, send, stagger = 5000 }) {
   T.summary = () => ({ bots: [...T.members.values()].map(m => T.status[lc(m.nick)] || { nick: m.nick, state: m.raw.state }), friends: K.friendList() })
   T.onSuspend = () => { for (const m of T.members.values()) m.call('onSuspend') }
   T.onResume = () => { for (const m of T.members.values()) m.call('onResume') }
-  T.dispose = () => { for (const k of [...T.members.keys()]) remove(k); K.setLocal([]) }
+  T.dispose = () => { for (const k of [...T.members.keys()]) remove(k); K.setLocal([]); K.seen.clear(); K.leaderPos = () => null }
   T.sync()
   return T
 }

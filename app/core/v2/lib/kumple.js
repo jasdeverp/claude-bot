@@ -17,6 +17,12 @@ K.isLocal = (n) => K.local.has(lc(n))
 K.isFriend = (n) => !!n && (K.local.has(lc(n)) || K.friends.has(lc(n)))
 K.addFriend = (n, info) => { if (n && !K.local.has(lc(n))) K.friends.set(lc(n), Object.assign({ nick: n, t: Date.now() }, info || {})) }
 K.friendList = () => [...K.friends.values()]
+// 3.5.2: gdzie ostatnio widziano gracza (dowolny bot z drużyny) i gdzie jest główny bot – pomocnik, który
+// sam gracza nie widzi (wszedł setki bloków dalej), wie, dokąd iść
+K.seen = new Map()
+K.sawOwner = (name, pos, dim) => { if (name && pos) K.seen.set(lc(name), { pos: pos.clone ? pos.clone() : pos, dim, t: Date.now() }) }
+K.ownerSeen = (name, dim, ms = 120000) => { const s = K.seen.get(lc(name)); return s && Date.now() - s.t < ms && (!dim || !s.dim || s.dim === dim) ? s : null }
+K.leaderPos = () => null // ustawia drużyna (team.js)
 K.others = (me) => [...K.local.values()].filter(b => lc(b.nick) !== lc(me)).map(b => b.nick)
 
 /** Zajmij miejsce (klucz „x,y,z”) na ms; czy zajął je ktoś inny z drużyny? */

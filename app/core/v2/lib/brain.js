@@ -178,7 +178,7 @@ function createBrain (ctx) {
   /** Zapytaj „na pewno?” — zadanie czeka (inne mogą iść), aż Piotrek odpowie. */
   B.ask = (job, question) => {
     job.status = 'pyta'; job.question = question; job.askT = Date.now(); save()
-    chat.say(question, { to: job.for })
+    chat.say(question, { to: job.for, team: true })
     U.emit('confirm_needed', { id: job.id, label: job.label, question })
     throw new U.Abort('czekam na potwierdzenie')
   }
@@ -360,7 +360,7 @@ function createBrain (ctx) {
       } else if (res && res.ok === false) failJob(j, res.why || 'nie wyszło', res)
       else if (res && res.keep) { j.status = 'wstrzymane'; save() } else {
         endJob(j, 'gotowe', null, res)
-        if (j.by !== 'sonnet' && res && res.say) chat.say(res.say, { to: j.for })
+        if (j.by !== 'sonnet' && res && res.say) chat.say(res.say, { to: j.for, team: !!res.teamSay })
         else if (j.by === 'sonnet' && statusOn() && !QUIET_KINDS.test(j.kind)) chat.say('✅ Gotowe: ' + j.label + (res && res.say ? ' – ' + res.say : '.'), { to: j.for }) // STATUS: koniec
       }
     }

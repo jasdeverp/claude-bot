@@ -42,7 +42,10 @@ function createCore (bot, store, o) {
   // pozycja: na żywo, a gdy jest poza zasięgiem widzenia – ostatnia znana (dawniej podawał ją mod)
   c.ownerPos = () => {
     const e = c.ownerEntity()
-    if (e) { c._ownerLast = { pos: e.position.clone(), t: Date.now() }; return { pos: e.position, entity: e } }
+    if (e) { c._ownerLast = { pos: e.position.clone(), t: Date.now() }; if (KU.team()) KU.sawOwner(c.ownerName(), e.position, c.world.dim()); return { pos: e.position, entity: e } }
+    // 3.5.2: gracza widzi inny bot z drużyny – świeższa pozycja niż moja ostatnia
+    const seen = KU.team() && KU.ownerSeen(c.ownerName(), c.world.dim())
+    if (seen && (!c._ownerLast || seen.t > c._ownerLast.t)) return { pos: seen.pos, entity: null, stale: true }
     if (c._ownerLast && Date.now() - c._ownerLast.t < 600000) return { pos: c._ownerLast.pos, entity: null, stale: true }
     return null
   }
@@ -222,6 +225,8 @@ function createCore (bot, store, o) {
   c.photo = (kind) => photo(c, kind)
   c.situation = () => situation(c)
   c.needs = (top) => needs(c, top)
+  // 3.5.2: bot z drużyny (nie główny) – 'razem' albo 'osobno'; główny i bot bez drużyny → null
+  c.helperMode = () => { const me = KU.me(bot.username); return me && !me.leader ? me.mode : null }
   c.routineStep = (sig, setText) => routineStep(c, sig, setText)
   c.ops = createOps(c)
   c.hot = createHot(c)
@@ -396,6 +401,7 @@ function onChat (c, username, message, direct) {
   if (askedBack(c, username, text)) return
   if (!a.forMe) { U.emit('chat_other', { player: username, text }); return }
   c.chat.replyTo = { name: username, t: Date.now() }
+  if (a.how !== 'wszyscy') c.chat.addressed(username) // do mnie po imieniu / szeptem (nie „wszyscy …”)
   c._asker = username
   let r
   try { r = c.commands.handle(a.text || 'co robisz') } finally { c._asker = null }
@@ -451,7 +457,7 @@ function needs (c, top) {
   const bed = c.world.bed('mine')
   const knownBed = bed && bot.blockAt(bed)
   if (knownBed && !bot.isABed(knownBed)) c.world.setBed('mine', null)
-  if (!top && flags.idleWork !== false && !c.isNight() && !bot.isSleeping && !bot.entity.isInWater &&
+  if (!top && flags.idleWork !== false && c.helperMode() !== 'razem' && !c.isNight() && !bot.isSleeping && !bot.entity.isInWater &&
     c.world.dim() === 'overworld' && !c.world.bed('mine') && Date.now() - (c._bedT || 0) > 180000) {
     c._bedT = Date.now()
     return { kind: 'bed', args: {}, meta: { by: 'bot', for: 'ja', why: 'potrzebuję łóżka przed nocą' } }
@@ -482,10 +488,15 @@ async function routineStep (c, sig, setText) {
   const starving = bot.food <= 6 && !bot.inventory.items().some(i => c.act.FOOD_RE.test(i.name))
   if (starving || (bot.health < 8 && c.isNight())) { setText(starving ? 'jestem głodny – szukam jedzenia, nie wracam teraz do bazy' : 'mam mało życia – czekam, aż wróci'); await U.wait(sig, 3000); return true }
   const o = c.ownerPos()
-  if (o && o.pos.distanceTo(me) > CFG.leashFar) {
+  // 3.5.2: pomocnik „razem” bez zadania trzyma się blisko Ciebie (do 12 bloków), nie wraca do swojej bazy
+  const together = c.helperMode() === 'razem'
+  if (o && o.pos.distanceTo(me) > (together ? 12 : CFG.leashFar)) {
     setText('wracam bliżej ciebie (' + Math.round(o.pos.distanceTo(me)) + ' bloków)')
-    await c.move.goto(sig, o.pos, CFG.leashNear - 5); return true
+    await c.move.goto(sig, o.pos, together ? 4 : CFG.leashNear - 5); return true
   }
+  // nikt z drużyny Cię nie widzi – pomocnik trzyma się głównego bota (on chodzi za Tobą)
+  const lead = together && !o && KU.leaderPos()
+  if (lead && lead.distanceTo(me) > 16) { setText('idę do głównego bota (' + Math.round(lead.distanceTo(me)) + ' bloków)'); await c.move.goto(sig, lead, 4); return true }
   // 3.4.0 (#20): drzwi, które bot otworzył i nie zdążył zamknąć (odbiegł dalej niż ręka sięga) – wraca i zamyka,
   // gdy nie ma nic pilnego; nie przy wrogach obok drzwi i nie przed nosem gracza, który właśnie przez nie idzie
   const door = c.move.missedDoors && [...c.move.missedDoors.values()].filter(d => Date.now() - d.t < 600000 && d.pos.distanceTo(me) < 48)
@@ -504,7 +515,7 @@ async function routineStep (c, sig, setText) {
       return true
     }
   }
-  const base = c.world.base()
+  const base = together ? null : c.world.base()
   if (base && base.distanceTo(me) > 10) { setText('wracam do bazy'); const r = await c.move.goto(sig, base, 3); if (!r.ok) await U.wait(sig, 10000); return true }
   const fur = Object.entries(c.world.places().furnaces || {}).map(([k, v]) => ({ pos: k.split(',').map(Number), v })).find(x => x.v.ready && Date.now() > x.v.ready && U.v(x.pos).distanceTo(me) < 48)
   if (fur) { setText('odbieram rzeczy z pieca'); const r = await c.act.furnaceCollect(sig, { pos: fur.pos }); if (r.got) c.chat.say(`Odebrałem z pieca ${r.got}× ${fur.v.out || 'rzeczy'}.`); if (!r.ok || !r.got) c.world.setFurnace(fur.pos, r.ok ? Object.assign(fur.v, { ready: Date.now() + 60000 }) : null); return true }
@@ -541,7 +552,9 @@ function gameStage (c) {
 const RAW = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', cod: 'cooked_cod', salmon: 'cooked_salmon', potato: 'baked_potato', rabbit: 'cooked_rabbit' }
 function idleWork (c, setText) {
   const bot = c.bot; const flags = c.flags; const now = Date.now()
-  if (flags.idleWork === false || c.brain.jobs().length) return false
+  // 3.5.2: nawyki (lista, łóżko, farma, dom, drewno na zapas, „Dzień 6, a nie mamy…”) ma tylko główny bot –
+  // pomocnik „razem” pomaga i chodzi za Tobą, zamiast robić to samo co główny i pisać to samo na czacie
+  if (flags.idleWork === false || c.helperMode() === 'razem' || c.brain.jobs().length) return false
   c._idle = c._idle || {}
   const creative = c.creative()
   if (now - (c._idle.any || 0) < 60000) return false
