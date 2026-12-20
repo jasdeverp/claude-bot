@@ -112,7 +112,10 @@ function createBrain (ctx) {
   B.brief = () => ({
     doing: B.cur ? (B.cur.type === 'job' ? B.cur.job.label : B.cur.type === 'reflex' ? B.cur.label : routineText()) : 'nic',
     job: B.cur && B.cur.job ? { id: B.cur.job.id, kind: B.cur.job.kind, for: B.cur.job.for, by: B.cur.job.by, progress: B.cur.job.progress } : null,
-    step: B.stepText, queue: S.jobs.filter(j => OPEN.has(j.status) || j.status === 'pyta').map(j => ({ id: j.id, label: j.label, status: j.status })),
+    // 3.5: krok tylko świeży i tylko w trakcie zadania (po końcu zadania panel pokazywał „nic” + stary krok)
+    step: B.cur && B.cur.type === 'job' && B.stepText && Date.now() - B.stepT < 20000 ? B.stepText : null,
+    paused: S.jobs.filter(j => j.status === 'wstrzymane' && (!B.cur || B.cur.job !== j)).map(j => j.label),
+    queue: S.jobs.filter(j => OPEN.has(j.status) || j.status === 'pyta').map(j => ({ id: j.id, label: j.label, status: j.status })),
     last_fail: B.lastFail, text: B.describe(),
     ...(U.flag('channels29') && ctx.channels ? { channels: { chat: ctx.chat.activity?.() || null, ...ctx.channels.status() } } : {})
   })
@@ -131,7 +134,7 @@ function createBrain (ctx) {
       for: meta.for || U.owner(), by: meta.by || 'bot', grants: meta.grants || {}, status: 'czeka', t: Date.now(), cp: {}
     }
     S.jobs.push(job); save()
-    U.emit('job_added', { id: job.id, kind, label: job.label, by: job.by })
+    U.emit('job_added', { id: job.id, kind, label: job.label, by: job.by, for: job.for, args: kind === 'plan' ? undefined : job.args })
     kick()
     return job
   }
@@ -347,6 +350,7 @@ function createBrain (ctx) {
   }
   function done (cur, res, err) {
     cur.done = true
+    if (B.cur === cur) B.stepText = null // 3.5: status nie pokazuje kroku zadania, które już się skończyło
     if (!stopped && B.cur === cur) move.stop()
     const j = cur.job
     if (j && !TERMINAL.has(j.status)) {

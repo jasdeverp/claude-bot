@@ -3,6 +3,7 @@
 // w którym skończyły. open = tryb bez końca (chodź, czekaj) — kończy go dopiero inne polecenie.
 'use strict'
 const U = require('./util')
+const KU = require('./kumple')
 const { Vec3 } = U
 const { goals } = require('mineflayer-pathfinder')
 
@@ -69,6 +70,27 @@ J.come = {
     const o = ctx.ownerPos(); if (!o) return { ok: false, why: 'nie wiem, gdzie jesteś' }
     const r = await ctx.act.goto(sig, { pos: U.arr(o.pos), range: 2 }, job)
     return r.ok ? { ok: true, say: 'Jestem.' } : r
+  }
+}
+// 3.5 drużyna: pomocnik oddaje właścicielowi to, co zebrał (podchodzi i wyrzuca mu pod nogi)
+J.deliver = {
+  label: (a) => 'przynoszę ci ' + (a.what || 'rzeczy'),
+  run: async (ctx, job, sig) => {
+    // 3.5: podchodzi do gracza (tam, gdzie jest teraz) na 1–2 bloki – z dalszej odległości rzut nie doleci
+    const near = () => { const e = ctx.ownerEntity(); return e && e.position.distanceTo(ctx.bot.entity.position) <= 2.6 }
+    for (let i = 0; i < 3 && !near(); i++) {
+      const o = ctx.ownerPos(); if (!o) return { ok: false, why: 'nie wiem, gdzie jesteś' }
+      const r = await ctx.act.goto(sig, { pos: U.arr(o.pos), range: 1 }, job); if (!r.ok && i === 2) return r
+    }
+    if (!ctx.ownerEntity()) return { ok: false, why: 'nie widzę cię – nie mam komu oddać' }
+    const d = await ctx.act.drop(sig, { item: job.args.item, count: job.args.count, toOwner: true })
+    if (!d.ok) return d
+    const what = job.args.what || 'rzeczy'
+    // 3.5: „masz” dopiero, gdy gracz to podniósł (rzucone da się podnieść po ~2 s); inaczej mówi prawdę, gdzie leży
+    const ids = d.ids || []; const t0 = Date.now()
+    while (ids.some(id => ctx.bot.entities[id]) && Date.now() - t0 < 5000) { U.check(sig); await U.sleep(250) }
+    const left = ids.filter(id => ctx.bot.entities[id]).length
+    return { ok: true, say: !left ? `Masz ${d.dropped} – ${what}.` : `Położyłem przy tobie ${what} (${d.dropped}) – podejdź i podnieś.` }
   }
 }
 J.escapeUp = {
@@ -376,13 +398,15 @@ J.collect = {
       // 3.4.1 (#55): pełny plecak – kłody zostałyby na ziemi, a bot ścinałby drzewa bez końca
       if (!act.roomFor(/_log$|_stem$/)) return { ok: false, why: `pełny plecak – mam ${got()}/${want} drewna; zrób miejsce albo powiedz „schowaj rzeczy”` }
       job.cp.pickAt = U.arr(tree.base) // gdyby coś przerwało przed podniesieniem kłód
-      const r = await chopTree(ctx, job, sig, tree)
+      KU.claim(U.key(tree.base), bot.username, 180000) // 3.5: inny bot z drużyny weźmie inne drzewo
+      let r
+      try { r = await chopTree(ctx, job, sig, tree) } finally { KU.release(U.key(tree.base), bot.username) }
       delete job.cp.pickAt
       // 3.4.0 (#17): nie wszedł na skarpę do tego drzewa → inne drzewa wysoko nad nim też odpuszcza (szuka dalej, na równym)
       if (!r.ok) { job.cp.bad.push(U.key(tree.base)); U.log('drzewo ' + U.fmt(tree.base) + ': ' + r.why); if (tree.base.y - Math.floor(bot.entity.position.y) > 4) { job.cp.highFail = (job.cp.highFail || 0) + 1; job.cp.bad.push('las:' + (tree.base.x >> 4) + ',' + (tree.base.z >> 4)) } } else misses = 0
     }
     await removeScaffold(ctx, job, sig)
-    return { ok: true, say: `Mam drewno: ${got()} kłód.` }
+    return { ok: true, say: `Mam drewno: ${got()} ${U.plural(got(), 'kłoda', 'kłody', 'kłód')}.` }
   }
 }
 function pickTree (ctx, job) {
@@ -407,6 +431,7 @@ function pickTree (ctx, job) {
     if (!below || !/^(dirt|grass_block|podzol|coarse_dirt|rooted_dirt|mycelium|moss_block|mud|muddy_mangrove_roots|mangrove_roots|snow_block|crimson_nylium|warped_nylium|netherrack|pale_moss_block)$/.test(below.name)) continue // tylko pień przy ziemi (3.4.1 #61: Nether, namorzyny)
     if (world.isProtected(p, b.name)) continue
     if (job.cp.bad.includes(U.key(p))) continue
+    if (KU.claimedByOther(U.key(p), bot.username)) continue // 3.5: to drzewo ścina już inny bot z drużyny
     const sp = b.name.replace(/_(log|stem)$/, '')
     if (!allowed(sp)) continue
     // kłoda w budowli (obok desek/szkła/drzwi) to nie drzewo
@@ -605,7 +630,7 @@ J.cleanup = {
       // nie ruszaj: pieca, który jeszcze piecze; bloków planu domu (keep); w budowli – niczego poza ziemią (rusztowanie jest z ziemi)
       const keep = job.args.keep ? new Set(job.args.keep) : null
       const near = job.args.near ? U.v(job.args.near) : null
-      const list = ctx.world.myTempBlocks(job.args.since).filter(e => { const k = e.p.join(','); return !fur[k] && !failed.has(k) && !(keep && keep.has(k)) && !(ctx.world.buildingAt(e.p, 0) && !/dirt/.test(e.to || '')) && (!near || U.v(e.p).distanceTo(near) <= (job.args.r || 48)) })
+      const list = ctx.world.myTempBlocks(job.args.since).filter(e => { const k = e.p.join(','); return !fur[k] && !failed.has(k) && !(keep && keep.has(k)) && !(ctx.world.buildingAt(e.p, 0) && !/^(dirt|coarse_dirt|cobblestone|cobbled_deepslate|netherrack|andesite|diorite|granite|tuff)$/.test(e.to || '')) && (!near || U.v(e.p).distanceTo(near) <= (job.args.r || 48)) })
       if (!list.length) break
       bad = []
       if (!pass) ctx.act.planWork(list.map(e => e.p), job)

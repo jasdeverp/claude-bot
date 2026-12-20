@@ -213,7 +213,11 @@ function createInstinct (ctx) {
     const wet = /water/.test(head?.name || '')
     if (!bot.isSleeping && cur?.kind !== 'zamknięcie' && (!digging || wet) && !cool('zamknięcie', 1200) && !cool('sprawdź wyjście', 500)) {
       I.last['sprawdź wyjście'] = Date.now()
-      const exit = ctx.act.enclosureExit()
+      let exit = ctx.act.enclosureExit()
+      // 3.5: dół bez sufitu – dopiero gdy bot stoi w nim ≥ 3 s i nie idzie (pathfinder sam może jeszcze znaleźć drogę)
+      if (exit && exit.pit) {
+        if (!I.pitAt || !I.pitAt.equals(exit.start)) { I.pitAt = exit.start; I.pitT = Date.now(); exit = null } else if (Date.now() - I.pitT < 3000 || bot.pathfinder.isMoving()) exit = null
+      } else I.pitAt = null
       if (exit) {
         I.last['zamknięcie'] = Date.now()
         return { kind: 'zamknięcie', urgent: true, label: 'wydostaję się z zamknięcia', run: async (sig) => {

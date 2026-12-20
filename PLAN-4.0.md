@@ -12,10 +12,11 @@ Statusy: ✅ wydane · następna (potwierdzona) · plan (planowane – może si�
 | 3.2 | **Craftmate**: nowa nazwa (Claude to nazwa Anthropic), nowy wygląd, zakładki ułożone wg testu (quiz: 2/12 trafień → przebudowa), 8 motywów, języki PL/EN/DE/ES, nowy kreator | ✅ |
 | 3.2.1 | Koniec starej nazwy (sama przenosi ustawienia i dane), nowa ikona, ładny instalator .dmg, więcej personalizacji, nowy podgląd | ✅ |
 | 3.2.5 | Pełne tłumaczenie, moc komputera dla lokalnego AI, większy tekst bez przybliżania, porządki w pamięci świata | ✅ |
-| 3.3 | **Optymalizacja** (następna – szczegóły w [PLAN-3.3.md](PLAN-3.3.md)): pomiary każdego modułu, jeden wspólny tick, szybsze szukanie bloków, rzadsze skany, cele liczbowe | następna |
-| 3.4 | **Niezawodność**: test na prawdziwym serwerze przy każdym wydaniu (GitHub Actions), przycisk „Zgłoś problem” (dziennik + zdarzenia + zdjęcie) | plan |
-| 3.5 | **Windows** (instalator .exe, te same aktualizacje), potem Linux | plan |
-| 3.6 | **Instinct++**: mały własny model tylko do grania – douczony na dzienniku decyzji (udane próby), w ustawieniach „Pobierz dodatkowy model” (eksperymentalny); test A/B z Mindcraftem (MIT) | plan |
+| 3.3 | **Optymalizacja** (szczegóły w [PLAN-3.3.md](PLAN-3.3.md)): pomiary każdego modułu, jeden wspólny tick, szybsze szukanie bloków, rzadsze skany, cele liczbowe | ✅ |
+| 3.4 | **Poprawki** (kanał jasdeverp): zgłoszone błędy – czat i polecenia, kanał aktualizacji, „Zatrzymaj”, rozłączenia po uśpieniu Maca, drzwi, drzewa, jedzenie z bloków, kopanie rud | ✅ |
+| 3.5 | **Niezawodność i drużyna**: test na prawdziwym serwerze przy każdym wydaniu (GitHub Actions), „Zgłoś problem” (paczka: dziennik + zdarzenia + stan + zdjęcie, bez adresu serwera), **kilka botów w jednej aplikacji** (razem albo osobno, takie same albo osobne ustawienia) i współpraca z botami Craftmate innych graczy | ✅ |
+| 3.6 | **Windows** (instalator .exe, te same aktualizacje), potem Linux | następna |
+| 3.7 | **Instinct++**: mały własny model tylko do grania – douczony na dzienniku decyzji (udane próby), w ustawieniach „Pobierz dodatkowy model” (eksperymentalny); test A/B z Mindcraftem (MIT) | plan |
 | 4.0.0 | **Własny silnik** (fork Mineflayera, MIT, nazwa: Cubemind / Mindwalker – do wyboru): sami dodajemy nowe wersje Minecrafta (26.4+), bez czekania ~3 wersje na Mineflayera | cel |
 
 ## Jak bot uczy się w grze (3.1)
@@ -29,14 +30,15 @@ Statusy: ✅ wydane · następna (potwierdzona) · plan (planowane – może si�
 To lista do przemyślenia. Piotrek decyduje, co wchodzi; kolejność i zakres mogą się zmienić. W aplikacji te punkty mają znaczek „sugestia”.
 - **3.3 Optymalizacja:** szybki podgląd na localhoście (mapa w osobnym wątku, bez przycinania bota) · zakładka „Wydajność” w Alfie ·
   krótsze podpowiedzi dla modelu lokalnego · szybszy start i mniejszy instalator
-- **3.4 Niezawodność:** ucieczka z pułapek (zamknięcie w ziemi, woda przy nogach) z testem w CI · mniej rozłączeń (powód w zgłoszeniu,
-  naprawa znanych przyczyn) · status zawsze zgodny z tym, co bot robi · sprzątanie po budowie usuwa wszystkie bloki robocze
-- **3.5 Windows:** instalator .exe w tym samym wyglądzie · wspólne ustawienia i pamięć świata między komputerami · potem Linux (AppImage)
-- **3.6 Instinct++:** walka w grupie (ustawianie się, wybór celu) · test A/B z otwartym projektem AI do Minecrafta · bot sam proponuje
+- **3.5 Niezawodność i drużyna** (wydane): ucieczka z pułapek (zamknięcie w ziemi, dół bez sufitu, woda przy nogach) · mniej rozłączeń (powód
+  w panelu i w zgłoszeniu, naprawa znanych przyczyn) · status zawsze zgodny z tym, co bot robi · sprzątanie bloków roboczych także daleko
+  od bazy · kilka botów w jednej aplikacji · współpraca z botami innych graczy
+- **3.6 Windows:** instalator .exe w tym samym wyglądzie · wspólne ustawienia i pamięć świata między komputerami · potem Linux (AppImage)
+- **3.7 Instinct++:** walka w grupie (ustawianie się, wybór celu) · test A/B z otwartym projektem AI do Minecrafta · bot sam proponuje
   ulepszenia z dziennika decyzji
 - **4.0 Własny silnik:** nazwa do wybrania (Mindwalker / Cubemind) · nowe wersje Minecrafta (np. 26.4) w dniu wydania · silnik jako osobna biblioteka MIT
 
 ## Pomysły (zbierane)
-- Kilka botów współpracujących (podział pracy).
+- ✅ (3.5) Kilka botów współpracujących (podział pracy) – dalej: dzielenie się wiedzą o świecie (domy, skrzynie) w drużynie, podział kopania rud.
 - Mistrz budowy: projekt → makieta → akceptacja → budowa.
 - Farmy (pszenica, trzcina, drzewa, kurczaki, prosta farma żelaza).

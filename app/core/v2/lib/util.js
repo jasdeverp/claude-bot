@@ -7,9 +7,27 @@ const { Vec3 } = require('vec3')
 const U = { Vec3 }
 
 const { EventEmitter } = require('events')
-U.bus = new EventEmitter() // zdarzenia w tym samym procesie (aplikacja, wbudowany „myśliciel”)
-U.bus.setMaxListeners(50)
-let OWNER = { name: '', guess: null }
+const { AsyncLocalStorage, AsyncResource } = require('async_hooks')
+
+/**
+ * 3.5 KILKA BOTÓW W JEDNEJ APLIKACJI: każdy bot ma swój „kontekst” – ścieżki (dziennik, zdarzenia, pamięć), właściciela,
+ * ustawienia i szynę zdarzeń. Główny bot używa kontekstu domyślnego (jak dotąd); dodatkowe działają w U.runAs(kontekst):
+ * wszystko, co powstanie w środku (połączenie z serwerem, timery, obietnice), zostaje w tym kontekście, więc reszta
+ * rdzenia (U.log, U.MEM, U.owner…) działa bez zmian i każdy bot pisze do swojego dziennika i pamięci.
+ */
+const ALS = new AsyncLocalStorage()
+const mkState = (id) => { const bus = new EventEmitter(); bus.setMaxListeners(50); return { id, OWNER: { name: '', guess: null }, SETTINGS: () => ({}), bus, P: {} } }
+const MAIN = mkState(null)
+const cur = () => ALS.getStore() || MAIN
+U.newContext = (id) => mkState(id)
+U.runAs = (ctx, fn) => ALS.run(ctx, fn)
+/** Funkcja, która zawsze wykona się w kontekście bota, który ją utworzył (np. wywołanie od innego bota z drużyny). */
+U.bindToBot = (fn) => AsyncResource.bind(fn)
+U.botId = () => cur().id
+Object.defineProperty(U, 'bus', { get: () => cur().bus, enumerable: true }) // zdarzenia w procesie (aplikacja, „myśliciel”)
+for (const k of ['BRIDGE', 'BOTDIR', 'INBOX', 'OUTBOX', 'EVENTS', 'STATUS', 'LOGF', 'MEM']) {
+  Object.defineProperty(U, k, { get: () => cur().P[k], set: (v) => { cur().P[k] = v }, enumerable: true })
+}
 
 /**
  * dirs.bridge: folder mostu dla Claude'a z aplikacji (inbox/outbox/events, widok, zdjęcia) – ~/CraftmateBridge
@@ -18,7 +36,7 @@ let OWNER = { name: '', guess: null }
 U.init = (bridge, dirs) => {
   dirs = dirs || {}
   U.BRIDGE = bridge
-  U.BOTDIR = path.join(bridge, 'bot')
+  U.BOTDIR = dirs.botdir || path.join(bridge, 'bot') // dodatkowe boty: ~/CraftmateBridge/boty/<nick>
   U.INBOX = path.join(U.BOTDIR, 'inbox')
   U.OUTBOX = path.join(U.BOTDIR, 'outbox')
   U.EVENTS = path.join(U.BOTDIR, 'events.jsonl')
@@ -29,15 +47,14 @@ U.init = (bridge, dirs) => {
 }
 
 /** Właściciel bota (z ustawień aplikacji; gdy pusty – pierwszy gracz, którego bot zobaczył). */
-U.setOwner = (name) => { OWNER.name = String(name || '').trim() }
-U.guessOwner = (name) => { if (!OWNER.guess) OWNER.guess = name }
-U.owner = () => OWNER.name || OWNER.guess || 'właściciel'
+U.setOwner = (name) => { cur().OWNER.name = String(name || '').trim() }
+U.guessOwner = (name) => { if (!cur().OWNER.guess) cur().OWNER.guess = name }
+U.owner = () => cur().OWNER.name || cur().OWNER.guess || 'właściciel'
 // Starszy wybór wersji algorytmów zapisany na dysku nie wyłącza funkcji stabilnych.
 const { experiments } = require('../../defaults').LAB
 const experimentalFlags = new Set(experiments.map(({ id }) => id))
-let SETTINGS = () => ({})
-U.useSettings = (fn) => { if (typeof fn === 'function') SETTINGS = fn }
-U.flag = (name) => !experimentalFlags.has(name) || SETTINGS()?.lab?.[name] === true
+U.useSettings = (fn) => { if (typeof fn === 'function') cur().SETTINGS = fn }
+U.flag = (name) => !experimentalFlags.has(name) || cur().SETTINGS()?.lab?.[name] === true
 // blok jak w komendzie /setblock: 'oak_stairs[facing=north,half=bottom]' ↔ { name, state } (schematy, budowa komendami)
 U.parseBlock = (str) => { const m = /^([a-z0-9_:]+)(?:\[(.*)\])?$/.exec(String(str).trim()); if (!m) return null; const state = {}; for (const kv of (m[2] || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); if (k && v != null) state[k.trim()] = v.trim() } return { name: m[1].replace(/^minecraft:/, ''), state: Object.keys(state).length ? state : null } }
 U.withState = (n, st) => st && Object.keys(st).length ? `${n}[${Object.entries(st).map(([k, v]) => k + '=' + v).join(',')}]` : n
