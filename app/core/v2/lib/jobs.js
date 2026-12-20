@@ -605,7 +605,7 @@ J.cleanup = {
       // nie ruszaj: pieca, który jeszcze piecze; bloków planu domu (keep); w budowli – niczego poza ziemią (rusztowanie jest z ziemi)
       const keep = job.args.keep ? new Set(job.args.keep) : null
       const near = job.args.near ? U.v(job.args.near) : null
-      const list = ctx.world.myTempBlocks(job.args.since).filter(e => { const k = e.p.join(','); return !fur[k] && !failed.has(k) && !(keep && keep.has(k)) && !(ctx.world.buildingAt(e.p, 0) && !/dirt/.test(e.to || '')) && (!near || U.v(e.p).distanceTo(near) <= (job.args.r || 48)) })
+      const list = ctx.world.myTempBlocks(job.args.since).filter(e => { const k = e.p.join(','); return !fur[k] && !failed.has(k) && !(keep && keep.has(k)) && !(ctx.world.buildingAt(e.p, 0) && !/^(dirt|coarse_dirt|cobblestone|cobbled_deepslate|netherrack|andesite|diorite|granite|tuff)$/.test(e.to || '')) && (!near || U.v(e.p).distanceTo(near) <= (job.args.r || 48)) })
       if (!list.length) break
       bad = []
       if (!pass) ctx.act.planWork(list.map(e => e.p), job)

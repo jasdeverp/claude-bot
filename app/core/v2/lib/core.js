@@ -571,9 +571,17 @@ function idleWork (c, setText) {
   // 4) baza: pełny plecak → do skrzyni; dom do poprawy; pochodnie
   // stare bloki robocze (rusztowania, słupki, budki), które zostały po przerwanych zadaniach / restarcie – posprzątaj
   // tylko bloki w okolicy (do 48 od bazy/bota) – bez wyprawy do starej kopalni pod hasłem „sprzątam”
+  // 3.5: także tam, gdzie bot JEST (do 24 bloków) – słupki z odruchów, rusztowania po przerwanych zadaniach daleko od bazy
+  // (kopalnia, las) zostawały na zawsze, bo sprzątanie patrzyło tylko na okolicę bazy
   const home = c.world.base() || bot.entity.position
-  const mess = c.world.myTempBlocks().filter(e => !(P.furnaces || {})[e.p.join(',')] && U.v(e.p).distanceTo(home) <= 48)
-  if (day && U.flag('tidy') && ready('sweep', 600000) && mess.length) return go('sweep', 'cleanup', { quiet: true, sweep: true, near: U.arr(home), r: 48 }, `sprzątam swoje bloki robocze przy bazie (${mess.length})`, 'porządek w okolicy')
+  const temps = c.world.myTempBlocks().filter(e => !(P.furnaces || {})[e.p.join(',')])
+  const mess = temps.filter(e => U.v(e.p).distanceTo(home) <= 48)
+  const here = temps.filter(e => U.v(e.p).distanceTo(bot.entity.position) <= 24)
+  if (day && U.flag('tidy') && ready('sweep', 600000) && (mess.length || here.length)) {
+    return here.length > mess.length || !mess.length
+      ? go('sweep', 'cleanup', { quiet: true, sweep: true, near: U.arr(bot.entity.position), r: 24 }, `sprzątam swoje bloki robocze tutaj (${here.length})`, 'porządek po sobie')
+      : go('sweep', 'cleanup', { quiet: true, sweep: true, near: U.arr(home), r: 48 }, `sprzątam swoje bloki robocze przy bazie (${mess.length})`, 'porządek w okolicy')
+  }
   if (bot.inventory.emptySlotCount() < 8 && ready('deposit', 300000)) return go('deposit', 'deposit', {}, 'odkładam rzeczy do skrzyni', 'pełny plecak')
   const h = c.world.buildings().find(b => b.made === 'Claude' && b.status === 'niedokończony' && b.origin)
   if (h && day && ready('fix', 1800000)) return go('fix', 'build', { plan: h.plan, id: h.id, fix: true }, 'dokańczam dom', 'baza ma być cała')

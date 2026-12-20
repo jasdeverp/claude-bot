@@ -602,6 +602,11 @@ const T = [
   ['serwer nie odpowiadał przez 60 s – internet się zaciął albo serwer się zawiesił', 'the server didn\'t respond for 60 s – the internet stalled or the server froze', 'der Server hat 60 s nicht geantwortet – Internet hing oder der Server ist eingefroren', 'el servidor no respondió durante 60 s: internet se atascó o el servidor se colgó'],
   ['serwer zamknął połączenie (restart, awaria albo internet)', 'the server closed the connection (restart, crash or internet)', 'der Server hat die Verbindung getrennt (Neustart, Absturz oder Internet)', 'el servidor cerró la conexión (reinicio, fallo o internet)'],
   ['Logowanie konta bota nie wyszło – kliknij „Dołącz”, żeby spróbować jeszcze raz.', 'Signing in the bot account failed – click “Join” to try again.', 'Anmeldung des Bot-Kontos fehlgeschlagen – klicke auf „Beitreten“, um es erneut zu versuchen.', 'No se pudo iniciar sesión con la cuenta del bot: pulsa «Unirse» para intentarlo de nuevo.'],
+  // 3.5: co bot robi po wyrzuceniu (znane przyczyny)
+  ['nie łączę się sam ponownie – ktoś gra na koncie bota; kliknij „Dołącz”, gdy konto będzie wolne', 'I won\'t reconnect on my own – someone is playing on the bot\'s account; click “Join” when it\'s free', 'ich verbinde mich nicht selbst neu – jemand spielt mit dem Bot-Konto; klicke auf „Beitreten“, wenn es frei ist', 'no me reconecto solo: alguien juega con la cuenta del bot; pulsa «Unirse» cuando esté libre'],
+  ['nie łączę się sam ponownie – dodaj bota do whitelisty (albo zdejmij bana) i kliknij „Dołącz”', 'I won\'t reconnect on my own – add the bot to the whitelist (or lift the ban) and click “Join”', 'ich verbinde mich nicht selbst neu – setze den Bot auf die Whitelist (oder hebe den Bann auf) und klicke auf „Beitreten“', 'no me reconecto solo: añade el bot a la whitelist (o quita el baneo) y pulsa «Unirse»'],
+  ['wracam i co kilka minut lekko się ruszam, gdy stoję', 'I\'m coming back and will move a little every few minutes while standing', 'ich komme zurück und bewege mich alle paar Minuten ein wenig, wenn ich stehe', 'vuelvo y me muevo un poco cada pocos minutos cuando estoy quieto'],
+  ['wracam i przez 2 min piszę wolniej', 'I\'m coming back and will chat more slowly for 2 min', 'ich komme zurück und schreibe 2 Min. langsamer', 'vuelvo y durante 2 min escribo más despacio'],
 ]
 const LANGS = { pl: 0, en: 1, de: 2, es: 3 }
 const DICT = {}; for (const row of T) DICT[row[0]] = row
@@ -632,6 +637,12 @@ const PATTERNS = [ // teksty z liczbami
   [/^Zapisano umiejętność: (.+)$/, ['', 'Skill saved: $1', 'Fähigkeit gespeichert: $1', 'Habilidad guardada: $1']],
   [/^baza: (.+) · moje łóżko: (.+) · twoje łóżko: (.+) · skrzynie: (\d+)$/, ['', 'base: $1 · my bed: $2 · your bed: $3 · chests: $4', 'Basis: $1 · mein Bett: $2 · dein Bett: $3 · Truhen: $4', 'base: $1 · mi cama: $2 · tu cama: $3 · cofres: $4']],
   [/^dla: (.+)$/, ['', 'for: $1', 'für: $1', 'para: $1']],
+  [/^Ostatnie rozłączenie \((\d\d:\d\d)\): (.+)$/, ['', 'Last disconnect ($1): $2', 'Letzte Trennung ($1): $2', 'Última desconexión ($1): $2']],
+  [/^Co robię: (.+)$/, ['', 'What I do: $1', 'Was ich tue: $1', 'Qué hago: $1']],
+  [/^Paczka do zgłoszenia: (.+)$/, ['', 'Report package: $1', 'Paket für die Meldung: $1', 'Paquete para el informe: $1']],
+  [/^sprzątam swoje bloki robocze tutaj \((\d+)\)$/, ['', 'clearing my helper blocks here ($1)', 'räume meine Hilfsblöcke hier weg ($1)', 'quito mis bloques auxiliares aquí ($1)']],
+  [/^sprzątam swoje bloki robocze przy bazie \((\d+)\)$/, ['', 'clearing my helper blocks near the base ($1)', 'räume meine Hilfsblöcke an der Basis weg ($1)', 'quito mis bloques auxiliares junto a la base ($1)']],
+  [/^wstrzymane: (.+)$/, ['', 'paused: $1', 'pausiert: $1', 'en pausa: $1']],
   [/^ostatnio nie wyszło: (.+)$/, ['', 'last failure: $1', 'zuletzt nicht geklappt: $1', 'último fallo: $1']],
   [/^✓ działa \(([\d.]+) s\): (.+)$/, ['', '✓ works ($1 s): $2', '✓ funktioniert ($1 s): $2', '✓ funciona ($1 s): $2']],
   [/^✓ masz najnowszą \((.+)\)$/, ['', '✓ you have the latest ($1)', '✓ du hast die neueste ($1)', '✓ tienes la última ($1)']],

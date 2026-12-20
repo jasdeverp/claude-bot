@@ -410,6 +410,11 @@ function renderStatus (s) {
   $('bot-detail').textContent = s.state === 'online'
     ? `❤ ${s.health}/20 · 🍗 ${s.food}/20 · ${s.pos}`
     : s.state === 'watching' ? (S && S.server.lan ? 'Dołączy, gdy otworzysz świat w sieci LAN' : `Dołączy, gdy ${S ? S.bot.owner : 'właściciel'} wejdzie na serwer`) : '—'
+  // 3.5: powód ostatniego rozłączenia (i co bot z tym robi) – widać od razu, bez szukania w dzienniku
+  const lk0 = s.lastKick
+  const fresh = lk0 && Date.now() - lk0.t < 3600000 && lk0.why
+  $('bot-kick').textContent = fresh ? `Ostatnie rozłączenie (${new Date(lk0.t).toTimeString().slice(0, 5)}): ${lk0.why}` : ''
+  $('bot-kick-fix').textContent = fresh && lk0.fix ? 'Co robię: ' + lk0.fix : ''
   renderTasks(s.todo || [])
   $('view-now').textContent = s.view && s.view.server ? (s.view.chosen && s.view.chosen > s.view.server ? `Teraz: ${chunks(s.view.used)} – serwer pozwala na ${s.view.server}` : `Teraz: ${chunks(s.view.used)} (serwer pozwala na ${s.view.server})`) : ''
   // paski życia i głodu, etap gry, lekcje
@@ -443,13 +448,13 @@ function renderStatus (s) {
     $('ai-detail').textContent = m.thinking ? 'myśli…' : (m.claudeListening ? 'przez folder-most' : m.thinker && m.ready === false ? m.readyWhy : m.thinker ? (S.ai.provider === 'claude-app' ? 'zapasowy: ' + ((S.ai.fallback || {}).model || '') : S.ai.model || '') : S.ai.provider === 'claude-app' ? 'otwórz czat w aplikacji Claude' : '—')
   }
   if (s.code) showCode(s.code)
-  const key = JSON.stringify([s.doing, s.step, s.job, s.queue, s.lastFail, s.places, s.buildings, s.world])
+  const key = JSON.stringify([s.doing, s.step, s.paused, s.job, s.queue, s.lastFail, s.places, s.buildings, s.world])
   if (key === lastPanel) return
   lastPanel = key
   $('world-key').textContent = s.world || ''
   if (s.state !== 'online') { $('doing').textContent = '—'; $('doing-detail').textContent = '—'; $('queue').innerHTML = ''; return }
   $('doing').textContent = esc(s.doing)
-  $('doing-detail').textContent = [s.step, s.job ? `dla: ${s.job.for}` + (s.job.progress ? ` · ${s.job.progress}` : '') : '', s.lastFail ? `ostatnio nie wyszło: ${s.lastFail.label} – ${s.lastFail.why}` : ''].filter(Boolean).join(' · ') || '—'
+  $('doing-detail').textContent = [s.step, (s.paused || []).length ? 'wstrzymane: ' + s.paused.join(', ') : '', s.job ? `dla: ${s.job.for}` + (s.job.progress ? ` · ${s.job.progress}` : '') : '', s.lastFail ? `ostatnio nie wyszło: ${s.lastFail.label} – ${s.lastFail.why}` : ''].filter(Boolean).join(' · ') || '—'
   const q = $('queue'); q.innerHTML = ''
   for (const j of s.queue || []) li(q, `${j.label} [${j.status}]`)
   const P = s.places || {}
@@ -533,7 +538,22 @@ $('btn-dev-open').onclick = () => claude.invoke('dev:open')
 // formularze zgłoszeń na GitHubie: wersja i system wpisują się same (pola formularza po id)
 const ghRepo = () => (S && S.app.updateRepo) || 'piotrekkulik2014-byte/craftmate'
 const OS = /Mac/i.test(navigator.platform) ? 'macOS' : /Win/i.test(navigator.platform) ? 'Windows' : 'Linux'
-document.querySelectorAll('.gh-form').forEach(b => { b.onclick = () => { const q = new URLSearchParams({ template: b.dataset.form }); if (b.dataset.form === '1-blad.yml') { q.set('wersja', codeVersion || ''); q.set('system', OS); if (perf) q.set('pliki', 'RAM procesu ' + perf.rss + ' MiB\n' + perf.rows.map(r => r.name + ' ' + r.rate + ' ms/s, max ' + r.peak).join('\n')) } claude.openUrl(`https://github.com/${ghRepo()}/issues/new?${q}`) } })
+// 3.5: „Zgłoś błąd” najpierw pakuje dziennik, zdarzenia, stan i zdjęcie (bez adresu serwera i kluczy) i pokazuje
+// paczkę w Finderze – wystarczy ją przeciągnąć do formularza
+document.querySelectorAll('.gh-form').forEach(b => {
+  b.onclick = async () => {
+    const q = new URLSearchParams({ template: b.dataset.form })
+    if (b.dataset.form === '1-blad.yml') {
+      q.set('wersja', codeVersion || ''); q.set('system', OS)
+      const pk = await claude.invoke('report:pack').catch(() => null)
+      const lines = []
+      if (pk && pk.ok) { lines.push('Przeciągnij tu paczkę ' + pk.name + ' (otworzyła się w Finderze).'); addLog('Paczka do zgłoszenia: ' + pk.path) }
+      if (perf) lines.push('RAM procesu ' + perf.rss + ' MiB', ...perf.rows.map(r => r.name + ' ' + r.rate + ' ms/s, max ' + r.peak))
+      if (lines.length) q.set('pliki', lines.join('\n'))
+    }
+    claude.openUrl(`https://github.com/${ghRepo()}/issues/new?${q}`)
+  }
+})
 $('btn-gh-issues').onclick = () => claude.openUrl(`https://github.com/${ghRepo()}/issues`)
 $('btn-bridge-files').onclick = () => claude.invoke('bridge:open')
 

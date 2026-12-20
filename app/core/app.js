@@ -20,6 +20,7 @@ function setup (env) {
   // 3.0.0: nowe jądro włączone raz przy aktualizacji (planer celów, kanały akcji, trasy jądra 3.0); w Alfie da się wyłączyć
   if (!(S().lab || {}).v3) env.saveSettings({ ...S(), lab: { ...(S().lab || {}), v3: true, goals29: true, channels29: true, kernel30: true } })
   const runner = new BotRunner(S, { dataDir: env.dataDir, devMode: env.devMode, codeInfo: env.codeInfo })
+  const allRunners = () => [runner]
   // numer instalacji aplikacji (claudeShell) – rośnie tylko, gdy aktualizacja wymaga zainstalowania aplikacji od nowa
   const shellPkg = (() => { try { return require.main.require('./shell/code').PKG } catch (e) { return {} } })()
   // wersja aplikacji = wersja pełnej instalacji (biblioteki + powłoka), kod może być nowszy z poprawki
@@ -106,6 +107,21 @@ function setup (env) {
     fs.copyFileSync(path.join(__dirname, 'bridge', 'most-bota-minecraft.skill'), target)
     shell.showItemInFolder(target)
     return target
+  })
+  // 3.5: „Zgłoś problem” – paczka z dziennikiem, zdarzeniami, stanem i zdjęciem (bez adresu serwera i kluczy)
+  handle('report:pack', async () => {
+    try {
+      const report = require('./report')
+      const U = require('./v2/lib/util')
+      const cfg = S()
+      const all = allRunners()
+      const botDirs = all.map(r => ({ name: r.name || (cfg.bot && cfg.bot.username) || 'bot', dir: r.botDir || U.BOTDIR || path.join(U.BRIDGE || '', 'bot') }))
+      const hosts = [cfg.server && cfg.server.host, cfg.server && cfg.server.host && cfg.server.port ? cfg.server.host + ':' + cfg.server.port : null]
+      const r = report.pack({ botDirs, bridge: U.BRIDGE || bridge.ensure(cfg.ai), out: path.join(U.BRIDGE || bridge.ensure(cfg.ai), 'zgloszenia'), status: all.map(x => { try { const st = x.status(); delete st.todo; delete st.learned; return st } catch (e) { return null } }), hosts, version: (env.codeInfo && env.codeInfo.version) || shellPkg.version })
+      const file = await report.zip(r.path)
+      shell.showItemInFolder(file)
+      return { ok: true, path: file, name: path.basename(file) }
+    } catch (e) { return { ok: false, error: e.message } }
   })
   handle('app:openUrl', (e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return true })
   handle('app:openData', () => shell.openPath(env.dataDir))

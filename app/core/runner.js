@@ -18,6 +18,20 @@ const VIEW = [0, 32, 24, 20, 16, 12, 10, 8, 6, 4] // zasięg widzenia bota w chu
 
 const OWNER_GONE_MS = 60000
 /** powód wyrzucenia po ludzku (żeby było wiadomo, co naprawiać) */
+/**
+ * 3.5: co zrobić po wyrzuceniu, żeby nie wracało (znane przyczyny):
+ *  • to samo konto gdzie indziej / ban / whitelist – NIE łącz w kółko (wyrzucałby gracza na tym koncie albo bił w ścianę)
+ *  • bezczynność – bot co jakiś czas lekko się rusza, gdy stoi
+ *  • spam – wolniejszy czat
+ */
+function kickRemedy (text) {
+  const t = String(text)
+  if (/duplicate_login|logged in from another location/i.test(t)) return { stop: true, say: 'nie łączę się sam ponownie – ktoś gra na koncie bota; kliknij „Dołącz”, gdy konto będzie wolne' }
+  if (/banned|whitelist|not white-listed/i.test(t)) return { stop: true, say: 'nie łączę się sam ponownie – dodaj bota do whitelisty (albo zdejmij bana) i kliknij „Dołącz”' }
+  if (/idling|idle/i.test(t)) return { antiIdle: true, say: 'wracam i co kilka minut lekko się ruszam, gdy stoję' }
+  if (/disconnect\.spam|spamming/i.test(t)) return { slowChat: true, say: 'wracam i przez 2 min piszę wolniej' }
+  return null
+}
 function explainKick (text) {
   const t = String(text)
   const R = [
@@ -159,7 +173,7 @@ class BotRunner extends EventEmitter {
     const st = bridge.status(cfg.ai)
     const todo = this.store ? this.store.get('todo', () => ({ list: [], next: 1 })).list : []
     const info = {
-      state: this.state, auto: this.auto, world: this._worldKey, todo,
+      state: this.state, auto: this.auto, world: this._worldKey, todo, lastKick: this.lastKick || null,
       mind: Object.assign({ provider: cfg.ai.provider, claudeListening: st.listening, thinker: Thinker.activeFor(cfg.ai), thinking: !!(this.thinker && this.thinker.busy) }, this._modelState(cfg.ai)),
       dev: this.devMode, code: this.codeInfo, lab: cfg.lab || {}, view: this.viewInfo(),
       learned: this.store ? (this.store.get('umiejetnosci', () => ({ list: [] })).list || []).slice().sort((a, b) => (b.uses - a.uses) || (b.t - a.t)).slice(0, 6).map(x => ({ goal: x.goal, uses: x.uses || 1 })) : [],
@@ -171,7 +185,7 @@ class BotRunner extends EventEmitter {
       Object.assign(info, {
         performance: c.prof?.read(),
         pos: U.fmt(b.entity.position), health: Math.round(b.health || 0), food: Math.round(b.food || 0),
-        doing: brief.doing, step: brief.step, job: brief.job, queue: brief.queue, lastFail: brief.last_fail, channels: brief.channels,
+        doing: brief.doing, step: brief.step, paused: brief.paused, job: brief.job, queue: brief.queue, lastFail: brief.last_fail, channels: brief.channels,
         players: Object.keys(b.players), owner: c.ownerName(),
         places: { base: P.base, beds: P.beds, named: Object.keys(P.named || {}), chests: Object.keys(P.chests || {}).length, farm: P.farm || null },
         buildings: c.world.buildings().map(x => ({ id: x.id, name: x.name, owner: x.owner, status: x.status })).slice(0, 12),
@@ -441,6 +455,15 @@ class BotRunner extends EventEmitter {
       const why = explainKick(text); if (why) U.log('Dlaczego: ' + why)
       this.lastKick = { t: Date.now(), reason: text, why }
       if (this.c) this.c.chat.onKick(text)
+      // 3.5: naprawa znanych przyczyn – ponowne łączenie w kółko nic by nie dało albo szkodziło
+      const fix = kickRemedy(text)
+      if (fix) {
+        this.lastKick.fix = fix.say
+        U.log('Co robię: ' + fix.say)
+        if (fix.stop) { this.wanted = false; if (this.auto) this._hold = true }
+        if (fix.antiIdle) this._antiIdle = true
+        if (fix.slowChat && this.c) this.c.chat.onKick('chat_validation')
+      }
       if (/verify|authenticat|premium|Failed to log in/i.test(text) && !microsoft) U.log(cfg.server.lan ? 'Świat LAN wpuszcza tylko konta Minecraft (online-mode). Bot potrzebuje „Konta bota: Microsoft” albo w grze moda, który otwiera LAN bez weryfikacji kont.' : 'Ten serwer wymaga konta Minecraft. Ustaw „Konto bota: Microsoft” (bot potrzebuje własnego, kupionego konta).')
       if (/outdated|version|incompatible/i.test(text)) U.log('Niezgodna wersja – ustaw wersję „automatycznie” albo taką jak na serwerze.')
     })
@@ -469,6 +492,7 @@ class BotRunner extends EventEmitter {
         : /keepAlive|timed out|timeout/i.test(String(reason)) ? 'serwer nie odpowiadał przez 60 s – internet się zaciął albo serwer się zawiesił'
           : /socketClosed|ECONNRESET/i.test(String(reason)) && this.state === 'online' ? 'serwer zamknął połączenie (restart, awaria albo internet)' : ''
       if (why) U.log('Dlaczego: ' + why)
+      if (!this.lastKick || Date.now() - this.lastKick.t > 5000) this.lastKick = { t: Date.now(), reason: String(reason), why }
       this._teardown()
       if (this.bot === bot) this.bot = null
       clearTimeout(this._ownerGoneTimer)
@@ -486,6 +510,16 @@ class BotRunner extends EventEmitter {
   _onSpawn (bot) {
     const cfg = this.getCfg()
     U.log('Zespawnowany w świecie (' + bot.version + ')')
+    // 3.5: po wyrzuceniu za bezczynność – stojąc dłużej niż 4 min, bot lekko się rusza (ręka, rozejrzenie, podskok)
+    clearInterval(this._idleTimer); let still = { pos: null, t: Date.now() }
+    this._idleTimer = setInterval(() => {
+      if (!this._antiIdle || !bot.entity || this.bot !== bot) return
+      const p = bot.entity.position
+      if (!still.pos || p.distanceTo(still.pos) > 0.5) { still = { pos: p.clone(), t: Date.now() }; return }
+      if (Date.now() - still.t < 240000 || bot.isSleeping) return
+      still.t = Date.now()
+      try { bot.swingArm(); bot.look(bot.entity.yaw + 1.2, 0, false).catch(() => {}); bot.setControlState('jump', true); setTimeout(() => bot.setControlState('jump', false), 300) } catch (e) {}
+    }, 30000)
     this._adoptWorld()
     const migrated = migrateV1(this.store, U.BRIDGE)
     if (migrated.length) U.log('Przeniesiona stara pamięć: ' + migrated.join(', '))
@@ -508,6 +542,7 @@ class BotRunner extends EventEmitter {
   }
 
   _teardown () {
+    clearInterval(this._idleTimer)
     try { if (this._stopBridge) this._stopBridge() } catch (e) {}
     try { if (this.thinker) this.thinker.stop() } catch (e) {}
     try { if (this.c) { this.c.act.closeWindows(); this.c.stop() } } catch (e) {}
@@ -535,4 +570,4 @@ class BotRunner extends EventEmitter {
   }
 }
 
-module.exports = { explainKick, BotRunner, pingServer, worldKey, versionProblem }
+module.exports = { explainKick, kickRemedy, BotRunner, pingServer, worldKey, versionProblem }

@@ -162,9 +162,27 @@ function createActions (ctx) {
       AIR_RE.test(bot.blockAt(p.offset(0, 2, 0))?.name || '') && !move.danger(p) &&
       bodyCells(p).every(pos => !world.isProtected(pos))
   }
+  /**
+   * 3.5: dół bez sufitu, z którego nie da się wyjść ani wyskoczyć (ściany ≥ 2 bloki, np. wpadł do wykopu albo szybu,
+   * czasem z wodą przy nogach). Wyjście = bok, na który da się wejść (podłoga + wolne ciało) albo wskoczyć (stopień).
+   */
+  const solid = (p) => bot.blockAt(p)?.boundingBox === 'block'
+  const free = (p) => { const b = bot.blockAt(p); return !!b && b.boundingBox === 'empty' && !/lava/.test(b.name) }
+  const hasWayOut = (p) => sideways.some(d => {
+    const q = p.plus(d)
+    if (bot.blockAt(q) && world.isOpenableDoor(bot.blockAt(q).name)) return true
+    if (solid(q.offset(0, -1, 0)) && free(q) && free(q.offset(0, 1, 0))) return true // przejście
+    return solid(q) && free(q.offset(0, 1, 0)) && free(q.offset(0, 2, 0)) && free(p.offset(0, 2, 0)) // stopień
+  })
+  A.inPit = (p, planned) => { // planned: stopień jeszcze nie wykopany – ciało liczymy jako wolne
+    p = U.v(p).floored()
+    return !solid(p.offset(0, 2, 0)) && solid(p.offset(0, -1, 0)) && (planned || bodyCells(p).every(q => wetOrAir(bot.blockAt(q)))) &&
+      !world.buildingAt(p, 0) && !hasWayOut(p)
+  }
   A.enclosureExit = () => {
     const start = bot.entity.position.floored()
     const cap = bot.blockAt(start.offset(0, 2, 0))
+    if (cap?.boundingBox !== 'block' && A.inPit(start)) return move.fits(start) || isWater(bot.blockAt(start)) ? { start, stairs: true, pit: true } : null
     if (cap?.boundingBox !== 'block' || world.buildingAt(start, 0) || !bodyCells(start).every(p => wetOrAir(bot.blockAt(p)))) return null
     // W zwykłym zamkniętym pokoju szukamy wyjścia przez drzwi, bez rozkopywania ścian.
     const sides = sideways.map(dir => bodyCells(start.plus(dir)).map(p => bot.blockAt(p)))
@@ -193,7 +211,7 @@ function createActions (ctx) {
 
   A.escapeEnclosure = async (sig, plan) => {
     if (!plan || !bot.entity.position.floored().equals(plan.start)) return fail('zmieniło się miejsce uwięzienia')
-    if (plan.stairs) return A.escapeUp(sig)
+    if (plan.stairs) return A.escapeUp(sig, { pit: plan.pit })
     for (const pos of plan.cuts) {
       U.check(sig)
       if (wetOrAir(bot.blockAt(pos))) continue
@@ -217,11 +235,13 @@ function createActions (ctx) {
   }
 
   // Każdy stopień przesuwa bota o blok w bok i o blok wyżej. Podłoże zostaje na miejscu.
-  A.escapeUp = async (sig) => {
+  A.escapeUp = async (sig, o = {}) => {
     const game = bot.game || {}
     if (!/^(minecraft:)?overworld$/.test(game.dimension || 'overworld')) return fail('wyjście na powierzchnię działa w Overworld')
     const start = bot.entity.position.floored()
-    if (!move.fits(start) || bot.entity.isInWater || world.buildingAt(start, 0)) return fail('nie mam bezpiecznego miejsca na schody')
+    // 3.5: z dołu z wodą tylko przy nogach (głowa w powietrzu) też – wcześniej woda przy nogach blokowała wyjście
+    const wetFeetOnly = o.pit && isWater(bot.blockAt(start)) && AIR_RE.test(bot.blockAt(start.offset(0, 1, 0))?.name || '')
+    if ((!move.fits(start) && !wetFeetOnly) || (bot.entity.isInWater && !wetFeetOnly) || world.buildingAt(start, 0)) return fail('nie mam bezpiecznego miejsca na schody')
 
     const ceiling = (game.minY ?? -64) + (game.height || 384)
     const work = { kind: 'escapeUp', label: 'kopię schody na powierzchnię', by: 'bot', grants: {} }
@@ -252,7 +272,9 @@ function createActions (ctx) {
       return block?.boundingBox === 'block' && (naturalRock.test(block.name) || block.name === 'bedrock') &&
         !liquid(block) && !world.buildingAt(pos, 0) && !world.isProtected(pos, block.name)
     }
-    if (underSky(start)) return { ok: true, climbed: 0 }
+    // dół: schody aż do miejsca, z którego da się normalnie wyjść (nie do „pod niebem” – w dole niebo widać od razu)
+    const out = o.pit ? (p) => !A.inPit(p, true) : underSky
+    if (!o.pit && underSky(start)) return { ok: true, climbed: 0 }
     let route = null
     const reasons = new Set()
     for (const dir of sideways) {
@@ -268,7 +290,7 @@ function createActions (ctx) {
           break
         }
         steps.push({ from, next, cells })
-        if (underSky(next)) {
+        if (out(next)) {
           if (!route || steps.length < route.length) route = steps
           break
         }
@@ -292,8 +314,8 @@ function createActions (ctx) {
       const result = await move.pf(sig, new goals.GoalBlock(next.x, next.y, next.z), move.moves.walk, { maxMs: 6000, stuckMs: 3000 })
       if (!result.ok || !bot.entity.position.floored().equals(next)) return fail('nie wszedłem na stopień' + (result.why ? ': ' + result.why : ''))
     }
-    if (!underSky(bot.entity.position.floored())) return fail('wyjście na powierzchnię zostało zablokowane')
-    return { ok: true, climbed: route.length, say: 'Wyszedłem na powierzchnię po schodach.' }
+    if (!out(bot.entity.position.floored())) return fail('wyjście na powierzchnię zostało zablokowane')
+    return { ok: true, climbed: route.length, say: o.pit ? 'Wyszedłem z dołu po schodach.' : 'Wyszedłem na powierzchnię po schodach.' }
   }
 
   // ---------- KOP ----------
