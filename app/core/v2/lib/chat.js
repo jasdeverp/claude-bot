@@ -7,7 +7,7 @@ const path = require('path')
 const U = require('./util')
 
 // 3.4.0 (#27): nazwy modeli tylko z ich końcówkami (Opusa, Sonnetem…) – „opuszczam” i zwykłe „przekazuję ci deski” zostają
-const META = /(?<![\p{L}\d])(sonnet(a|em|cie|owi|y|ów)?|haiku|opus(a|em|ie|owi|y|ów)?|drugi\p{L}* m[óo]zg\p{L}*|m[óo]zg\p{L}*|model\p{L}* (ai|językow\p{L}*)|(przekazuj[eę]|przekaza[łl]em|przekazuj[eę] to|przekaza[łl]em to)( (to|pytanie|zadanie|spraw[ęe]|dalej))? (do|dla) (drugiego |innego |mojego )?(m[óo]zg|model|sonnet|opus|haiku|ai)\p{L}*)(?![\p{L}\d])/giu
+const META = /(?<![\p{L}\d])(sonnet(a|em|cie|owi|y|ów)?|haiku|opus(a|em|ie|owi|y|ów)?|drugi\p{L}* m[óo]zg\p{L}*|m[óo]zg\p{L}*|model\p{L}* (ai|językow\p{L}*)|(przekazuj[eę]|przekaza[łl]em)(?!\s+(ci|tobie|ciebie|mu|jej|wam|im|\d)(?![\p{L}\d])))(?![\p{L}\d])/giu
 
 function createChat (bot, store, opts) {
   opts = opts || {}
@@ -45,7 +45,7 @@ function createChat (bot, store, opts) {
     // zdania o „mózgach”/przekazywaniu wypadają w całości (gracz widzi jednego Claude'a)
     const sent = s.split(/(?<=[.!?])\s+/)
     const keep = sent.filter(x => { META.lastIndex = 0; return !META.test(x) })
-    s = keep.length ? keep.join(' ') : s.replace(META, '').replace(/\s{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').trim()
+    s = keep.length ? keep.join(' ') : s.replace(META, '').replace(/\s{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').replace(/,+([.!?])/g, '$1').replace(/^[\s,.]+|[\s,]+$/g, '').trim()
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : s
   }
 
@@ -88,7 +88,8 @@ function createChat (bot, store, opts) {
     const m = q.shift()
     last = { key: m.key, t: Date.now() }
     try {
-      if (m.to && C.tellCmd) bot.chat(`/${C.tellCmd} ${m.to} ${m.text}`)
+      if (m.to && C.tellCmd === 'tell') bot.whisper(m.to, m.text)
+      else if (m.to && C.tellCmd) bot.chat(`/${C.tellCmd} ${m.to} ${m.text}`)
       else bot.chat(m.text)
     } catch (e) { U.log('say: ' + e.message) }
     setTimeout(() => { busy = false; pump() }, C.gap)

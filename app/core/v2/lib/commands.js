@@ -154,7 +154,7 @@ function createCommands (ctx) {
   })
   on(/^(usu[nń]|zabierz|posprz[ąa]taj)( swoje)? (bloki )?(robocze|rusztowani\w*|s[łl]upki|tymczasowe)/iu, () => { brain.add('cleanup', {}, L()); return null })
   // 3.4.0 (#25): tylko na początku wiadomości – „nie kop w dół” ani „zrób schody do domu” to nie kopanie w dół
-  on(/^(kop|wykop|zr[óo]b|zejd[źz]|kopiemy)\w* (schody|w d[óo][łl]|do jaskini|kopalni\w*|na d[óo][łl])(?![\p{L}\d])/iu, (m) => {
+  on(/^(kop|wykop|zr[óo]b|zejd[źz]|kopiemy)\p{L}* (schody|w d[óo][łl]|do jaskini|kopalni\p{L}*|na d[óo][łl])(?![\p{L}\d])/iu, (m) => {
     if (/(do|przy|w|na|ko[łl]o) (dom\p{L}*|baz\p{L}*|budynk\p{L}*|g[óo]r[ęeyz]\p{L}*|piętr\p{L}*|wie[żz]\p{L}*)/iu.test(m.input.slice(m[0].length))) return false
     const n = num(m.input, null)
     brain.add('stairs', { depth: n && n < 128 ? n : 12 }, L({ grants: { digDown: true } })); return 'Kopię bezpieczne schody w dół' + (n ? ` (${n})` : '') + '.'

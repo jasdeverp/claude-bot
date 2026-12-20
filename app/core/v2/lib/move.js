@@ -15,6 +15,9 @@ const SCAFFOLD_RE = /^(dirt|coarse_dirt|cobblestone|cobbled_deepslate|netherrack
 
 function createMove (bot, world, sharedTick) {
   const reg = bot.registry
+  // 3.4.0: stany bloku lawy (wszystkie poziomy) – do taniego sprawdzania „lawa obok” przy każdym kroku pathfindera
+  const lavaStates = reg.blocksByName.lava ? new Set(Array.from({ length: reg.blocksByName.lava.maxStateId - reg.blocksByName.lava.minStateId + 1 }, (_, i) => reg.blocksByName.lava.minStateId + i)) : null
+  const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
   const doorIds = new Set(Object.values(reg.blocksByName).filter(b => world.isOpenableDoor(b.name)).map(b => b.id))
 
   // Drzwi: pathfinder z biblioteki umie tylko furtki. Tu: otwarte drzwi = przejście; zamknięte = „otwórz i przejdź”
@@ -137,6 +140,14 @@ function createMove (bot, world, sharedTick) {
     for (const [n, cost] of Object.entries(DANGER)) { const b = reg.blocksByName[n]; if (b && cost === Infinity) m.blocksToAvoid.add(b.id) }
     // (sprawdzane przy każdym kroku, więc przełączenie algorytmów w zakładce „Alfa” działa od razu; 2.1 = praktycznie zakaz)
     m.exclusionAreasStep.push((b) => { const c = b && DANGER[b.name]; if (c && c !== Infinity && bot.health <= 6) return 1e6; return !c || c === Infinity || preclear(b) ? 0 : (U.flag('danger') ? c : 1e6) }) // 3.3: mało HP = omijaj zawsze (bot zginął w krzaku jagód)
+    // 3.4.0: krok tuż przy lawie (bok bloku na wysokości stóp albo głowy) – ciało ma 0,6 bloku i zahacza o lawę obok,
+    // a bot na brzegu jeziora lawy ginął, stojąc „na powietrzu”. Drogo, ale nie zakaz (czasem to jedyne wyjście).
+    if (lavaStates) m.exclusionAreasStep.push((b) => {
+      if (!b || !b.position) return 0
+      const { x, y, z } = b.position
+      for (const [dx, dz] of SIDES) for (let dy = 0; dy <= 1; dy++) if (lavaStates.has(stateAt(x + dx, y + dy, z + dz))) return 25
+      return 0
+    })
     // „nie wchodź do domu”: środek budowli z zakazem jest dla pathfindera nie do przejścia
     m.exclusionAreasStep.push((b) => !b || !b.position ? 0 : world.noEnterAt(b.position) ? 1e6 : 0)
     // rusztowanie po drodze: ziemia (i kamienie), NIGDY deski – deski to materiał domu (wstawione w ścianę/podłogę

@@ -234,6 +234,10 @@ c.chat.cmdGap = 1
     assert.strictEqual(c.chat.clean('Przekazuję ci 10 desek.'), 'Przekazuję ci 10 desek.')
     assert.strictEqual(c.chat.clean('Zapytam Opusa. Zaraz wracam.'), 'Zaraz wracam.')
     assert.strictEqual(c.chat.clean('Przekazuję to do drugiego mózgu. Idę.'), 'Idę.')
+    assert.strictEqual(c.chat.clean('Przekazuję to, zaraz będzie. Hej'), 'Hej')
+    assert.strictEqual(c.chat.clean('Ok, przekazuję.'), 'Ok.')
+    for (const t of ['zrób kopalnię', 'kop schody', 'zejdź na dół']) { c.brain.cancel('all', 'test'); c.commands.handle(t); assert(stairs().length === 1, t) }
+    c.brain.cancel('all', 'test')
     // #19: wynik komendy (klucz commands.*, chat.type.admin) to nie pytanie; zwykły czat i szept tak
     const seen = []; const h0 = c.commands.handle; c.commands.handle = (t) => { seen.push(t); return { handled: true, reply: null } }
     try {
@@ -251,6 +255,7 @@ c.chat.cmdGap = 1
     const sb = settings.behavior; settings.behavior = { whisper: true }
     bot.players.Piotrek = bot.players.Piotrek || { username: 'Piotrek' }
     const said = () => (bot._said || []).slice(-1)[0]
+    const w0 = bot.whisper; bot.whisper = (to, t) => { bot._said = (bot._said || []).concat(['/tell ' + to + ' ' + t]) }
     try {
       bot._client.emit('declare_commands', cmds('help', 'msg', 'w')); c.chat.say('raz', { to: 'Piotrek' }); await sleep(30)
       assert.strictEqual(said(), '/msg Piotrek Raz')
@@ -258,7 +263,7 @@ c.chat.cmdGap = 1
       assert.strictEqual(said(), 'Dwa', 'bez komendy szeptu → publicznie')
       bot._client.emit('declare_commands', cmds('tell', 'msg')); c.chat.say('trzy', { to: 'Piotrek' }); await sleep(30)
       assert.strictEqual(said(), '/tell Piotrek Trzy')
-    } finally { settings.behavior = sb }
+    } finally { settings.behavior = sb; bot.whisper = w0 }
   })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)

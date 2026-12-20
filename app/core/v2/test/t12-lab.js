@@ -437,18 +437,42 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     bot.setBlock(d0, 'oak_door', { facing: 'north', half: 'lower', hinge: 'left', open: false, powered: false })
     bot.setBlock(d0.offset(0, 1, 0), 'oak_door', { facing: 'north', half: 'upper', hinge: 'left', open: false, powered: false })
     bot.players.Piotrek.entity.position = new Vec3(20.5, 64, 20.5)
-    bot.entity.position = new Vec3(-9.5, 64, -15.5)
-    await bot.activateBlock(bot.blockAt(d0))
-    bot.entity.position = new Vec3(-9.5, 64, -3.5) // odbiegł sprintem (11 bloków) – ręką już nie sięga
-    await sleep(500)
-    assert.strictEqual(bot.blockAt(d0).getProperties().open, true, 'z daleka nie zamknie')
-    assert(c.move.missedDoors.has(U.key(d0)), 'zapamiętane do zamknięcia')
-    const texts = []; const busy = c.brain.jobs().filter(j => ['czeka', 'trwa'].includes(j.status)).length
-    assert.strictEqual(busy, 0)
-    await c.routineStep(U.signal(), (t) => texts.push(t))
-    assert(texts.some(t => /zamknąć drzwi/.test(t)), texts.join(' | '))
-    assert.strictEqual(bot.blockAt(d0).getProperties().open, false, 'wrócił i zamknął')
-    assert(!c.move.missedDoors.has(U.key(d0)))
+    bot.entity.position = new Vec3(-9.5, 64, -14.4) // stoi w progu (tu drzwi się jeszcze nie zamyka)
+    // każde użycie tych drzwi: z jakiej odległości (zamknąć wolno tylko z bliska, nie „na odległość”)
+    const dists = []; const act0 = bot.activateBlock
+    bot.activateBlock = async (b, ...r) => { if (b && b.position && b.position.equals(d0)) dists.push(bot.entity.position.distanceTo(d0.offset(0.5, 0, 0.5))); return act0(b, ...r) }
+    try {
+      await bot.activateBlock(bot.blockAt(d0))
+      bot.entity.position = new Vec3(-9.5, 64, -3.5) // odbiegł sprintem (11 bloków) – ręką już nie sięga
+      // bez zadań rutyna mózgu sama wraca do drzwi; gdyby nie zdążyła – jeden krok rutyny wołamy sami
+      let missed = false
+      for (let i = 0; i < 60 && bot.blockAt(d0).getProperties().open; i++) {
+        await sleep(100)
+        if (c.move.missedDoors.has(U.key(d0))) missed = true
+        if (i === 20 && missed) await c.routineStep(U.signal(), () => {})
+      }
+      assert.strictEqual(bot.blockAt(d0).getProperties().open, false, 'wrócił i zamknął')
+      assert(dists.length >= 2 && dists.slice(1).every(d => d < 4.4), 'zamknął z daleka: ' + dists.map(d => d.toFixed(1)).join(', '))
+      assert(!c.move.missedDoors.has(U.key(d0)))
+    } finally { bot.activateBlock = act0 }
+  })
+  await T('3.4.0: lawa w sąsiednim bloku, o którą ciało zahacza – odruch „wychodzę z lawy” (nie tylko blok pod środkiem)', async () => {
+    const feet = new Vec3(15, 64, -15); const lava = feet.offset(0, 0, 1)
+    assert.strictEqual(bot.blockAt(feet).name, 'air'); assert.strictEqual(bot.blockAt(feet.offset(0, 1, 0)).name, 'air')
+    const pos0 = bot.entity.position.clone()
+    bot.setBlock(lava, 'lava')
+    try {
+      bot.entity.position = new Vec3(15.5, 64, -14.25) // środek nad powietrzem, bok ciała (z + 0,3) w lawie
+      c.instinct.last = {}
+      assert.strictEqual(c.instinct.touchesLava(), true)
+      const r = c.instinct.check(null)
+      assert(r && r.kind === 'lawa' && r.urgent, JSON.stringify(r && r.kind))
+      bot.entity.position = new Vec3(15.5, 64, -14.5) // na środku bloku – już nie dotyka
+      assert.strictEqual(c.instinct.touchesLava(), false)
+      // pathfinder: krok w blok tuż przy lawie jest drogi (bot nie chodzi brzegiem jeziora lawy), dalej od lawy – zwykły
+      const step = (p) => c.move.moves.walk.exclusionStep(bot.blockAt(p))
+      assert(step(feet) >= 25, 'przy lawie: ' + step(feet)); assert.strictEqual(step(feet.offset(-3, 0, 0)), 0)
+    } finally { bot.setBlock(lava, 'air'); bot.entity.position = pos0; c.instinct.last = {} }
   })
   await T('„nie wchodź do domu”: środek budowli z zakazem jest dla pathfindera nie do przejścia', () => {
     const b = c.world.addBuilding({ name: 'dom testowy', owner: 'Piotrek', made: 'Piotrek', min: [-20, 63, 20], max: [-14, 68, 26], doors: [] })

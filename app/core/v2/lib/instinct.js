@@ -16,15 +16,49 @@ function createInstinct (ctx) {
   bot.on('health', () => I.hp.push([Date.now(), bot.health]))
 
   const blk = (dy) => bot.blockAt(bot.entity.position.offset(0, dy, 0))
+  // 3.4.0: ciało bota ma 0,6 bloku szerokości – stojąc przy brzegu, zahacza o lawę w sąsiednim bloku, choć blok pod
+  // środkiem to powietrze. Wcześniej odruch patrzył tylko na środek i bot ginął w lawie, stojąc w miejscu.
+  const LAVA_RE = /lava/
+  I.touchesLava = () => {
+    const p = bot.entity.position
+    for (const dx of [-0.3, 0.3]) for (const dz of [-0.3, 0.3]) for (const dy of [0.05, 0.9, 1.7]) { const b = bot.blockAt(p.offset(dx, dy, dz)); if (b && LAVA_RE.test(b.name)) return true }
+    return false
+  }
+  const lavaBeside = (p) => [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((n, [dx, dz]) => n + [0, 1].filter(dy => { const b = bot.blockAt(p.offset(dx, dy, dz)); return b && LAVA_RE.test(b.name) }).length, 0)
   function safeSpot (r) {
     const me = bot.entity.position.floored(); let best = null, bd = 1e9
     for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) for (let dy = -1; dy <= 2; dy++) {
       const p = me.offset(dx, dy, dz)
       if (!ctx.move.fits(p)) continue // ta sama miara ciała (stopy + głowa + podłoże) co w ruchu (bez niebezpiecznych bloków)
+      const d = Math.abs(dx) + Math.abs(dz) + Math.abs(dy) * 1.5 + lavaBeside(p) * 3 // 3.4.0: nie tuż przy lawie
+      if (d < bd) { bd = d; best = p }
+    }
+    return best
+  }
+  // 3.4.0: gdy w pobliżu nie ma suchego miejsca (dół z wodą przy jeziorze lawy) – najbliższy blok z wodą/powietrzem
+  // bez lawy obok; a gdy i takiego brak – kierunek od lawy, której ciało dotyka
+  const OPEN_RE = /^(air|cave_air|water)$/
+  function escapeSpot (r) {
+    const me = bot.entity.position.floored(); let best = null, bd = 1e9
+    for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) for (let dy = -1; dy <= 1; dy++) {
+      const p = me.offset(dx, dy, dz); const a = bot.blockAt(p), b = bot.blockAt(p.offset(0, 1, 0))
+      if (!a || !b || !OPEN_RE.test(a.name) || !OPEN_RE.test(b.name) || lavaBeside(p)) continue
       const d = Math.abs(dx) + Math.abs(dz) + Math.abs(dy) * 1.5
       if (d < bd) { bd = d; best = p }
     }
     return best
+  }
+  async function awayFromLava (sig, ms) {
+    const p = bot.entity.position; let vx = 0, vz = 0
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const dy of [0, 1]) {
+      const b = bot.blockAt(p.floored().offset(dx, dy, dz)); if (!b || !LAVA_RE.test(b.name)) continue
+      vx += p.x - (b.position.x + 0.5); vz += p.z - (b.position.z + 0.5)
+    }
+    if (!vx && !vz) { bot.setControlState('jump', true); await U.sleep(ms); bot.clearControlStates(); return }
+    await bot.look(Math.atan2(-vx, -vz), 0, true).catch(() => {})
+    bot.setControlState('forward', true); bot.setControlState('sprint', true); bot.setControlState('jump', true)
+    const t0 = Date.now(); while (Date.now() - t0 < ms && !sig.aborted && I.touchesLava()) await U.sleep(50)
+    await U.sleep(150); bot.clearControlStates()
   }
   async function dash (sig, p, ms) {
     const t0 = Date.now()
@@ -32,7 +66,7 @@ function createInstinct (ctx) {
       if (sig.aborted) break
       await bot.lookAt(p.offset(0.5, 1, 0.5), true).catch(() => {})
       bot.setControlState('forward', true); bot.setControlState('sprint', true); bot.setControlState('jump', true)
-      if (bot.entity.position.floored().equals(p) || bot.entity.position.distanceTo(p.offset(0.5, 0, 0.5)) < 0.7) break
+      if ((bot.entity.position.floored().equals(p) || bot.entity.position.distanceTo(p.offset(0.5, 0, 0.5)) < 0.7) && !I.touchesLava()) break
       await U.sleep(100)
     }
     bot.clearControlStates()
@@ -124,11 +158,11 @@ function createInstinct (ctx) {
     if (ctx.creative && ctx.creative()) return null // kreatywny: nieśmiertelny – odruchy niepotrzebne
     const feet = blk(0), head = blk(1)
     // 1) lawa / ogień
-    if ((feet && /lava/.test(feet.name)) || (head && /lava/.test(head.name)) || (e.onFire && !cool('ogień', 3000))) {
+    if ((feet && /lava/.test(feet.name)) || (head && /lava/.test(head.name)) || I.touchesLava() || (e.onFire && !cool('ogień', 3000))) {
       if (!cool('lawa', 400)) {
         I.last.lawa = Date.now()
         return { kind: 'lawa', urgent: true, label: 'wychodzę z lawy/ognia', run: async (sig) => {
-          const s = safeSpot(4); if (s) await dash(sig, s, 2500); else { bot.setControlState('jump', true); await U.sleep(800); bot.clearControlStates() }
+          const s = safeSpot(4) || escapeSpot(3); if (s) await dash(sig, s, 2500); else await awayFromLava(sig, 1200)
           if (bot.health < 10) await eatGapple()
           const w = bot.inventory.items().find(i => i.name === 'water_bucket')
           if (w && bot.entity.onFire) { try { await bot.equip(w, 'hand'); await bot.look(bot.entity.yaw, -Math.PI / 2, true); bot.activateItem() } catch (err) {} }
