@@ -5,9 +5,15 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: poprawka
-wersja: 3.4.5
+wersja: 3.4.6
 
-# Co nowego – Craftmate 3.4.5 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.4.6 (kanał jasdeverp, autor: Jaś)
+- Kopanie rud: przedmiot z rudy (np. węgiel) wypadły w dziurze w ścianie bot wykopuje i podnosi – wcześniej mówił
+  „wykopałem”, a w plecaku nic nie było (#83)
+- Ruda wysoko w ścianie: gdy nie ma gdzie stanąć, bot dochodzi z kopaniem i podbudową (tylko na Twoje polecenie,
+  z dala od budowli) (#84)
+
+# Wcześniej – Craftmate 3.4.5 (kanał jasdeverp, autor: Jaś)
 - Jedzenie z bloków: snopki siana (→ pszenica → chleb), arbuzy, świecące jagody – obok słodkich jagód i upraw. Snopek
   albo pszenica w plecaku to też jedzenie (bot piecze chleb, zamiast iść polować). Siana postawionego przez gracza
   albo z budowli nie bierze (#80)

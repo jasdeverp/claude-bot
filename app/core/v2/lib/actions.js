@@ -312,11 +312,19 @@ function createActions (ctx) {
       let r = await A.goNear(sig, p, null, job)
       // 3.4.4 (#77): blok pod ziemią („wokół celu nie ma gdzie stanąć”) – przekop się do niego schodami jak gracz (tylko
       // zadanie od gracza, nie przy budowlach). Wcześniej bot widział kamień 2 bloki pod trawą i się poddawał.
-      if (!r.ok && !a._noTunnel && A.buried(p, job)) {
+      const buried = !r.ok && !a._noTunnel && A.buried(p, job)
+      if (buried) {
         step(`przekopuję się do ${bl.name} ${U.fmt(p)}`)
         const s = await A.digToward(sig, p, job)
         if (s.ok || s.steps) r = A.reachOk(p) ? { ok: true } : await A.goNear(sig, p, null, job)
         if (!r.ok && !s.ok) r = fail(r.why + '; schody: ' + s.why, { blocked: r.blocked })
+      }
+      // 3.4.6 (#84): ruda wysoko w ścianie (np. 5 bloków nad botem) – dojdź z kopaniem i podbudową, jak gracz (pathfinder
+      // nie rusza budowli ani rzeczy właściciela i nie kopie pionowo w dół). Tylko zadanie od gracza, z dala od budowli.
+      // Cel pod ziemią pod botem ma swoje schody (#77) – ich odmowa (lawa, przepaść) zostaje.
+      if (!r.ok && !buried && !a._noTunnel && A.digPathOk(p, job)) {
+        step(`dochodzę z kopaniem do ${bl.name} ${U.fmt(p)}`)
+        r = await A.goNear(sig, p, { dig: true }, job)
       }
       if (!r.ok) return r
     }
@@ -351,7 +359,7 @@ function createActions (ctx) {
     const after = bot.blockAt(p)
     if (!after || after.name === name) return fail('serwer nie potwierdził wykopania ' + name)
     const drops = (reg.blocks[bl.type] || {}).drops || []
-    if (a.collect !== false) await A.pickup(sig, { near: U.arr(p), radius: 6, maxMs: 6000, settle: drops.length && U.flag('pickup') ? A.settleMs : 0, before: itemsBefore }, job).catch(() => {})
+    if (a.collect !== false) await A.pickup(sig, { near: U.arr(p), radius: 6, maxMs: 6000, settle: drops.length && U.flag('pickup') ? A.settleMs : 0, before: itemsBefore, dig: U.trusted(job) && !(world.buildingAt && world.buildingAt(p, 2)) }, job).catch(() => {})
     return { ok: true, block: name }
   }
 
@@ -1006,6 +1014,14 @@ function createActions (ctx) {
         }
         const t1 = Date.now(); while (d.isValid && bot.entities[d.id] && Date.now() - t1 < 1200) await U.wait(sig, 100)
         if (bot.entities[d.id] && d.isValid) { skip.add(d.id); A.unreach.set(d.id, Date.now() + 180000) } else n++
+      } else if (a.dig && !d._digTried && d.position.distanceTo(bot.entity.position) <= 8) {
+        // 3.4.6 (#83): przedmiot z wykopanej rudy leży w dziurze w ścianie (bot kopał z odległości) – dokop się do niego,
+        // zamiast zostawiać („wykopałem węgiel”, a w plecaku nic). Pathfinder nie rusza budowli i nie kopie w dół.
+        d._digTried = true
+        step('dokopuję się do przedmiotu ' + U.fmt(d.position))
+        const g = await move.goto(sig, d.position.floored(), 0, { dig: true, noCrumbs: true, maxMs: 15000 }).catch(e => { U.check(sig); return { ok: false } })
+        const t1 = Date.now(); while (g.ok && d.isValid && bot.entities[d.id] && Date.now() - t1 < 1500) await U.wait(sig, 100)
+        if (bot.entities[d.id] && d.isValid) { skip.add(d.id); A.unreach.set(d.id, Date.now() + 180000) } else n++
       } else { skip.add(d.id); A.unreach.set(d.id, Date.now() + 180000) }
     }
     const left = Object.values(bot.entities).filter(accepts)
@@ -1124,6 +1140,10 @@ function createActions (ctx) {
   }
 
   // 3.4.4 (#77): cel pod ziemią, niżej niż bot (do 16 bloków), zadanie od gracza, z dala od budowli → można się przekopać
+  A.digPathOk = (pos, job) => {
+    const p = U.v(pos).floored(); const me = bot.entity.position
+    return U.ownerOrder(job) && p.distanceTo(me) <= 16 && !(world.buildingAt && (world.buildingAt(me.floored(), 4) || world.buildingAt(p, 2)))
+  }
   A.buried = (pos, job) => {
     const p = U.v(pos).floored(); const me = bot.entity.position
     if (!U.ownerOrder(job) || p.y >= Math.floor(me.y) || me.y - p.y > 16) return false
