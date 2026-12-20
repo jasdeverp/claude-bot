@@ -289,8 +289,9 @@ J.plan = {
 }
 
 // ---------- ZBIERANIE DREWNA ----------
-// Zasady Piotrka: akacja tylko na wyraźną prośbę; brzoza tylko gdy nie ma innej; nie tnie rzadkich (<15% w okolicy);
-// nigdy kłód z budowli (world.isProtected); zawsze od pnia przy ziemi; ścina całe drzewo; sadzi sadzonkę.
+// Zasady: najbliższe drzewo (3.4.3 #74: akacja, brzoza i rzadkie gatunki to tylko lekka preferencja – nigdy powód, żeby
+// zostawić drzewo obok i iść do lasu); nigdy kłód z budowli (world.isProtected); zawsze od pnia przy ziemi; ścina całe
+// drzewo; podnosi kłody (także po przerwie na jedzenie/walkę); sadzi sadzonkę.
 J.collect = {
   label: (a) => `zbieram drewno (${a.count || 16}${a.species ? ', ' + (PL_WOOD[a.species] || a.species) : ''})`,
   run: async (ctx, job, sig) => {
@@ -302,6 +303,13 @@ J.collect = {
     while (got() < want) {
       U.check(sig)
       job.progress = `${got()}/${want}`
+      // 3.4.3 (#75): kłody ściętego drzewa leżą jeszcze na ziemi (zadanie przerwał głód albo walka) – najpierw po nie
+      if (job.cp.pickAt) {
+        const at = job.cp.pickAt
+        await act.pickup(sig, { near: at, radius: 8, maxMs: 20000, settle: 600, item: /_log$|_stem$|_sapling$|^stick$|^apple$/ })
+        delete job.cp.pickAt
+        continue
+      }
       const tree = pickTree(ctx, job)
       if (!tree) {
         // las z pamięci, potem szukanie coraz dalej
@@ -326,7 +334,9 @@ J.collect = {
       }
       // 3.4.1 (#55): pełny plecak – kłody zostałyby na ziemi, a bot ścinałby drzewa bez końca
       if (!act.roomFor(/_log$|_stem$/)) return { ok: false, why: `pełny plecak – mam ${got()}/${want} drewna; zrób miejsce albo powiedz „schowaj rzeczy”` }
+      job.cp.pickAt = U.arr(tree.base) // gdyby coś przerwało przed podniesieniem kłód
       const r = await chopTree(ctx, job, sig, tree)
+      delete job.cp.pickAt
       // 3.4.0 (#17): nie wszedł na skarpę do tego drzewa → inne drzewa wysoko nad nim też odpuszcza (szuka dalej, na równym)
       if (!r.ok) { job.cp.bad.push(U.key(tree.base)); U.log('drzewo ' + U.fmt(tree.base) + ': ' + r.why); if (tree.base.y - Math.floor(bot.entity.position.y) > 4) { job.cp.highFail = (job.cp.highFail || 0) + 1; job.cp.bad.push('las:' + (tree.base.x >> 4) + ',' + (tree.base.z >> 4)) } } else misses = 0
     }
@@ -337,11 +347,16 @@ J.collect = {
 function pickTree (ctx, job) {
   const { bot, world } = ctx
   const share = world.treeShare()
-  const allowed = (sp) => {
-    if (job.args.species) return sp === job.args.species
-    if (sp === 'acacia') return false
-    if ((share[sp] || 0) < 0.15 && Object.keys(share).length > 1) return false
-    return true
+  // 3.4.3 (#74): gatunek z polecenia = tylko ten; poza tym każde drzewo. Akacja, brzoza i rzadkie gatunki dostają
+  // tylko kilka „bloków kary” – przy dwóch podobnie bliskich drzewach bot weźmie inne, ale akacji 2 bloki obok nie
+  // zostawi, żeby iść do dębów 30 bloków dalej (wcześniej akacji nie ciął wcale – na sawannie szukał lasu w kółko)
+  const allowed = (sp) => !job.args.species || sp === job.args.species
+  const penalty = (sp) => {
+    if (job.args.species) return 0
+    let k = 0
+    if (sp === 'acacia' || sp === 'birch') k += 6
+    if ((share[sp] || 0) < 0.15 && Object.keys(share).length > 1) k += 4
+    return k
   }
   const logs = bot.findBlocks({ matching: (b) => LOG_RE.test(b.name), maxDistance: 48, count: 200 })
   const cands = []
@@ -361,7 +376,7 @@ function pickTree (ctx, job) {
     const me = bot.entity.position; const dy = p.y - Math.floor(me.y)
     if (dy > 4 && job.cp.highFail) continue
     const d = Math.hypot(p.x - me.x, p.z - me.z) + (dy > 1 ? dy * 3 : dy < -2 ? -dy * 2 : 0)
-    cands.push({ base: p, species: sp, d: d + (sp === 'birch' && !job.args.species ? 40 : 0) })
+    cands.push({ base: p, species: sp, d: d + penalty(sp) })
   }
   cands.sort((a, b) => a.d - b.d)
   return cands[0] || null
