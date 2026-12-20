@@ -5,9 +5,15 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: poprawka
-wersja: 3.4.4
+wersja: 3.4.5
 
-# Co nowego – Craftmate 3.4.4 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.4.5 (kanał jasdeverp, autor: Jaś)
+- Jedzenie z bloków: snopki siana (→ pszenica → chleb), arbuzy, świecące jagody – obok słodkich jagód i upraw. Snopek
+  albo pszenica w plecaku to też jedzenie (bot piecze chleb, zamiast iść polować). Siana postawionego przez gracza
+  albo z budowli nie bierze (#80)
+- Głodny bot wybiera to, co łatwiej zdobyć: blok z jedzeniem (do 64, potem do 128 bloków) zawsze przed zwierzęciem (#81)
+
+# Wcześniej – Craftmate 3.4.4 (kanał jasdeverp, autor: Jaś)
 - Kamień pod ziemią: bot przekopuje się do niego bezpiecznymi schodami (lawa i woda przerywają), zamiast „wokół celu
   nie ma gdzie stanąć”. Tylko w zadaniu od Ciebie i nie przy budowlach – sam z siebie dalej nie kopie w dół (#77)
 - „Przekop się przez ziemię”: bot wykopuje też blok pod stopami, gdy pod nim jest twardy grunt – wcześniej

@@ -417,7 +417,7 @@ function needs (c, top) {
   if (c.creative()) return null // kreatywny: nie je, nie śpi, nie chowa się
   if (c.brain.has(j => j.kind === 'sleep' || j.kind === 'eat')) return null
   // głód: zjedz, gdy jest co
-  const hasFood = bot.food <= 14 && bot.inventory.items().some(i => c.act.FOOD_RE.test(i.name) && !/rotten|spider_eye|poisonous|pufferfish|^chicken$/.test(i.name))
+  const hasFood = bot.food <= 14 && (bot.inventory.items().some(i => c.act.FOOD_RE.test(i.name) && !/rotten|spider_eye|poisonous|pufferfish|^chicken$/.test(i.name)) || (c.act.foodSoon && c.act.foodSoon())) // 3.4.5 (#80): siano/pszenica = chleb
   const walkingMeal = top && bot.food <= 14 && bot.food > 6 && U.flag('channels29') && c.act.walkingFood() &&
     (/^(goto|come)$/.test(top.kind) || c.move.handsBusy === 'eat')
   if (!walkingMeal && bot.food <= 14 && Date.now() - (c._eatT || 0) > 30000 && hasFood) {
