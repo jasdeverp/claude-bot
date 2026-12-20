@@ -84,6 +84,35 @@ cfg.server.host = 'mojserwer.pl'; cfg.bot.owner = 'Piotrek'; cfg.ai.bridgeDir = 
     cfg.server.viewDistance = 12
     r2.dispose()
   })
+  await T('3.4.0 (#29): „Zatrzymaj” przy auto-dołączaniu – bot nie wraca, dopóki właściciel nie wyjdzie albo nie kliknie „Dołącz”', async () => {
+    const r2 = new BotRunner(() => cfg, { dataDir: tmp })
+    let joins = 0; let online = ['Piotrek']
+    r2._ping = async () => ({ online: true, players: online.slice(), count: online.length, max: 20 })
+    r2._connect = function () { if (this.bot) return; joins++; this.bot = { fake: true }; this._setState('online') }
+    r2._disconnect = function () { this.bot = null }
+    r2.auto = true
+    await r2._watch(); assert.strictEqual(joins, 1, 'właściciel jest → dołącza')
+    r2.stop()
+    assert.strictEqual(r2.bot, null)
+    await r2._watch(); await r2._watch(); assert.strictEqual(joins, 1, 'po „Zatrzymaj” nie wraca sam')
+    online = []; await r2._watch(); online = ['Piotrek']; await r2._watch()
+    assert.strictEqual(joins, 2, 'właściciel wyszedł i wrócił → dołącza znowu')
+    r2.stop(); r2.start(); assert.strictEqual(joins, 3, '„Dołącz” działa od razu')
+    // dwa sprawdzenia naraz (wolny ping) nie łączą dwóch botów
+    r2.stop(); online = []; await r2._watch(); online = ['Piotrek']
+    let release; r2._ping = () => new Promise(res => { release = () => res({ online: true, players: ['Piotrek'], count: 1, max: 20 }) })
+    const a = r2._watch(); const b = r2._watch(); release(); await a; await b
+    assert.strictEqual(joins, 4, 'jedno połączenie')
+    r2.auto = false; r2.dispose()
+  })
+  await T('3.4.0 (#22): Mac spał → po wybudzeniu od razu nowe połączenie i „Dlaczego: Mac spał”', async () => {
+    const r3 = new BotRunner(() => cfg, { dataDir: tmp })
+    const ended = []; r3.bot = { _client: { end: (why) => ended.push(why) } }
+    r3.onSuspend(); r3.onResume(); assert.strictEqual(ended.length, 0, 'krótka drzemka (<15 s) – połączenie zostaje')
+    r3.onSuspend(); r3._sleptAt -= 10 * 60000; r3.onResume()
+    assert.deepStrictEqual(ended, ['mac spał']); assert.strictEqual(r3.reconnectDelay, 1000)
+    r3.bot = null; r3.dispose()
+  })
   await T('LAN: świat na tym komputerze znaleziony bez ogłoszeń (macOS blokuje sieć lokalną), zwykły serwer pominięty', async () => {
     const lan = require('../../lan')
     assert.deepStrictEqual(lan.parsePorts('p15463\ncjava\nf91\nn*:53809\nn127.0.0.1:25612\nn[::1]:53809\n'), [53809, 25612])

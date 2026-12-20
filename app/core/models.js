@@ -237,6 +237,8 @@ async function tryToolCall (ai, messages, signal) {
   }
 }
 
+const OPENAI_REASONING = /^(o\d|gpt-5|gpt-oss)/i
+
 const PROVIDERS = {
   async ollama (ai, messages, schema, signal) {
     const data = await ollamaChat(ai, messages, { format: schema || 'json' }, signal)
@@ -245,9 +247,18 @@ const PROVIDERS = {
   async openai (ai, messages, schema, signal) {
     const base = (ai.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '')
     const body = { model: ai.model, messages, response_format: { type: 'json_object' } }
-    if (ai.thinking && ai.thinking.enabled) body.reasoning_effort = ai.thinking.level || 'medium' // modele rozumujące
+    // 3.4.0 (#30): „myślenie” tylko dla modeli, które je mają (o1/o3/o4…, gpt-5…); zwykły model (gpt-4o-mini) odrzuca
+    // reasoning_effort błędem 400 – wtedy też druga próba bez niego (inni dostawcy zgodni z OpenAI, nieznane modele)
+    const think = ai.thinking && ai.thinking.enabled && (!/api\.openai\.com/.test(base) || OPENAI_REASONING.test(String(ai.model || '')))
+    if (think) body.reasoning_effort = ai.thinking.level || 'medium'
     else body.temperature = ai.temperature ?? 0.3
-    const data = await post(`${base}/chat/completions`, ai.apiKey ? { Authorization: `Bearer ${ai.apiKey}` } : {}, body, signal)
+    const auth = ai.apiKey ? { Authorization: `Bearer ${ai.apiKey}` } : {}
+    let data
+    try { data = await post(`${base}/chat/completions`, auth, body, signal) } catch (e) {
+      if (!think || !/: 400 .*reasoning/i.test(e.message)) throw e
+      delete body.reasoning_effort; body.temperature = ai.temperature ?? 0.3
+      data = await post(`${base}/chat/completions`, auth, body, signal)
+    }
     return data.choices[0].message.content
   },
   async anthropic (ai, messages, schema, signal) {

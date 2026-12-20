@@ -54,6 +54,7 @@ class BotRunner extends EventEmitter {
     this.getCfg = getCfg
     this.dataDir = opts.dataDir || process.env.CLAUDE_BOT_DATA || path.join(__dirname, 'data')
     this.devMode = !!opts.devMode
+    this._ping = pingServer // test podmienia
     this.codeInfo = opts.codeInfo || null // wersja i skąd kod (paczka / poprawka / tryb dewelopera)
     this.bot = null
     this.c = null
@@ -176,7 +177,7 @@ class BotRunner extends EventEmitter {
   _emitStatus () { try { const info = this.status(); const key = JSON.stringify(info); if (key !== this._lastStatus) { this._lastStatus = key; this.emit('status', info) } } catch (e) { this.emit('log', 'status: ' + e.message) } }
 
   // ---------- ręcznie ----------
-  start () { this.wanted = true; if (!this.bot) this._connectSmart() }
+  start () { this.wanted = true; this._hold = false; if (!this.bot) this._connectSmart() }
 
   /** Tryb LAN: znajdź otwarty świat (port zmienia się przy każdym otwarciu), potem połącz. */
   async _connectSmart () {
@@ -184,6 +185,7 @@ class BotRunner extends EventEmitter {
     if (!cfg.server.lan) return this._connect()
     this._setState('connecting')
     const w = lan.pick(await lan.scan(3500), cfg.bot.owner)
+    if (this.bot || !this.wanted) return // w czasie szukania połączył się już ktoś inny (auto) albo kliknięto „Zatrzymaj”
     if (!w) { U.log('Nie widzę otwartego świata LAN. W grze: Esc → Otwórz w sieci LAN. Gra na innym komputerze? Zezwól Craftmate na „Sieć lokalna” (Ustawienia systemowe → Prywatność i ochrona).'); this.wanted = false; this._setState(this.auto ? 'watching' : 'offline'); return }
     this.lanWorld = w
     U.log(`Świat LAN: ${w.motd} (${w.host}:${w.port})`)
@@ -191,13 +193,33 @@ class BotRunner extends EventEmitter {
   }
 
   scanLan () { return lan.scan(3500) }
-  stop (reason = 'zatrzymano') {
+
+  // 3.4.0 (#22): rozłączenia „client timed out” / keepAliveError z dzienników Jasia to dokładnie chwile, gdy Mac
+  // budził się ze snu (zamknięta klapa, uśpienie po bezczynności). Gdy Mac śpi, bot nie odpowiada serwerowi.
+  // Aplikacja nie daje Macowi usnąć z bezczynności, gdy bot gra (app.js), a po wybudzeniu od razu łączy od nowa.
+  onSuspend () {
+    this._sleptAt = Date.now()
+    if (this.bot) U.log('Mac zasypia – bot nie gra, gdy Mac śpi (zamknięta klapa też usypia Maca).')
+  }
+  onResume () {
+    const slept = this._sleptAt ? Date.now() - this._sleptAt : 0
+    this._resumeAt = Date.now(); this._sleptAt = null
+    this.reconnectDelay = 5000
+    if (!this.bot || slept < 15000) return
+    U.log(`Mac się obudził po ${Math.round(slept / 60000) || '<1'} min – łączę od nowa.`)
+    this.reconnectDelay = 1000
+    try { this.bot._client.end('mac spał') } catch (e) { try { this.bot.end('mac spał') } catch (e2) {} }
+  }
+  // 3.4.0 (#29): ręczne „Zatrzymaj” (i koniec od rdzenia) wstrzymuje auto-dołączanie, dopóki właściciel nie wyjdzie
+  // z serwera (świat LAN się nie zamknie) albo nie kliknie „Dołącz” – wcześniej bot wracał po 10 s
+  stop (reason = 'zatrzymano', o = {}) {
+    if (o.hold !== false && this.auto && (this.bot || this.state === 'connecting')) { this._hold = true; U.log('Zatrzymany – sam nie dołączę, dopóki nie wyjdziesz z gry albo nie klikniesz „Dołącz”.') }
     this.wanted = false
     clearTimeout(this._ownerGoneTimer)
     this._disconnect(reason)
     this._setState(this.auto ? 'watching' : 'offline')
   }
-  restart () { this.stop('restart'); setTimeout(() => this.start(), 1500) }
+  restart () { this.stop('restart', { hold: false }); setTimeout(() => this.start(), 1500) }
   say (text) { if (this.c && text) this.c.chat.say(text, { raw: true, public: true }) }
 
   // ---------- lista zadań (ta sama, co „dodaj do listy: …” w grze) ----------
@@ -272,18 +294,26 @@ class BotRunner extends EventEmitter {
   }
 
   async _watch () {
-    if (this.bot || !this.auto) return
+    if (this.bot || !this.auto || this._watching) return
+    this._watching = true
+    try { await this._watchOnce() } finally { this._watching = false }
+  }
+
+  async _watchOnce () {
     const cfg = this.getCfg()
     if (cfg.server.lan) { // LAN: świat widać tylko, gdy właściciel go otworzy
       const w = lan.pick(await lan.scan(2500), cfg.bot.owner)
       this.emit('server', w ? { online: true, lan: true, motd: w.motd, version: 'LAN', players: [], count: 1, max: 8 } : { online: false, lan: true, error: 'nie widzę otwartego świata LAN' })
-      if (w && !this.bot) { this.lanWorld = w; this.wanted = true; U.log(`Świat LAN otwarty (${w.motd}) – dołączam.`); this._connect() }
+      if (!w) this._hold = false // świat zamknięty – następne otwarcie to nowa gra, bot może dołączyć
+      if (w && !this.bot && this.auto && !this._hold && this.state !== 'connecting') { this.lanWorld = w; this.wanted = true; U.log(`Świat LAN otwarty (${w.motd}) – dołączam.`); this._connect() }
       return
     }
     if (!cfg.server.host) return
-    const s = await pingServer(cfg.server.host, cfg.server.port)
+    const s = await this._ping(cfg.server.host, cfg.server.port)
     this.emit('server', s)
-    if (s.online && cfg.bot.owner && s.players.includes(cfg.bot.owner)) {
+    const ownerOn = s.online && cfg.bot.owner && s.players.includes(cfg.bot.owner)
+    if (!ownerOn) this._hold = false // właściciel wyszedł – przy następnym wejściu bot znowu dołączy
+    if (ownerOn && !this.bot && this.auto && !this._hold && this.state !== 'connecting') {
       U.log(`${cfg.bot.owner} jest na serwerze – dołączam.`)
       this.wanted = true
       this._connect()
@@ -311,6 +341,7 @@ class BotRunner extends EventEmitter {
   }
 
   _connect () {
+    if (this.bot) return // już połączony (auto i „Dołącz” naraz) – drugi bot wyrzuciłby pierwszego (duplicate_login)
     const cfg = this.getCfg()
     this._prepare()
     this._setState('connecting')
@@ -374,6 +405,11 @@ class BotRunner extends EventEmitter {
     })
     bot.on('end', (reason) => {
       U.log('Rozłączono: ' + reason); U.emit('bot_disconnected', { reason: String(reason) })
+      if (this.bot && this.bot !== bot) return // stare połączenie – nie ruszamy rdzenia bota, który właśnie gra
+      const why = this._resumeAt && Date.now() - this._resumeAt < 120000 ? 'Mac spał (zamknięta klapa albo uśpienie) – serwer nie dostawał odpowiedzi od bota'
+        : /keepAlive|timed out|timeout/i.test(String(reason)) ? 'serwer nie odpowiadał przez 60 s – internet się zaciął albo serwer się zawiesił'
+          : /socketClosed|ECONNRESET/i.test(String(reason)) && this.state === 'online' ? 'serwer zamknął połączenie (restart, awaria albo internet)' : ''
+      if (why) U.log('Dlaczego: ' + why)
       this._teardown()
       if (this.bot === bot) this.bot = null
       clearTimeout(this._ownerGoneTimer)
