@@ -4,10 +4,16 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
-rodzaj: aktualizacja
-wersja: 3.5.0
+rodzaj: poprawka
+wersja: 3.5.1
 
-# Co nowego – Craftmate 3.5.0 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.5.1 (kanał jasdeverp, autor: Jaś)
+- Niższy ping przy kilku botach naraz: sprawdzanie drzwi za sobą przeglądało dziesiątki tysięcy bloków przy każdym
+  kroku bota – teraz tylko 245 bloków wokół niego i tylko po przejściu na inny blok. Boty z drużyny dzielą się też
+  czasem na szukanie drogi. Z 4 botami w nowym terenie: CPU aplikacji z ~46% na ~22%, najdłuższe zacięcie
+  z ~400 ms na ~125 ms (#89)
+
+# Wcześniej – Craftmate 3.5.0 (kanał jasdeverp, autor: Jaś)
 - Kilka botów naraz: w zakładce Bot → „Drużyna botów” dodajesz dodatkowe boty (do 4). Wchodzą na serwer razem
   z głównym i wychodzą z nim. Każdy ma własny dziennik i pamięć
 - Tryb „razem”: pomocnik bierze część drewna, o które prosisz głównego, i Ci je przynosi; „chodź”, „stop”,

@@ -4,6 +4,7 @@
 'use strict'
 const { Movements, goals } = require('mineflayer-pathfinder')
 const U = require('./util')
+const KU = require('./kumple')
 const { Vec3 } = U
 
 // NIEBEZPIECZNE BLOKI – jedna lista dla całego bota. Wartość = jak bardzo boli „na dłuższą metę” (koszt przejścia).
@@ -183,7 +184,11 @@ function createMove (bot, world, sharedTick) {
   M.state = { moving: false, target: null, why: null }
 
   // ---------- pływanie: sprint w wodzie, bezczynnie utrzymuj się na powierzchni ----------
+  // 3.5.1: kilka botów w jednej aplikacji dzieli 15 ms szukania drogi na tick (najmniej 5 ms na bota) – inaczej
+  // 4 boty liczące trasę naraz zajmowały do 60 ms z każdych 50 ms i spóźniały odpowiedzi do serwera (ping)
+  const pathBudget = () => { const n = KU.local.size; return n > 1 ? Math.max(5, Math.round(15 / n)) : 15 }
   const onTick = (headName) => {
+    const budget = pathBudget(); if (bot.pathfinder.tickTimeout !== budget) bot.pathfinder.tickTimeout = budget
     const e = bot.entity; if (!e) return
     const inWater = e.isInWater || (headName === undefined ? bot.blockAt(e.position.offset(0, 1, 0))?.name : headName) === 'water'
     if (inWater) {
@@ -219,12 +224,28 @@ function createMove (bot, world, sharedTick) {
   // 3.4.0 (#20): drzwi otwarte przez bota, a już za zasięgiem ręki (odbiegł, jadł w marszu, ręce zajęte) – nie znikają
   // po 20 s z pamięci, tylko czekają tu, aż bot będzie wolny; wtedy wraca je zamknąć (routineStep w core.js)
   M.missedDoors = new Map() // klucz -> {pos, t}
+  // 3.5.1: drzwi w pudełku 7×7×5 wokół bota – po samym numerze stanu bloku (bez tworzenia bloków). Wcześniej
+  // bot.findBlocks przeglądał całe sekcje 16×16×16 (dziesiątki tysięcy bloków) przy każdym kroku bota co 0,3 s –
+  // z kilkoma botami w nowym terenie aplikacja zacinała się na 100–400 ms i rósł ping wszystkich botów.
+  const doorStates = new Set()
+  for (const id of doorIds) { const b = reg.blocks[id]; if (b) for (let s = b.minStateId; s <= b.maxStateId; s++) doorStates.add(s) }
+  function doorsAround (c) {
+    const out = []; const p = new Vec3(0, 0, 0)
+    for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) for (let dy = -2; dy <= 2; dy++) {
+      p.set(c.x + dx, c.y + dy, c.z + dz)
+      let sid; try { sid = bot.world.getBlockStateId(p) } catch (e) { continue }
+      if (sid != null && doorStates.has(sid) && p.distanceTo(c) <= 3.5) out.push(p.clone())
+      if (out.length >= 12) return out
+    }
+    return out
+  }
   function checkDoors () {
     if (!bot.entity) return
     const me = bot.entity.position
-    if (!doorOrigin || !me.equals(doorOrigin) || Date.now() >= nextCheck) {
-      nearbyDoors = bot.findBlocks({ matching: [...doorIds], maxDistance: 3, count: 6 })
-      doorOrigin = me.clone()
+    const here = me.floored()
+    if (!doorOrigin || !here.equals(doorOrigin) || Date.now() >= nextCheck) {
+      nearbyDoors = doorsAround(here)
+      doorOrigin = here
       nextCheck = Date.now() + (nearbyDoors.length ? 3000 : 15000)
     }
     for (const p of nearbyDoors) {
