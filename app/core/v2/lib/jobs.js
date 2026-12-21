@@ -400,12 +400,33 @@ J.collect = {
           job.cp.bad.push(fk(f)) // 3.4.0 (#17): byłem tam – drzewa z okolicy weźmie pickTree, drugi raz nie wracam
           continue
         }
-        if (misses >= 10) return { ok: false, why: `nie znajduję więcej drzew (mam ${got()}/${want})` }
+        // 3.6.1: szuka co najmniej 3 minuty (wcześniej 10 prób – nieudana droga zjadała próbę w sekundę, a gdy drużyna
+        // wycięła drzewa obok, główny poddawał się po ~1 min, choć dęby rosły 40 bloków dalej). Kierunki dookoła,
+        // odległość rośnie do ~230 bloków i wraca bliżej
+        if (!job.cp.searchT) job.cp.searchT = Date.now()
+        if (misses >= 10 && Date.now() - job.cp.searchT > 180000) return { ok: false, why: `nie znajduję więcej drzew${job.args.species ? ' ' + (PL_WOOD[job.args.species] || job.args.species) : ''} (mam ${got()}/${want})` }
         misses++
-        const ang = (misses * 137) % 360 * Math.PI / 180; const dist = 40 + misses * 24
+        const ang = (misses * 137) % 360 * Math.PI / 180; const dist = 40 + ((misses - 1) % 8) * 27
         const me = bot.entity.position
         ctx.brain.step('szukam drzew dalej (' + dist + ' bloków)')
-        await move.goto(sig, [Math.round(me.x + Math.cos(ang) * dist), Math.floor(me.y), Math.round(me.z + Math.sin(ang) * dist)], 8)
+        // cel: najdalsze WCZYTANE miejsce w tym kierunku, na powierzchni (wcześniej punkt poza wczytanym terenem na
+        // wysokości bota – „nie widzę drogi” w ułamku sekundy); po dojściu dalszy teren się wczyta
+        const spot = (() => {
+          for (let d = dist; d >= 16; d -= 12) {
+            const x = Math.round(me.x + Math.cos(ang) * d); const z = Math.round(me.z + Math.sin(ang) * d)
+            for (let y = Math.floor(me.y) + 24; y > Math.floor(me.y) - 24; y--) {
+              const b = bot.blockAt(U.v([x, y, z])); if (!b) break
+              if (b.boundingBox !== 'block' || /leaves|_log$/.test(b.name) || /^(water|lava)$/.test(b.name)) continue
+              const up = bot.blockAt(U.v([x, y + 1, z])); const up2 = bot.blockAt(U.v([x, y + 2, z]))
+              if (up && up2 && up.boundingBox === 'empty' && up2.boundingBox === 'empty' && up.name !== 'water') return [x, y + 1, z]
+              break
+            }
+          }
+          return null
+        })()
+        if (!spot) { await U.sleep(200); continue }
+        const g = await move.goto(sig, spot, 4).catch(e => ({ ok: false, why: e.message }))
+        if (g && g.ok === false) { U.log('szukam drzew: nie doszedłem do ' + spot.join(' ') + ' (' + (g.why || '?') + ') – inny kierunek'); await U.sleep(1000) }
         continue
       }
       // 3.4.1 (#55): pełny plecak – kłody zostałyby na ziemi, a bot ścinałby drzewa bez końca
@@ -415,6 +436,7 @@ J.collect = {
       let r
       try { r = await chopTree(ctx, job, sig, tree) } finally { KU.release(U.key(tree.base), bot.username) }
       delete job.cp.pickAt
+      if (r.ok) { misses = 0; job.cp.searchT = 0 } // ścięte – szukanie od nowa liczy czas
       // 3.4.0 (#17): nie wszedł na skarpę do tego drzewa → inne drzewa wysoko nad nim też odpuszcza (szuka dalej, na równym)
       if (!r.ok) { job.cp.bad.push(U.key(tree.base)); U.log('drzewo ' + U.fmt(tree.base) + ': ' + r.why); if (tree.base.y - Math.floor(bot.entity.position.y) > 4) { job.cp.highFail = (job.cp.highFail || 0) + 1; job.cp.bad.push('las:' + (tree.base.x >> 4) + ',' + (tree.base.z >> 4)) } } else misses = 0
     }

@@ -370,7 +370,7 @@ function createBuildJob () {
         // schody: 6 desek → 4 schody; półbloki: 3 deski → 6 (liczone tylko na braki w ekwipunku)
         const stairsMiss = Math.max(0, need.STAIR - act.count(pal.STAIR)), slabsMiss = Math.max(0, need.SLAB - act.count(pal.SLAB))
         let planks = need.PLANKS + (cp.found === 'planks' ? need.FOUND : 0) + Math.ceil(stairsMiss / 4) * 6 + Math.ceil(slabsMiss / 6) * 3
-        if (!act.count(/_door$/) && !doorPlaced(ctx, O, plan)) planks += 6
+        if (!a.part && !act.count(/_door$/) && !doorPlaced(ctx, O, plan)) planks += 6 // drzwi robi główny
         if (!act.count('crafting_table') && !cp.table) planks += 4
         if (!act.count('chest') && !cp.chest) planks += 8
         planks += 2 // patyki na pochodnie
@@ -379,8 +379,16 @@ function createBuildJob () {
         if (logsHave < logsNeed) {
           brain.step(`brakuje ${logsNeed - logsHave} kłód ${W} — zbieram`)
           const sub = cp.sub || (cp.sub = { kind: 'collect', args: { count: logsNeed - logsHave + 2, species: W }, cp: {}, grants: {}, label: 'drewno na dom' })
-          const r = await ctx.JOBS.collect.run(ctx, sub, sig)
+          // 3.6.1: pomocnik – gdy główny w tym czasie postawi już jego połowę, przestaje zbierać (wcześniej zbierał
+          // drewno na dom, który stał gotowy)
+          let subSig = sig; let watch = null
+          if (a.part) {
+            subSig = U.signal(); if (sig.onAbort) sig.onAbort(() => subSig.abort(sig.why))
+            watch = setInterval(() => { if (sig.aborted) subSig.abort(sig.why); else if (!todo().length) subSig.abort('połowa już stoi') }, 3000)
+          }
+          const r = await ctx.JOBS.collect.run(ctx, sub, subSig).catch(e => { if (a.part && !sig.aborted && !todo().length) return { ok: true }; throw e }).finally(() => clearInterval(watch))
           cp.sub = null
+          if (a.part && !todo().length) return { ok: true, say: 'Dom już stoi – wracam.' }
           if (!r.ok) return { ok: false, why: 'za mało drewna ' + W + ': ' + r.why, keepBuilding: true }
           continue
         }
@@ -391,7 +399,7 @@ function createBuildJob () {
         if (slabsMiss) await act.craft(sig, { item: pal.SLAB, count: Math.ceil(slabsMiss / 6) * 6 }, job)
         break
       }
-      if (!act.count(/_door$/) && !doorPlaced(ctx, O, plan)) await act.craft(sig, { item: W + '_door', count: 1 }, job)
+      if (!a.part && !act.count(/_door$/) && !doorPlaced(ctx, O, plan)) await act.craft(sig, { item: W + '_door', count: 1 }, job)
       if (!act.count('crafting_table') && !cp.table) await act.craft(sig, { item: 'crafting_table', count: 1 }, job)
       if (!act.count('chest') && !cp.chest) await act.craft(sig, { item: 'chest', count: 1 }, job)
       const torchesNeed = plan.furniture.filter(f => f.m === 'TORCH').length
@@ -402,8 +410,16 @@ function createBuildJob () {
       if (!cp.trees && U.flag('tidy') && !(ctx.creative && ctx.creative())) { // kreatywny: drzew obok nie ścina
         cp.removedTrees = cp.removedTrees || []
         const { chopTree } = require('./jobs')
+        // 3.6.1: wysoka kłoda nad obrysem domu – do niej trzeba się podbudować, a obrys jest strefą „bez rusztowania”
+        // (droga nie istniała, każda z 12 prób czekała 30 s: ~6 min stania na liściach). Przy wycince strefa nie
+        // obowiązuje (rusztowanie i tak zniknie przy sprzątaniu), a 2 rundy bez postępu = koniec wycinki
+        const zone = ctx.move.noPlaceZone; ctx.move.noPlaceZone = null
+        const logsLeft = () => { let n = 0; for (let y = O.y; y <= O.y + plan.top + 6; y++) for (let x = O.x - 2; x <= O.x + plan.W + 1; x++) for (let z = O.z - 2; z <= O.z + plan.D + 1; z++) { const b = bot.blockAt(new Vec3(x, y, z)); if (b && /_log$|_stem$/.test(b.name) && !world.isProtected(b.position, b.name)) n++ } return n }
+        let stuckRounds = 0
+        try {
         for (let guard = 0; guard < 12; guard++) {
           U.check(sig)
+          const before = logsLeft()
           let log = null
           for (let y = O.y; y <= O.y + plan.top + 6 && !log; y++) for (let x = O.x - 2; x <= O.x + plan.W + 1 && !log; x++) for (let z = O.z - 2; z <= O.z + plan.D + 1 && !log; z++) {
             const b = bot.blockAt(new Vec3(x, y, z)); if (b && /_log$|_stem$/.test(b.name) && !world.isProtected(b.position, b.name) && !world.isManMade(b.name)) log = b
@@ -417,7 +433,9 @@ function createBuildJob () {
           await chopTree(ctx, job, sig, { base, species })
           cp.removedTrees.push({ pos: U.arr(base), species })
           const still = bot.blockAt(log.position); if (still && still.name === log.name) break // nie dał rady – nie kręć się
+          if (logsLeft() >= before) { if (++stuckRounds >= 2) { U.log('wycinka przy budowie: bez postępu – resztę kłód zdejmę przy stawianiu'); break } } else stuckRounds = 0
         }
+        } finally { ctx.move.noPlaceZone = zone }
         cp.trees = true
       }
 
@@ -496,12 +514,12 @@ function createBuildJob () {
             continue
           }
           const item = want(b.m)
-          if (!act.count(item)) { failed['brak ' + item] = (failed['brak ' + item] || 0) + 1; continue }
+          if (!act.count(item)) { if (!failed['brak ' + item]) U.log('budowa: brak ' + item); failed['brak ' + item] = (failed['brak ' + item] || 0) + 1; continue }
           const p = O.offset(...b.p)
           const cur = bot.blockAt(p)
           if (cur && !/^(air|cave_air|void_air)$/.test(cur.name) && (cur.boundingBox === 'block' || cur.name === item) && !isDone(p, item, b.s)) await act.dig(sig, { pos: U.arr(p), collect: true }, job)
           const r = await act.place(sig, { pos: U.arr(p), item, state: b.s, tag: 'dom' }, job)
-          if (!r.ok) failed[r.why.split(' (')[0]] = (failed[r.why.split(' (')[0]] || 0) + 1
+          if (!r.ok) { const k = r.why.split(' (')[0]; if (!failed[k]) U.log(`budowa: nie stawiam ${item} na ${U.fmt(p)} – ${r.why}`); failed[k] = (failed[k] || 0) + 1 }
           job.progress = `${plan.blocks.length - todo().length}/${plan.blocks.length}`
           // ważne zadanie: co N bloków (domyślnie każdy) zapis postępu na dysk + w pamięci budowli (po restarcie/kicku wraca dokładnie tu)
           const every = Math.max(1, Math.min(20, Number(((ctx.settings && ctx.settings()) || {}).behavior?.checkpointEvery) || 1)) // ustawienia: co ile bloków

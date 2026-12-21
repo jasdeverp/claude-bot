@@ -22,6 +22,11 @@ wersja: 3.6.1
 - Poprawka (#98): pomocnicy przy budowie zbierają drewno z gatunku domu (wcześniej np. ciemny dąb na dom z dębu)
 - Poprawka (#99): ściółka z liści i kwiatki na ziemi (leaf_litter, wildflowers) nie zostawiają już dziur w podłodze
   – bot najpierw je zbiera, potem stawia blok
+- Poprawka (#100): zbierając drewno, bot szuka drzew co najmniej 3 minuty, w różnych kierunkach (do ~230 bloków),
+  zamiast poddać się po minucie, gdy drużyna wytnie drzewa w pobliżu
+- Poprawka (#101): budowa w lesie – wycinka drzewa w miejscu domu nie stoi już kilka minut na liściach (do wysokiej
+  gałęzi wolno się podbudować, a po 2 rundach bez postępu resztę kłód bot zdejmuje przy stawianiu)
+- Pomocnik przy wspólnej budowie nie zbiera już drewna na połowę, którą główny zdążył postawić sam
 
 # Wcześniej – Craftmate 3.6.0 „multibot test 1” (kanał jasdeverp, autor: Jaś)
 - Pomocnicy na żądanie: w Drużynie botów wybierz „Na żądanie”. Taki bot nie siedzi w grze. Gdy główny dostaje dużą
