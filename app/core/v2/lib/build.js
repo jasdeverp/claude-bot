@@ -4,6 +4,7 @@
 // Wznawialne: miejsce, gatunek i postęp w job.cp. „Popraw dom” = to samo zadanie na tej samej budowli (tylko braki).
 'use strict'
 const U = require('./util')
+const KU = require('./kumple')
 const { Vec3 } = U
 
 function houseBlueprint (W, D, v2) {
@@ -272,7 +273,7 @@ function findCaveSite (blockAt, near, dims, opts) {
 function createBuildJob () {
   const J = {}
   J.build = {
-    label: (a) => (a.fix ? 'poprawiam ' : 'buduję ') + (PLAN_PL[a.plan] || 'dom') + (a.wood ? ' (' + a.wood + ')' : ''),
+    label: (a) => (a.part ? 'pomagam budować ' : a.fix ? 'poprawiam ' : 'buduję ') + (PLAN_PL[a.plan] || 'dom') + (a.wood ? ' (' + a.wood + ')' : ''),
     run: async (ctx, job, sig) => {
       const { bot, act, world, brain } = ctx
       const a = job.args; const cp = job.cp
@@ -287,6 +288,9 @@ function createBuildJob () {
           cp.size = b.design.size
           cp.palette = b.design.palette
         }
+        // 3.6.1 WSPÓLNA BUDOWA: pomocnik (a.part) stawia drugą połowę domu głównego – teren, fundament, drzwi, meble
+        // i sprawdzenie robi główny, więc te etapy pomocnik pomija
+        if (a.part) Object.assign(cp, { cmdTried: true, trees: true, cleared: true, filled: true, table: true, chest: true, replanted: true })
       }
       if (!cp.origin && !cp.style) {
         const requestedStyle = STYLE_PL[a.style] || (a.palette && PALETTE_PL[a.palette] ? 'klasyczny' : null)
@@ -319,6 +323,7 @@ function createBuildJob () {
         const o = findSite(ctx, plan, near); if (!o) return { ok: false, why: 'nie znalazłem miejsca w pobliżu – nawet do wyrównania (spróbuj stanąć gdzie indziej)' }
         if (o.leveling && job.by !== 'sonnet') ctx.chat.say(`Teren nierówny – najpierw wyrównam${o.leveling.trees ? ' i zetnę drzewa' : ''}, potem buduję.`, { to: job.for })
         cp.origin = U.arr(o)
+        KU.claimSite(o.x - 1, o.z - 1, o.x + plan.W, o.z + plan.D, bot.username) // 3.6.1: rezerwacja miejsca dla drużyny
         const b = world.addBuilding({ name: (PLAN_PL[a.plan] || 'dom') + ' z ' + W, owner: U.owner(), made: 'Claude', by: bot.username, plan: a.plan || 'dom', wood: W, origin: cp.origin,
           design: { style: cp.style || null, size: cp.size || null, palette: cp.palette },
           min: [cp.origin[0] - 1, cp.origin[1], cp.origin[2] - 1], max: [cp.origin[0] + plan.W, cp.origin[1] + plan.top, cp.origin[2] + plan.D], doors: [], status: 'w budowie' })
@@ -350,7 +355,9 @@ function createBuildJob () {
       // gotowe = właściwy blok I właściwy stan (schody odwrócone w złą stronę to nie dach)
       const isDone = (b, item, st) => { const x = bot.blockAt(U.v(b)); return x && (x.name === item || (GLASS_RE.test(item) && GLASS_RE.test(x.name))) && act.stateOk(x, st) }
       const hasGlass = () => free || act.count(GLASS_RE) > 0
-      const todo = () => plan.blocks.filter(b => { const it = want(b.m); if (b.m === 'GLASS' && !hasGlass()) return false; return !isDone(O.offset(...b.p), it, b.s) })
+      const half = Math.floor(plan.W / 2)
+      const mine = (b) => !a.part || (b.p[0] >= half && b.p[1] > 0 && b.m !== 'FOUND') // pomocnik: prawa połowa ścian i dachu (podłogę robi główny)
+      const todo = () => plan.blocks.filter(b => { if (!mine(b)) return false; const it = want(b.m); if (b.m === 'GLASS' && !hasGlass()) return false; return !isDone(O.offset(...b.p), it, b.s) })
 
       // --- materiały (liczone tylko na BRAKI) ---
       for (let round = 0; round < 3; round++) {
@@ -461,6 +468,8 @@ function createBuildJob () {
         cp.found = 'cobblestone'
         for (const it of new Set(plan.blocks.map(b => want(b.m)).concat(['cobblestone', W + '_door', 'torch', 'chest', 'crafting_table']).filter(Boolean))) { U.check(sig); if (act.count(it) < 32) await act.creativeGive(it, 64) }
       }
+      // 3.6.1: fundament gotowy, zaczynam ściany – drużyna może dać pomocnika do drugiej połowy
+      if (!a.part && !cp.helpCalled && !free && cp.bid) { cp.helpCalled = true; U.emit('build_ready', { id: cp.bid, plan: a.plan || 'dom', wood: W, left: todo().length, for: job.for }) }
       for (let pass = 0; pass < 3; pass++) {
         let left = todo()
         if (!left.length) break
@@ -498,6 +507,13 @@ function createBuildJob () {
           const every = Math.max(1, Math.min(20, Number(((ctx.settings && ctx.settings()) || {}).behavior?.checkpointEvery) || 1)) // ustawienia: co ile bloków
           if ((cp.placed = (cp.placed || 0) + 1) % every === 0) { brain.checkpoint && brain.checkpoint(); world.updateBuilding(cp.bid, { progress: job.progress, t: Date.now() }) }
         }
+      }
+      if (a.part) { // pomocnik: swoja połowa gotowa → sprzątnij swoje rusztowanie i oddaj resztę głównemu
+        const keepP = plan.blocks.map(b => U.arr(O.offset(...b.p)).join(','))
+        await ctx.JOBS.cleanup.run(ctx, Object.assign({}, job, { args: { since: job.t, keep: keepP, quiet: true }, cp: job.cp }), sig).catch(() => {})
+        ctx.move.noPlaceZone = null
+        const leftP = todo()
+        return leftP.length ? { ok: false, why: `postawiłem swoją połowę, brakuje ${leftP.length} bloków: ` + (Object.keys(failed).join(', ') || 'nie wszystko się postawiło') } : { ok: true, say: 'Postawiłem swoją połowę domu.' }
       }
       // --- drzwi i wyposażenie ---
       if (!doorPlaced(ctx, O, plan) && act.count(/_door$/)) {
@@ -598,6 +614,7 @@ function createBuildJob () {
         for (let k = 0; k < 16; k++) {
           const x0 = Math.round(cx + Math.cos(k / 16 * Math.PI * 2) * r) - Math.floor(plan.W / 2)
           const z0 = Math.round(cz + Math.sin(k / 16 * Math.PI * 2) * r) - Math.floor(plan.D / 2)
+          if (KU.siteTaken(x0 - 1, z0 - 1, x0 + plan.W, z0 + plan.D, bot.username)) continue // 3.6.1: tu buduje już inny bot z drużyny
           const hs = []; let bad = false; let trees = 0
           for (let x = x0 - 1; x <= x0 + plan.W && !bad; x++) for (let z = z0 - 1; z <= z0 + plan.D && !bad; z++) {
             const g = groundY(x, z, cy); if (g == null) { bad = true; break }

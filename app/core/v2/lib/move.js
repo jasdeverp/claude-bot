@@ -169,6 +169,16 @@ function createMove (bot, world, sharedTick) {
       for (const [dx, dz] of SIDES) for (let dy = 0; dy <= 1; dy++) if (lavaStates.has(stateAt(x + dx, y + dy, z + dz))) return 25
       return 0
     })
+    // 3.6.1: miejsca groźne zaznaczone przez drużynę (lawa, urwisko, śmierć) – drogo, ale nie zakaz; lista odświeżana co 3 s
+    let dz = { t: 0, list: [] }
+    m.exclusionAreasStep.push((b) => {
+      if (!b || !b.position || KU.local.size <= 1) return 0
+      const now = Date.now(); if (now - dz.t > 3000) dz = { t: now, list: KU.dangers(bot.entity ? bot.entity.position : null, 96) }
+      if (!dz.list.length) return 0
+      const { x, y, z } = b.position
+      for (const d of dz.list) if (Math.abs(x - d.x) <= 2 && Math.abs(z - d.z) <= 2 && Math.abs(y - d.y) <= 3) return 40
+      return 0
+    })
     // „nie wchodź do domu”: środek budowli z zakazem jest dla pathfindera nie do przejścia
     m.exclusionAreasStep.push((b) => !b || !b.position ? 0 : world.noEnterAt(b.position) ? 1e6 : 0)
     // rusztowanie po drodze: ziemia (i kamienie), NIGDY deski – deski to materiał domu (wstawione w ścianę/podłogę

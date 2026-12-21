@@ -128,10 +128,11 @@ function fakeBot (srv, dim) {
   await T('na żądanie: budowa – dwóch pomocników zanosi drewno głównemu', async () => {
     for (const n of ['Pom1', 'Pom3', 'Pom4']) R(n).open.clear()
     const before = new Map(['Pom1', 'Pom3', 'Pom4', 'Pom5'].map(n => [n, R(n).added.length]))
-    U.emit('job_added', { id: 60, kind: 'build', by: 'bot-local', for: 'Piotrek', args: { plan: 'maly' } })
+    U.emit('job_added', { id: 60, kind: 'build', by: 'bot-local', for: 'Piotrek', args: { plan: 'maly', wood: 'oak' } })
     await sleep(3000)
     const jobs = [...before].map(([n, k]) => R(n).added.slice(k)).flat().filter(j => j.kind === 'collect')
     assert.strictEqual(jobs.length, 2, JSON.stringify(jobs))
+    assert(jobs.every(j => j.args.species === 'oak'), 'drewno z gatunku domu')
     const r = R(jobs[0].ctx); const m = team.member(jobs[0].ctx)
     U.runAs(m.ctx, () => U.emit('job_done', { id: jobs[0].id, ok: true }))
     const d = r.added[r.added.length - 1]; assert.strictEqual(d.kind, 'deliver'); assert.strictEqual(d.args.to, 'Claude')
@@ -158,7 +159,44 @@ function fakeBot (srv, dim) {
     assert(parts.length > before, 'pomocnik dostał część')
     assert(parts.every(j => j.args.item === 'raw_iron'))
   })
+  await T('3.6.1 podział: farma → nasiona dla głównego, kopalnia → węgiel, fundament gotowy → druga połowa domu', async () => {
+    for (const m of team.members.values()) { m.raw.open.clear(); m.pending = [] }
+    const n0 = (k) => [...team.members.values()].flatMap(m => m.raw.added.filter(j => j.kind === k))
+    U.emit('job_added', { id: 90, kind: 'farm', by: 'bot-local', for: 'Piotrek', args: {} })
+    await sleep(50)
+    const seeds = n0('gather').find(j => j.args.item === 'wheat_seeds'); assert(seeds && seeds.meta.by === 'bot-local', 'nasiona')
+    for (const m of team.members.values()) { m.raw.open.clear(); m.pending = [] }
+    U.emit('job_added', { id: 91, kind: 'stairs', by: 'bot-local', for: 'Piotrek', args: { depth: 12 } })
+    await sleep(50)
+    assert(n0('gather').some(j => j.args.item === 'coal'), 'węgiel')
+    for (const m of team.members.values()) { m.raw.open.clear(); m.pending = [] }
+    U.emit('build_ready', { id: 7, plan: 'dom', wood: 'oak', left: 60, for: 'Piotrek' })
+    await sleep(50)
+    const part = n0('build').find(j => j.args.part && j.args.id === 7); assert(part, 'pomocnik stawia drugą połowę')
+    assert.strictEqual(part.args.id, 7); assert.strictEqual(part.args.wood, 'oak')
+    const b1 = n0('build').length
+    U.emit('build_ready', { id: 8, plan: 'dom', wood: 'oak', left: 10, for: 'Piotrek' }); await sleep(50)
+    assert.strictEqual(n0('build').length, b1, 'mały dom (10 bloków) – bez pomocnika')
+  })
   team.dispose()
+
+  // ---------- 3.6.1: miejsca budowy i zagrożenia (wspólne także między wątkami roju) ----------
+  await T('3.6.1 miejsce budowy: zarezerwowane przez innego bota jest zajęte (z odstępem), własne nie', () => {
+    K.claimSite(100, 100, 108, 106, 'Pom1')
+    assert.strictEqual(K.siteTaken(110, 100, 118, 106, 'Pom2'), true, 'odstęp 4 bloki')
+    assert.strictEqual(K.siteTaken(114, 100, 120, 106, 'Pom2'), false)
+    assert.strictEqual(K.siteTaken(100, 100, 108, 106, 'Pom1'), false, 'swoje miejsce')
+    assert.strictEqual(K.sites('Pom2').length, 1)
+    // wątek roju dostaje to samo jako wiadomość
+    const sent = []; K.link((m) => sent.push(m)); K.claimSite(200, 200, 206, 206, 'Pom3'); K.link(null)
+    assert(sent.some(m => m.op === 'claim' && /^miejsce:/.test(m.key)))
+  })
+  await T('3.6.1 zagrożenia: lawa zaznaczona przez jednego bota jest widoczna dla wszystkich w pobliżu', () => {
+    K.danger(new Vec3(10.4, 30, -5.2), 'lawa', 'Pom1')
+    const d = K.dangers(new Vec3(0, 32, 0), 32)
+    assert(d.some(x => x.kind === 'lawa' && x.x === 10 && x.z === -6), JSON.stringify(d))
+    assert.strictEqual(K.dangers(new Vec3(500, 32, 500), 32).filter(x => x.kind === 'lawa').length, 0)
+  })
 
   // ---------- jedno AI dla wielu botów ----------
   const { Thinker } = require('../../thinker')
@@ -184,6 +222,24 @@ function fakeBot (srv, dim) {
     assert(r.ok, JSON.stringify(r)); assert(log.some(x => x[0] === 'B1' && x[1] === 'cmd' && x[3] === 'B1'))
     assert(!a.tell({ bot: 'Nikt', text: 'chodź' }).ok)
     a.stop(); b.stop()
+  })
+  await T('3.6.1 rój: jedna blokada AI dla wszystkich wątków; rozmowa gracza daje znak; polecenie do bota w innym wątku', async () => {
+    const TH = require('../../thinker'); const sab = new SharedArrayBuffer(12); TH.setShared(sab); const L = new Int32Array(sab)
+    const log = []; const done = []
+    const ctx = U.newContext('C1'); const th = U.runAs(ctx, () => new Thinker(mkC('C1', log), U, () => ({ ai: { provider: 'openai', enabled: true } })))
+    th.handle = async (item) => { done.push(item.kind) }
+    try {
+      Atomics.store(L, 0, 999); Atomics.store(L, 2, Math.floor(Date.now() / 1000)) // myśli bot z innego wątku
+      U.runAs(ctx, () => th.push({ kind: 'chat', ev: {}, player: 'Piotrek' }))
+      await sleep(300)
+      assert.deepStrictEqual(done, [], 'czeka na swoją kolej'); assert.strictEqual(Atomics.load(L, 1), 1, 'znak: gracz czeka')
+      Atomics.store(L, 0, 0) // tamten skończył
+      await sleep(700)
+      assert.deepStrictEqual(done, ['chat']); assert.strictEqual(Atomics.load(L, 0), 0, 'blokada zwolniona')
+      const sent = []; TH.team.remoteTell = (n, t) => { sent.push([n, t]); return true }
+      const r = U.runAs(ctx, () => th.tell({ bot: 'Roj_3', text: 'zbierz 16 drewna' }))
+      assert(r.ok, JSON.stringify(r)); assert.deepStrictEqual(sent, [['Roj_3', 'zbierz 16 drewna']])
+    } finally { TH.team.remoteTell = null; TH.setShared(null); th.stop() }
   })
   await T('ustawienia bota: AI wspólne albo brak, „osobno” własne skrzynie i chodzenie swobodne', () => {
     const base = { bot: { username: 'Claude', owner: 'Piotrek' }, server: { viewDistance: 12 }, ai: { provider: 'openai' }, behavior: {}, app: {}, team: {} }

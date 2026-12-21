@@ -649,6 +649,7 @@ function reportProgress (c, stage) {
 function ownSpot (c) {
   const me = c.world.base() || c.bot.entity.position.floored()
   const others = c.world.buildings().filter(b => b.min && !c.myHouse(b)).map(b => U.v([(b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2]))
+    .concat(KU.sites(c.bot.username).map(s => U.v([(s.x0 + s.x1) / 2, me.y, (s.z0 + s.z1) / 2]))) // 3.6.1: i miejsca zarezerwowane przez inne boty
   let p = me.clone()
   for (let i = 0; i < 4; i++) {
     const near = others.filter(o => Math.hypot(o.x - p.x, o.z - p.z) < 32)
@@ -739,6 +740,8 @@ function onDeath (c, lastCarried) {
   const lh = c.combat.lastHurt && c.combat.lastHurt()
   c.deathInfo = { pos: U.arr(bot.entity.position), t: Date.now(), items: inv, dimension: c.world.dim(), reason: lh && Date.now() - lh.t < 10000 ? 'zabity przez: ' + lh.by + (lh.via ? ' (' + lh.via + ')' : '') : '' }
   U.emit('bot_died', c.deathInfo)
+  // 3.6.1: śmierć nie od moba ani gracza (upadek, lawa, uduszenie) – to miejsce jest groźne także dla reszty drużyny
+  if (!(lh && Date.now() - lh.t < 10000) && KU.local.size > 1) KU.danger(bot.entity.position, 'smierc', bot.username)
   const killer = lh && Date.now() - lh.t < 10000 && bot.players[lh.by] && !U.isOwner(lh.by) ? lh.by : null
   if (killer) { const p = (c.combat.players || {})[killer]; c._askBack = { name: killer, t: Date.now(), oneHit: !p || p.hits <= 1 } }
   U.log('Zginąłem na ' + c.deathInfo.pos.join(' '))

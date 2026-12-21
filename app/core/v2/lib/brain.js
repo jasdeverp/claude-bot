@@ -349,6 +349,9 @@ function createBrain (ctx) {
     } else if (w.type === 'reflex') {
       const shot = /lawa|tonę|uciekam|creeper/.test(w.kind) && ctx.photo ? ctx.photo(w.kind) : null
       U.emit('reflex', { kind: w.kind, label: w.label, hp: Math.round(bot.health), pos: U.arr(bot.entity.position), job: B.top() ? B.top().label : null, photo: shot })
+      // 3.6.1: lawa, spadanie, tonięcie – miejsce zaznaczone dla całej drużyny (pozostałe boty je omijają)
+      const DK = { lawa: 'lawa', mlg: 'urwisko', 'tonę': 'woda' }[w.kind]
+      if (DK) { const KU = require('./kumple'); if (KU.local.size > 1) { KU.danger(bot.entity.position, DK, bot.username); U.log(`Uwaga dla drużyny: ${DK} przy ${U.fmt(bot.entity.position)} – omijamy.`) } }
       p = Promise.resolve().then(() => body(w.label, sig, () => w.run(sig)))
     } else p = routine(sig)
     cur.promise = p.then((res) => done(cur, res, null), (err) => done(cur, null, err))

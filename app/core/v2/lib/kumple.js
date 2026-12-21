@@ -31,6 +31,36 @@ K.claim = (key, by, ms = 120000) => { const c = { by: lc(by), until: Date.now() 
 K.release = (key, by) => { const c = K.claims.get(key); if (c && c.by === lc(by)) { K.claims.delete(key); share({ op: 'release', key, by: lc(by) }) } }
 K.claimedByOther = (key, me) => { const c = K.claims.get(key); if (!c) return false; if (c.until < Date.now()) { K.claims.delete(key); return false } return c.by !== lc(me) }
 
+// 3.6.1 MIEJSCA BUDOWY: bot, który zaczyna budowę, rezerwuje prostokąt (x0,z0 – x1,z1) na kilka godzin; inne boty
+// z drużyny (także z roju – zajęcia płyną między wątkami) nie zaczynają tam swojej budowy
+const SITE = 'miejsce:'
+K.claimSite = (x0, z0, x1, z1, by, ms = 6 * 3600000) => K.claim(SITE + [x0, z0, x1, z1].map(Math.floor).join(','), by, ms)
+K.sites = (me) => {
+  const now = Date.now(); const out = []
+  for (const [k, c] of K.claims) {
+    if (!k.startsWith(SITE)) continue
+    if (c.until < now) { K.claims.delete(k); continue }
+    if (me && c.by === lc(me)) continue
+    const [x0, z0, x1, z1] = k.slice(SITE.length).split(',').map(Number); out.push({ x0, z0, x1, z1, by: c.by })
+  }
+  return out
+}
+K.siteTaken = (x0, z0, x1, z1, me, gap = 4) => K.sites(me).some(s => x0 <= s.x1 + gap && x1 >= s.x0 - gap && z0 <= s.z1 + gap && z1 >= s.z0 - gap)
+
+// 3.6.1 ZAGROŻENIA: lawa, urwisko, miejsce śmierci – jeden bot zauważa, wszyscy z drużyny omijają (na pewien czas)
+const DANGER = 'zagrozenie:'
+K.danger = (pos, kind, by, ms = 30 * 60000) => K.claim(DANGER + [pos.x, pos.y, pos.z].map(Math.floor).join(',') + ',' + kind, by, ms)
+K.dangers = (near, r = 32) => {
+  const now = Date.now(); const out = []
+  for (const [k, c] of K.claims) {
+    if (!k.startsWith(DANGER)) continue
+    if (c.until < now) { K.claims.delete(k); continue }
+    const p = k.slice(DANGER.length).split(','); const d = { x: +p[0], y: +p[1], z: +p[2], kind: p[3], by: c.by }
+    if (!near || Math.abs(d.x - near.x) <= r && Math.abs(d.z - near.z) <= r && Math.abs(d.y - near.y) <= r) out.push(d)
+  }
+  return out
+}
+
 const HELLO_RE = /^\[Craftmate (\d+(?:\.\d+){1,2})\] boty? gracza (\S+): ([^–]+?) – cześć!$/
 K.hello = (owner, bots) => `[Craftmate ${K.version || '3.5'}] ${bots.length > 1 ? 'boty' : 'bot'} gracza ${owner}: ${bots.join(', ')} – cześć!`
 K.parseHello = (text) => {

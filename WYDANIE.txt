@@ -4,10 +4,26 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
-rodzaj: aktualizacja
-wersja: 3.6.0
+rodzaj: poprawka
+wersja: 3.6.1
 
-# Co nowego – Craftmate 3.6.0 „multibot test 1” (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.6.1 (kanał jasdeverp, autor: Jaś)
+- Wspólne budowanie: gdy główny skończy fundament domu, pomocnik stawia drugą połowę ścian i dachu (drzwi, meble
+  i sprawdzenie robi główny). Mały dom (mniej niż 30 bloków) buduje sam
+- Rezerwacja miejsca budowy: bot, który zaczyna dom, zajmuje to miejsce dla drużyny – inne boty (także z roju)
+  nie zaczną budować w tym samym miejscu ani tuż obok
+- Podział farmy i kopalni: przy „zrób pole” pomocnik zbiera nasiona i daje je głównemu, przy kopaniu schodów w dół
+  zbiera węgiel na pochodnie
+- Wspólne ostrzeżenia: lawa, urwisko, tonięcie i miejsce śmierci (bez winy moba) zaznaczone przez jednego bota –
+  pozostałe omijają je przy szukaniu drogi przez 30 minut
+- Jedno AI także w roju: boty w osobnych wątkach myślą po kolei (pytanie gracza najpierw), AI widzi całą drużynę
+  i może dać pracę botowi z innego wątku. Teren w roju dalej jest osobny dla każdego wątku (to cena osobnych wątków)
+- Plan do 4.0 (PLAN-4.0.md): wpis o multibocie z kanału jasdeverp
+- Poprawka (#98): pomocnicy przy budowie zbierają drewno z gatunku domu (wcześniej np. ciemny dąb na dom z dębu)
+- Poprawka (#99): ściółka z liści i kwiatki na ziemi (leaf_litter, wildflowers) nie zostawiają już dziur w podłodze
+  – bot najpierw je zbiera, potem stawia blok
+
+# Wcześniej – Craftmate 3.6.0 „multibot test 1” (kanał jasdeverp, autor: Jaś)
 - Pomocnicy na żądanie: w Drużynie botów wybierz „Na żądanie”. Taki bot nie siedzi w grze. Gdy główny dostaje dużą
   pracę (np. „zbierz 64 drewna”, „zdobądź 32 żelaza”, budowa domu), wchodzi tylu pomocników, ilu ma sens (do 10).
   Każdy robi swoją część, oddaje ją i po minucie bez pracy wychodzi. Nowy nie wchodzi, gdy aplikacja jest obciążona

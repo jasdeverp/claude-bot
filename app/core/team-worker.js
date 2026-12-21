@@ -17,6 +17,10 @@ const deliver = new Map() // id zadania → co oddać właścicielowi po skończ
 
 K.version = (codeInfo && codeInfo.version) || ''
 K.link((m) => post({ t: 'k', m })) // zajęcia drzew i rud idą do reszty roju
+// 3.6.1: jedno AI dla całej aplikacji – wspólna blokada myślenia i polecenia dla botów z innych wątków
+const TH = require('./thinker')
+TH.setShared(workerData.aiLock || null)
+TH.team.remoteTell = (to, text, asker) => { post({ t: 'tell', nick: to, text, asker }); return true }
 
 const runner = U.runAs(ctx, () => new BotRunner(() => cfg, { dataDir, devMode: false, codeInfo, extra: nick }))
 for (const ev of ['log', 'chat', 'msa', 'status']) runner.on(ev, (d) => post({ t: 'ev', ev, d }))

@@ -59,12 +59,16 @@ function maxExtra (t, mem = os.totalmem()) {
 }
 
 /** Bot w osobnym wątku, z tym samym wyglądem co BotRunner (metody i zdarzenia), żeby reszta drużyny go nie rozróżniała. */
+// 3.6.1: jedna „głowa” AI dla całej aplikacji – blokada wspólna dla głównego wątku i wątków roju (thinker.js)
+const AI_LOCK = new SharedArrayBuffer(12)
+require('./thinker').setShared(AI_LOCK)
+
 function workerRunner ({ nick, getCfg, dataDir, codeInfo }) {
   const { Worker } = require('worker_threads')
   const r = new EventEmitter()
   r.name = nick; r.state = 'offline'; r.wanted = false; r.bot = null; r.remote = true; r.botDir = null
   let st = { state: 'offline' }; let nextId = 1; const waits = new Map()
-  const w = new Worker(path.join(__dirname, 'team-worker.js'), { workerData: plain({ nick, cfg: getCfg(), dataDir, codeInfo }) })
+  const w = new Worker(path.join(__dirname, 'team-worker.js'), { workerData: Object.assign(plain({ nick, cfg: getCfg(), dataDir, codeInfo }), { aiLock: AI_LOCK }) })
   w.on('message', (m) => {
     if (m.t === 'ev') {
       if (m.ev === 'status') { st = m.d; r.state = m.d.state; r.wanted = m.d.state === 'online' || m.d.state === 'connecting'; r.bot = m.d.state === 'online' ? {} : null }
@@ -72,6 +76,7 @@ function workerRunner ({ nick, getCfg, dataDir, codeInfo }) {
     } else if (m.t === 'bus') r.emit('bus', m.ev)
     else if (m.t === 'k') { K.apply(m.m); r.emit('k', m.m) }
     else if (m.t === 'ready') r.botDir = m.botDir
+    else if (m.t === 'tell') r.emit('tell', m) // AI tego wątku daje pracę innemu botowi
     else if (m.t === 'res') { const f = waits.get(m.id); waits.delete(m.id); if (f) f(m) }
   })
   w.on('error', (e) => r.emit('log', 'wątek bota: ' + e.message))
@@ -121,6 +126,7 @@ function createTeam ({ S, main, makeRunner, send, stagger = 5000, dataDir = '', 
       m.command = (text, asker) => m.raw.command(text, asker)
       // zajęcie od jednego wątku → do pozostałych (główny już je przyjął w workerRunner)
       m.raw.on('k', (msg) => { for (const o of T.members.values()) if (o !== m && o.raw.remote) o.raw.k(msg) })
+      m.raw.on('tell', (x) => tellBot(x.nick, x.text, x.asker))
     } else {
       m.raw = U.runAs(ctx, () => makeRunner(getCfg, nick))
       // 3.6: wspólna wiedza – ten sam świat co główny → pamięć świata głównego (teren, budowle, skrzynie, szlaki)
@@ -217,9 +223,19 @@ function createTeam ({ S, main, makeRunner, send, stagger = 5000, dataDir = '', 
         ? { kind: 'collect', args: { count: share, species: a.species }, deliver: { item: 'LOG', what: 'drewno' } }
         : { kind: 'gather', args: { item: a.item, count: share, what: a.what }, deliver: { item: a.item, what: a.what || a.item } } }
     }
-    if (ev.kind === 'build' && !a.fix) {
-      // budowa: główny buduje, dwóch pomocników donosi mu drewno
-      return { want: 2, count: null, make: () => ({ kind: 'collect', args: { count: 24 }, deliver: { item: 'LOG', what: 'drewno', to: mainNick() } }) }
+    if (ev.kind === 'build' && !a.fix && !a.part) {
+      // budowa: główny buduje, dwóch pomocników donosi mu drewno (a gdy fundament gotowy – jeden stawia drugą połowę)
+      // 3.6.1: drewno z tego gatunku, z którego jest dom (ciemny dąb na dębowy dom był bezużyteczny)
+      const sp = /^[a-z_]+$/.test(a.wood || '') ? a.wood : undefined
+      return { want: 2, count: null, make: () => ({ kind: 'collect', args: { count: 24, species: sp }, deliver: { item: 'LOG', what: 'drewno', to: mainNick() } }) }
+    }
+    // 3.6.1: farma – pomocnik zbiera nasiona (z trawy) i daje je głównemu, który zakłada pole
+    if (ev.kind === 'farm' && !a.harvest) {
+      return { want: 1, count: null, make: () => ({ kind: 'gather', args: { item: 'wheat_seeds', count: 12, what: 'nasiona' }, deliver: { item: 'wheat_seeds', what: 'nasiona', to: mainNick() } }) }
+    }
+    // 3.6.1: kopalnia (schody w dół) – pomocnik zbiera węgiel na pochodnie dla głównego
+    if (ev.kind === 'stairs') {
+      return { want: 1, count: null, make: () => ({ kind: 'gather', args: { item: 'coal', count: 8, what: 'węgiel' }, deliver: { item: 'coal', what: 'węgiel', to: mainNick() } }) }
     }
     return null
   }
@@ -244,9 +260,28 @@ function createTeam ({ S, main, makeRunner, send, stagger = 5000, dataDir = '', 
     U.log(`Wołam pomocnika ${m.nick} do pracy.`)
     return m
   }
+  // 3.6.1: polecenie od AI dla bota w innym wątku (albo z wątku roju dla głównego / innego bota)
+  function tellBot (nick, text, asker) {
+    if (lc(nick) === lc(mainNick())) { const c = main.c; if (!c || !c.commands) return false; try { c._asker = asker; c.commands.handle(text) } finally { c._asker = null } return true }
+    const m = T.member(nick); if (!m || !online(m)) return false
+    m.command(text, asker); return true
+  }
+  require('./thinker').team.remoteTell = (nick, text, asker) => { const m = T.member(nick); return lc(nick) === lc(mainNick()) || (m && m.raw.remote) ? tellBot(nick, text, asker) : false }
+  // 3.6.1 WSPÓLNA BUDOWA: główny skończył fundament – jeden pomocnik (w tym samym wątku: zna tę budowę) stawia drugą
+  // połowę ścian i dachu. Rój (osobne wątki, osobna pamięć) dalej tylko donosi drewno.
+  function coBuild (ev) {
+    if (!(ev.left >= 30)) return
+    const can = (m) => !m.raw.remote && m.raw.sharedStore
+    let m = helpers().find(x => can(x) && !busy(x))
+    if (!m) { const c = callIn(); if (c && can(c)) m = c }
+    if (!m) return
+    give(m, { kind: 'build', args: { plan: ev.plan, id: ev.id, wood: ev.wood, part: true } }, ev.for)
+    U.log(`${m.nick} stawia drugą połowę domu.`)
+  }
   // zdarzenia głównego (ten moduł powstaje w jego kontekście, więc U.bus to jego szyna)
   U.bus.on('event', (ev) => {
     try {
+      if (ev.type === 'build_ready') return coBuild(ev)
       // duża praca na polecenie (nie własny pomysł bota) → pomocnicy biorą części i przynoszą je
       if (ev.type === 'job_added' && ev.by !== 'bot' && ev.args) { // by 'bot-local' = polecenie gracza na czacie
         const sp = split(ev); if (!sp) return
@@ -351,7 +386,7 @@ function createTeam ({ S, main, makeRunner, send, stagger = 5000, dataDir = '', 
   T.summary = () => ({ bots: [...T.members.values()].map(m => T.status[lc(m.nick)] || { nick: m.nick, state: m.raw.state }), friends: K.friendList(), limits: T.limits() })
   T.onSuspend = () => { for (const m of T.members.values()) m.call('onSuspend') }
   T.onResume = () => { for (const m of T.members.values()) m.call('onResume') }
-  T.dispose = () => { clearInterval(idleTimer); clearInterval(lagTimer); lagH.disable(); for (const k of [...T.members.keys()]) remove(k); K.setLocal([]); K.link(null); K.seen.clear(); K.leaderPos = () => null }
+  T.dispose = () => { clearInterval(idleTimer); clearInterval(lagTimer); lagH.disable(); for (const k of [...T.members.keys()]) remove(k); K.setLocal([]); K.link(null); require('./thinker').team.remoteTell = null; K.seen.clear(); K.leaderPos = () => null }
   // przełączenie drużyna ↔ rój: boty muszą powstać od nowa (w tym samym wątku albo w osobnych)
   let wasSwarm = swarm()
   const resync = T.sync

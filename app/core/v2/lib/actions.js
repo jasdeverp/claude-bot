@@ -8,6 +8,7 @@ const { Vec3 } = U
 const { goals } = require('mineflayer-pathfinder')
 
 const AIR_RE = /^(air|cave_air|void_air)$/
+const COVER_RE = /^(leaf_litter|pink_petals|wildflowers)$/
 const REPLACEABLE_RE = /^(air|cave_air|void_air|water|lava|short_grass|tall_grass|fern|large_fern|snow|dead_bush|vine|seagrass|tall_seagrass|fire|structure_void|light|bush|short_dry_grass|tall_dry_grass)$/
 const FOOD_RE = /^(cooked_\w+|bread|baked_potato|golden_carrot|apple|carrot|pumpkin_pie|mushroom_stew|beetroot_soup|rabbit_stew|sweet_berries|melon_slice|cookie|dried_kelp|potato|beetroot|golden_apple|enchanted_golden_apple|beef|porkchop|mutton|chicken|rabbit|cod|salmon|glow_berries)$/
 const BAD_FOOD_RE = /^(rotten_flesh|spider_eye|poisonous_potato|pufferfish|suspicious_stew|chorus_fruit|chicken)$/
@@ -507,6 +508,9 @@ function createActions (ctx) {
     // 3.4.1 (#63): ten sam blok – dokładnie (stone ≠ stone_bricks, glass ≠ glass_pane), albo jego wersja naścienna / redstone_wire
     const base = it.name.replace(/_(item)$/, '')
     const same = (n) => n === base || n === base + '_wire' || n === base.replace(/(^|_)(torch|sign|hanging_sign|banner|head|skull|coral_fan)$/, '$1wall_$2')
+    // 3.6.1: ściółka i kwiatki na ziemi (26.x: leaf_litter, wildflowers) – zbieram jednym uderzeniem i stawiam blok;
+    // wcześniej „miejsce zajęte przez leaf_litter” zostawiało dziury w podłodze domu w lesie
+    if (COVER_RE.test(cur.name)) { const r = await A.dig(sig, { pos: U.arr(p) }, job); if (!r.ok) return fail('miejsce zajęte przez ' + cur.name + ' (' + r.why + ')'); cur = bot.blockAt(p) || cur }
     if (!REPLACEABLE_RE.test(cur.name)) return cur.name === it.name || same(cur.name) ? { ok: true, already: true } : fail('miejsce zajęte przez ' + cur.name)
     // podparcie: przy bloku ze stanem najpierw ta strona, która daje właściwą połówkę (dół → klik w blok pod spodem,
     // góra → w blok nad), potem boki (połówkę wybiera wtedy wysokość kliknięcia)
