@@ -23,7 +23,7 @@ class FakeRunner extends EventEmitter {
     U.init(path.join(tmp, 'most'), { botdir: path.join(tmp, 'most', 'boty', nick) }); U.setOwner(getCfg().bot.owner)
     const added = this.added = []
     this.c = { bot: { entity: { position: new Vec3(400, 64, 400) } }, ownerPos: () => ({ pos: new Vec3(0, 64, 0) }), ownerName: () => 'Piotrek',
-      brain: { has: (f) => added.some(f), add: (kind, args, meta) => { const j = { id: added.length + 1, kind, args, meta, ctx: U.botId() }; added.push(j); return j } }, commands: { handle: (t) => { this.calls.push(['cmd', t, U.botId()]); return { handled: true } } } }
+      brain: { jobs: () => [], has: (f) => added.some(f), add: (kind, args, meta) => { const j = { id: added.length + 1, kind, args, meta, ctx: U.botId() }; added.push(j); return j } }, commands: { handle: (t) => { this.calls.push(['cmd', t, U.botId()]); return { handled: true } } } }
   }
   start () { this.calls.push(['start', U.botId(), U.LOGF, this.lanWorld]); this.wanted = true; this.state = 'online'; this.bot = { username: this.nick } }
   stop (why) { this.calls.push(['stop', why]); this.wanted = false; this.state = 'offline'; this.bot = null }

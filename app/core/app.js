@@ -25,12 +25,12 @@ function setup (env) {
   // stan drużyny jedzie razem ze stanem głównego bota (nowe zdarzenie wymagałoby nowej powłoki aplikacji)
   const sendStatus = (s) => send('status', Object.assign(s || runner.status(), { code: info(), team: team ? team.summary() : null }))
   let team = null
-  team = require('./team').createTeam({ S, main: runner, send: (ev, d) => ev === 'bots' ? sendStatus() : send(ev, d), makeRunner: (getCfg, nick) => new BotRunner(getCfg, { dataDir: env.dataDir, devMode: false, codeInfo: env.codeInfo, extra: nick }) })
+  team = require('./team').createTeam({ S, main: runner, send: (ev, d) => ev === 'bots' ? sendStatus() : send(ev, d), dataDir: env.dataDir, codeInfo: env.codeInfo, makeRunner: (getCfg, nick) => new BotRunner(getCfg, { dataDir: env.dataDir, devMode: false, codeInfo: env.codeInfo, extra: nick }) })
   const allRunners = () => team.runners()
-  // numer instalacji aplikacji (claudeShell) – rośnie tylko, gdy aktualizacja wymaga zainstalowania aplikacji od nowa
+  // numer instalacji aplikacji (craftmateShell; starsze paczki: stara nazwa klucza) – rośnie tylko, gdy aktualizacja wymaga zainstalowania aplikacji od nowa
   const shellPkg = (() => { try { return require.main.require('./shell/code').PKG } catch (e) { return {} } })()
   // wersja aplikacji = wersja pełnej instalacji (biblioteki + powłoka), kod może być nowszy z poprawki
-  const info = () => Object.assign({}, env.codeInfo, { appNo: shellPkg.claudeShell || 1, appVersion: shellPkg.version || '', fullUpdate: !!(env.updates && env.updates.full) })
+  const info = () => Object.assign({}, env.codeInfo, { appNo: shellPkg.craftmateShell || shellPkg.claudeShell || 1, appVersion: shellPkg.version || '', fullUpdate: !!(env.updates && env.updates.full) })
   // 3.4.0 (#22): Mac nie usypia się z bezczynności, gdy bot gra (ekran może zgasnąć); sen i wybudzenie → sterownik
   const E = (() => { try { return require('electron') } catch (e) { return {} } })()
   let awake = null
@@ -48,7 +48,9 @@ function setup (env) {
   runner.on('msa', (m) => send('msa', m))
   runner.on('log', (l) => send('log', l))
   runner.on('reload', () => env.reloadCode('nowa wersja rdzenia'))
-  if (S().app.autoJoin) runner.setAuto(true)
+  // 3.6.4: bot nie wchodzi do gry, dopóki regulamin i polityka prywatności nie są zaakceptowane w oknie
+  const legalOk = () => !!(S().legal && S().legal.accepted)
+  if (S().app.autoJoin && legalOk()) runner.setAuto(true)
   // podgląd „co widzi AI” (zmiana portu albo wyłączenie działa od razu po zapisie)
   let viewPort = 0; let stopWeb = () => {}
   const startWeb = () => {
@@ -58,7 +60,7 @@ function setup (env) {
     viewPort = want; stopWeb = want ? bridge.web(runner, require('./v2/lib/util'), { port: want }) : () => {}
   }
   startWeb()
-  if (env.resume) runner.start()
+  if (env.resume && legalOk()) runner.start()
 
   handle('settings:get', () => S())
   handle('settings:save', (e, s) => {
@@ -71,14 +73,14 @@ function setup (env) {
     runner._prepare()
     runner.applyView()
     if (idle() !== idleBefore) runner.flags.idleWork = idle() // 3.4.1 (#71): od razu, bez ponownego łączenia
-    runner.setAuto(!!S().app.autoJoin)
+    runner.setAuto(!!S().app.autoJoin && legalOk())
     team.sync()
     if (devBefore !== !!S().app.devMode) setTimeout(() => env.setDevMode(!!S().app.devMode), 200)
     startWeb()
     return { ok: true, restart: runner.state === 'online' && before !== conn(S()) }
   })
   handle('bot:status', () => ({ ...runner.status(), code: info(), team: team.summary() }))
-  handle('bot:start', () => { runner.start(); return true })
+  handle('bot:start', () => { if (!legalOk()) return false; runner.start(); return true })
   handle('bot:stop', () => { runner.stop(); return true })
   handle('bot:restart', () => { runner.restart(); return true })
   handle('bot:say', (e, text) => { runner.say(String(text).slice(0, 240)); return true })
@@ -130,6 +132,7 @@ function setup (env) {
       return { ok: true, path: file, name: path.basename(file) }
     } catch (e) { return { ok: false, error: e.message } }
   })
+  handle('app:quit', () => { setTimeout(() => app.quit(), 50); return true }) // 3.6.4: „Nie akceptuję” przy regulaminie
   handle('team:status', () => team.summary())
   handle('team:say', (e, nick, text) => { team.say(String(nick), String(text)); return true })
   handle('app:openUrl', (e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return true })
@@ -145,12 +148,15 @@ function setup (env) {
   handle('dev:open', () => shell.openPath(env.devDir()))
   handle('view:open', () => { if (viewPort) shell.openExternal(`http://localhost:${viewPort}`); return !!viewPort })
 
-  // AKTUALIZACJE SAME: po starcie i co 30 minut. (W powłoce sprawdzanie przy starcie szło, zanim aplikacja
-  // znała swoją wersję, i po cichu się wywalało – dlatego robi to kod, który sam się aktualizuje poprawką.)
+  // AKTUALIZACJE (3.6.7): w trakcie działania NIC się samo nie instaluje – tylko sprawdzamy i mówimy, że jest nowa
+  // wersja. Instaluje się przy następnym uruchomieniu aplikacji (powłoka: updates.startup) albo po kliknięciu.
+  // Wcześniej poprawka wchodziła w locie co 30 minut, bez kliknięcia i bez restartu – Piotrek 644381 tego nie chce.
+  let told = ''
   async function autoUpdate () {
     if (!S().app.autoUpdate || env.codeInfo.kind === 'dev' || !env.updates) return
     const r = await env.updates.check()
-    if (r && r.patch) { const a = await env.updates.apply(); if (!a.ok) send('update', { error: 'Aktualizacja: ' + a.error }) } else if (r && r.full) send('update', r)
+    const v = r && (r.patch || r.full) ? String(r.version || '') : ''
+    if (v && v !== told) { told = v; send('update', { later: true, version: r.version, full: !!r.full }) }
   }
   // Ollama uruchomiona przez nas zamyka się razem z aplikacją
   const quitOllama = () => models.stopOllama(); app.on('will-quit', quitOllama)

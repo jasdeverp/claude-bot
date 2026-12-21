@@ -83,7 +83,7 @@ class BotRunner extends EventEmitter {
   constructor (getCfg, opts = {}) {
     super()
     this.getCfg = getCfg
-    this.dataDir = opts.dataDir || process.env.CLAUDE_BOT_DATA || path.join(__dirname, 'data')
+    this.dataDir = opts.dataDir || process.env.CRAFTMATE_DATA || process.env.CLAUDE_BOT_DATA /* powłoka sprzed 3.5 przy aktualizacji poprawką */ || path.join(__dirname, 'data')
     this.devMode = !!opts.devMode
     this._ping = pingServer // test podmienia
     this.codeInfo = opts.codeInfo || null // wersja i skąd kod (paczka / poprawka / tryb dewelopera)
@@ -111,6 +111,11 @@ class BotRunner extends EventEmitter {
     const cfg = this.getCfg()
     const bdir = bridge.ensure(cfg.ai)
     const key = worldKey(cfg.server, cfg.server.lan ? this.lanWorld : null)
+    // 3.6: dodatkowy bot ze „wspólnym AI” – znacznik dla Claude'a z aplikacji (cb.py czyta wtedy też jego zdarzenia)
+    if (this.extra) {
+      const mark = path.join(bdir, 'boty', this.extra, 'wspolne-ai')
+      try { if (cfg.ai.enabled !== false) { fs.mkdirSync(path.dirname(mark), { recursive: true }); fs.writeFileSync(mark, '1') } else fs.rmSync(mark, { force: true }) } catch (e) {}
+    }
     // 3.4.1 (#46): świat rozpoznany pod starym adresem – adres się nie zmienił, więc zostajemy przy jego pamięci
     if (this.store && (this._worldKey === key || this._adoptedFrom === key)) return
     if (this.store) this.store.stop()
@@ -441,6 +446,8 @@ class BotRunner extends EventEmitter {
 
     bot.once('spawn', () => {
       try { this._onSpawn(bot) } catch (e) { U.log('start: ' + (e.stack || e.message)) }
+      // 3.6.7: skin AI (albo wgrany plik) na koncie bota Microsoft – Ustawienia → Bot → Skin
+      require('./skin').apply({ cfg: this.getCfg(), client: bot._client, dataDir: this.dataDir }).then((m) => { if (m) U.log(m) }, (e) => U.log('Skin: ' + e.message))
       this.applyView() // zasięg serwera już znany
     })
     bot.on('playerLeft', (p) => {
@@ -464,9 +471,10 @@ class BotRunner extends EventEmitter {
       const fix = kickRemedy(text)
       if (fix) {
         this.lastKick.fix = fix.say
-        U.log('Co robię: ' + fix.say)
         if (fix.stop) { this.wanted = false; if (this.auto) this._hold = true }
-        if (fix.antiIdle) this._antiIdle = true
+        // 3.5: ruszanie się przeciw wyrzucaniu za bezczynność tylko na życzenie (Bot → Zachowanie) – to obchodzi zasady serwera
+        if (fix.antiIdle) { if ((cfg.behavior || {}).antiIdle === true) this._antiIdle = true; else this.lastKick.fix = 'wracam; ruszanie się przeciw wyrzucaniu za bezczynność włączysz w ustawieniach (jeśli serwer pozwala)' }
+        U.log('Co robię: ' + this.lastKick.fix)
         if (fix.slowChat && this.c) this.c.chat.onKick('chat_validation')
       }
       if (/verify|authenticat|premium|Failed to log in/i.test(text) && !microsoft) U.log(cfg.server.lan ? 'Świat LAN wpuszcza tylko konta Minecraft (online-mode). Bot potrzebuje „Konta bota: Microsoft” albo w grze moda, który otwiera LAN bez weryfikacji kont.' : 'Ten serwer wymaga konta Minecraft. Ustaw „Konto bota: Microsoft” (bot potrzebuje własnego, kupionego konta).')
@@ -530,7 +538,7 @@ class BotRunner extends EventEmitter {
     if (migrated.length) U.log('Przeniesiona stara pamięć: ' + migrated.join(', '))
     const CFG = { username: cfg.bot.username, leashFar: cfg.behavior.leashFar || 100, leashNear: cfg.behavior.leashNear || 60 }
     this.flags.idleWork = cfg.behavior.idleWork !== false // 3.4.1 (#71): także z powrotem na „tak” (wcześniej tylko wyłączało)
-    const c = require('./v2/lib/core').createCore(bot, this.store, { CFG, flags: this.flags, settings: this.getCfg, exit: (code) => this._exit(code), devMode: this.devMode })
+    const c = require('./v2/lib/core').createCore(bot, this.store, { sharedStore: this.sharedStore ? this.sharedStore(this._worldKey) : null, CFG, flags: this.flags, settings: this.getCfg, exit: (code) => this._exit(code), devMode: this.devMode })
     c.appVersion = this.codeInfo ? this.codeInfo.version + (this.codeInfo.kind === 'patch' ? ' (poprawka)' : this.codeInfo.kind === 'dev' ? ' (tryb dewelopera)' : '') : null
     this.c = c
     this.thinker = new Thinker(c, U, this.getCfg)

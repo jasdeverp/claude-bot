@@ -4,6 +4,7 @@
 //  • szept /msg do bota,
 //  • właściciel bez imienia, gdy włączona „rozmowa tak o” (domyślnie tak, jak w LAN-ie z jednym graczem).
 'use strict'
+const U = require('./util')
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const GREETING = /^(hej|hey|ej|siema|elo|yo|czesc|halo|sluchaj|prosze)\b[\s,!.:-]*/i
@@ -53,7 +54,7 @@ function address (username, message, s) {
   // bez imienia: w drużynie tylko główny bot (pomocnicy czekają na swoje imię albo „wszyscy”)
   if (isOwner && s.noPrefixOwner !== false && (!team || team.leader)) return { forMe: true, text: String(message).trim(), isOwner, how: 'właściciel' }
   // „tak/nie” na pytanie bota – każdy, kto może wydawać polecenia (w drużynie: główny albo ten, kto właśnie pyta)
-  if (/^(tak|nie|na pewno|anuluj|potwierdzam|jednak nie)[.!]*$/i.test(String(message).trim()) && (!team || team.leader || team.asking)) return { forMe: true, text: String(message).trim(), isOwner, how: 'odpowiedź' }
+  if (U.yesNo(message) && (!team || team.leader || team.asking)) return { forMe: true, text: String(message).trim(), isOwner, how: 'odpowiedź' }
   return { forMe: false, why: 'nie do mnie' }
 }
 

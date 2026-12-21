@@ -21,13 +21,6 @@ gh auth setup-git >/dev/null 2>&1 || true
 JA="$(gh api user -q .login)"
 WLASCICIEL="${REPO%%/*}"
 
-# zmiana nazwy projektu (3.2.1): repozytorium „claude-bot” → „craftmate” – robi to sam właściciel, raz.
-# GitHub zostawia przekierowanie, więc starsze aplikacje dalej znajdą aktualizacje.
-if [ "$JA" = "$WLASCICIEL" ] && ! gh repo view "$REPO" >/dev/null 2>&1 && gh repo view "$WLASCICIEL/claude-bot" >/dev/null 2>&1; then
-  echo "→ Zmieniam nazwę repozytorium na GitHubie: claude-bot → ${REPO#*/}"
-  gh repo rename "${REPO#*/}" -R "$WLASCICIEL/claude-bot" --yes
-fi
-
 RODZAJ="$(grep -m1 -i '^rodzaj:' WYDANIE.txt 2>/dev/null | sed 's/.*: *//' | tr -d '\r ')"
 KANAL="$(grep -m1 -iE '^kana(l|ł):' WYDANIE.txt 2>/dev/null | sed 's/.*: *//' | tr -d '\r ' | tr 'A-Z' 'a-z')"
 case "$KANAL" in ""|main|glowny|główny) KANAL="" ;; esac
@@ -108,6 +101,11 @@ PRZED="$(git rev-parse -q --verify "origin/$GALAZ" || true)"
 git add -A
 if git diff --cached --quiet; then echo "→ Brak zmian w kodzie względem GitHuba."
 else git commit -q -m "Craftmate $WERSJA"; fi   # błąd zapisu = koniec z komunikatem gita (nie „brak zmian”)
+# 3.6: strona Craftmate (GitHub Pages) – włącza ją raz właściciel; potem buduje ją sama akcja „Strona”
+if [ "$JA" = "$WLASCICIEL" ] && [ "$GALAZ" = "main" ] && ! gh api "repos/$REPO/pages" >/dev/null 2>&1; then
+  if gh api -X POST "repos/$REPO/pages" -f build_type=workflow >/dev/null 2>&1; then echo "→ Włączona strona Craftmate (GitHub Pages)"
+  else echo "→ Nie udało się włączyć strony – na GitHubie: Settings → Pages → Source: GitHub Actions"; fi
+fi
 wyslij -u origin "HEAD:refs/heads/$GALAZ"
 
 # nic nowego nie poszło (ten sam kod, np. po usunięciu wydania) → uruchom budowanie ręcznie
@@ -121,4 +119,5 @@ echo ""
 echo "✓ Wysłane: Craftmate $WERSJA (gałąź $GALAZ)"
 echo "  Budowanie trwa ok. 5–10 minut: $URL/actions"
 echo "  Potem wydanie będzie tu: $URL/releases"
+[ "$GALAZ" = "main" ] && echo "  Strona: https://${WLASCICIEL}.github.io/${REPO#*/}/"
 open "$URL/actions"

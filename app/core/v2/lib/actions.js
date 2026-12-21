@@ -8,6 +8,7 @@ const { Vec3 } = U
 const { goals } = require('mineflayer-pathfinder')
 
 const AIR_RE = /^(air|cave_air|void_air)$/
+const COVER_RE = /^(leaf_litter|pink_petals|wildflowers)$/
 const REPLACEABLE_RE = /^(air|cave_air|void_air|water|lava|short_grass|tall_grass|fern|large_fern|snow|dead_bush|vine|seagrass|tall_seagrass|fire|structure_void|light|bush|short_dry_grass|tall_dry_grass)$/
 const FOOD_RE = /^(cooked_\w+|bread|baked_potato|golden_carrot|apple|carrot|pumpkin_pie|mushroom_stew|beetroot_soup|rabbit_stew|sweet_berries|melon_slice|cookie|dried_kelp|potato|beetroot|golden_apple|enchanted_golden_apple|beef|porkchop|mutton|chicken|rabbit|cod|salmon|glow_berries)$/
 const BAD_FOOD_RE = /^(rotten_flesh|spider_eye|poisonous_potato|pufferfish|suspicious_stew|chorus_fruit|chicken)$/
@@ -507,6 +508,9 @@ function createActions (ctx) {
     // 3.4.1 (#63): ten sam blok – dokładnie (stone ≠ stone_bricks, glass ≠ glass_pane), albo jego wersja naścienna / redstone_wire
     const base = it.name.replace(/_(item)$/, '')
     const same = (n) => n === base || n === base + '_wire' || n === base.replace(/(^|_)(torch|sign|hanging_sign|banner|head|skull|coral_fan)$/, '$1wall_$2')
+    // 3.6.1: ściółka i kwiatki na ziemi (26.x: leaf_litter, wildflowers) – zbieram jednym uderzeniem i stawiam blok;
+    // wcześniej „miejsce zajęte przez leaf_litter” zostawiało dziury w podłodze domu w lesie
+    if (COVER_RE.test(cur.name)) { const r = await A.dig(sig, { pos: U.arr(p) }, job); if (!r.ok) return fail('miejsce zajęte przez ' + cur.name + ' (' + r.why + ')'); cur = bot.blockAt(p) || cur }
     if (!REPLACEABLE_RE.test(cur.name)) return cur.name === it.name || same(cur.name) ? { ok: true, already: true } : fail('miejsce zajęte przez ' + cur.name)
     // podparcie: przy bloku ze stanem najpierw ta strona, która daje właściwą połówkę (dół → klik w blok pod spodem,
     // góra → w blok nad), potem boki (połówkę wybiera wtedy wysokość kliknięcia)
@@ -788,7 +792,8 @@ function createActions (ctx) {
     if (bot.recipesAll(it.id, null, true).length) {
       const r = await A.craft(sig, { item: a.item, count: want - A.count(a.item), _chain: chain }, job)
       if (r.ok || A.count(a.item) >= want) return { ok: true }
-      if (r.loop) return r
+      // 3.6: przepis w kółko (raw_iron ↔ raw_iron_block, diament ↔ blok diamentów…) – gdy da się to wykopać, kopiemy rudę
+      if (r.loop && !(DROPS[it.id] || []).some(b => !BUILT_RE.test(b.name))) return r
       if (!(DROPS[it.id] || []).length) return r
     }
     // tylko bloki naturalne (nie rozbiera desek, szkła, wełny, skrzyń itd. – to czyjeś budowle)
@@ -807,11 +812,12 @@ function createActions (ctx) {
         U.check(sig)
         if (distance > 48) step(`szukam ${a.item} do ${distance} bloków`)
         b = bot.findBlocks({ matching: sources, maxDistance: distance, count: 64 }).map(p => bot.blockAt(p))
-          .find(x => x && !failed.has(U.key(x.position)) && policy.canBreak(x.position, job, x.name).ok && !world.isProtected(x.position, x.name) && (fast || !world.keepPretty || !world.keepPretty(x.position, x.name)))
+          .find(x => x && !failed.has(U.key(x.position)) && !KU.claimedByOther(U.key(x.position), bot.username) && policy.canBreak(x.position, job, x.name).ok && !world.isProtected(x.position, x.name) && (fast || !world.keepPretty || !world.keepPretty(x.position, x.name)))
         if (b) break
       }
       if (!b) return fail(`brakuje ${want - A.count(a.item)}× ${a.item} i nie widzę w pobliżu, skąd go wziąć`)
       step(`zdobywam ${a.item} (${A.count(a.item)}/${want})`)
+      KU.claim(U.key(b.position), bot.username, 60000) // 3.6: drugi bot z drużyny nie kopie tego samego bloku
       const r = await A.dig(sig, { pos: U.arr(b.position), _chain: sub }, job)
       if (!r.ok && (r.loop || r.needTool)) return r
       if (!r.ok) { failed.add(U.key(b.position)); if (failed.size >= 3) return fail(`nie dochodzę do ${a.item} (3 miejsca) – ` + r.why) }
@@ -1018,8 +1024,9 @@ function createActions (ctx) {
     const m = A.matcher(a.item); let left = a.count || 9999; let n = 0
     // 3.5: celuje w nogi gracza (rzut „w oczy” leci łukiem i ląduje za graczem – nie podnosi go sam)
     // obrót dociera do serwera z najbliższym ruchem (co 50 ms) – rzut od razu poleciałby w starą stronę
-    if (a.toOwner && ctx.ownerEntity()) { await bot.lookAt(ctx.ownerEntity().position.offset(0, 0.2, 0), true); await U.sleep(200) }
-    const before = a.toOwner ? new Set(Object.values(bot.entities).filter(e => e.name === 'item').map(e => e.id)) : null
+    const aim = a.toEntity || (a.toOwner && ctx.ownerEntity())
+    if (aim) { await bot.lookAt(aim.position.offset(0, 0.2, 0), true); await U.sleep(200) }
+    const before = aim ? new Set(Object.values(bot.entities).filter(e => e.name === 'item').map(e => e.id)) : null
     for (const it of items().filter(i => m(i.name))) { if (left <= 0) break; const k = Math.min(left, it.count); await bot.toss(it.type, null, k); left -= k; n += k }
     // 3.5: rzeczy oddane graczowi – nie podnosić ich z powrotem przy zbieraniu z ziemi (5 min)
     const ids = []

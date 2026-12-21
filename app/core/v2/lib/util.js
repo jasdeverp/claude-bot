@@ -24,6 +24,7 @@ U.runAs = (ctx, fn) => ALS.run(ctx, fn)
 /** Funkcja, która zawsze wykona się w kontekście bota, który ją utworzył (np. wywołanie od innego bota z drużyny). */
 U.bindToBot = (fn) => AsyncResource.bind(fn)
 U.botId = () => cur().id
+U.currentContext = () => ALS.getStore() || null // 3.6: kontekst bota (null = główny) – np. żeby wspólne AI wróciło do niego
 Object.defineProperty(U, 'bus', { get: () => cur().bus, enumerable: true }) // zdarzenia w procesie (aplikacja, „myśliciel”)
 for (const k of ['BRIDGE', 'BOTDIR', 'INBOX', 'OUTBOX', 'EVENTS', 'STATUS', 'LOGF', 'MEM']) {
   Object.defineProperty(U, k, { get: () => cur().P[k], set: (v) => { cur().P[k] = v }, enumerable: true })
@@ -146,6 +147,24 @@ U.timeout = (p, ms, why) => {
     timer = setTimeout(() => reject(new Error(why || 'za długo')), ms)
   })
   return Promise.race([p, limit]).finally(() => clearTimeout(timer))
+}
+
+// 3.5 TAK / NIE: jedno miejsce dla wszystkich pytań bota (zadania „na pewno?”, pytania AI, zwrot rzeczy).
+// Wcześniej każde miejsce miało własne wyrażenie i „ok”, „jasne”, „spoko”, „tak!!”, „tak 👍”, „tak, dawaj” nie działały.
+// Zwraca 'yes' | 'no' | null. „nie ma sprawy / problemu” = tak; samo „no” (po polsku „no, tak”) = tak, „no nie” = nie.
+const YES_WORDS = '(tak|ta|jasne|pewnie|pewka|ok|okej|okey|oki|okk|dobra|dobrze|spoko|git|zgoda|potwierdzam|na pewno|mo[żz]e by[ćc]|jak najbardziej|oczywi[śs]cie|yes|yep|yeah|sure|ja|s[íi]|no|no tak|tak tak)'
+const NO_WORDS = '(nie|no nie|nope|nah|anuluj|jednak nie|lepiej nie|nie r[óo]b|nie trzeba|nie dzi[ęe]ki|nie chc[ęe]|odpu[śs][ćc]|zostaw|no way|nein|non)'
+const YES_RE = new RegExp('^' + YES_WORDS + '(?![\\p{L}\\d])', 'iu')
+const NO_RE = new RegExp('^' + NO_WORDS + '(?![\\p{L}\\d])', 'iu')
+U.yesNo = (text) => {
+  const t = String(text || '').toLowerCase().replace(/[\p{Extended_Pictographic}\uFE0F]/gu, ' ').replace(/[.!?,;:…"'„”]+/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!t || t.split(' ').length > 6) return null // dłuższe zdanie to nie odpowiedź „tak/nie”, tylko polecenie albo rozmowa
+  if (/^nie ma (sprawy|problemu)|^czemu nie/.test(t)) return 'yes'
+  if (NO_RE.test(t)) return 'no'
+  if (YES_RE.test(t)) return 'yes'
+  // 3.6.1: „rób”, „zrób”, „dawaj”, „chcę” to „tak” tylko same (albo z „to/go/śmiało”) – „zrób kopalnię” to polecenie, nie odpowiedź
+  if (/^(r[óo]b|zr[óo]b|dawaj|chc[ęe])( (to|go|[śs]mia[łl]o|tak))?$/.test(t)) return 'yes'
+  return null
 }
 
 // odmiana i nazwy

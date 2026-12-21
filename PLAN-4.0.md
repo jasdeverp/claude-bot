@@ -15,9 +15,14 @@ Statusy: ✅ wydane · następna (potwierdzona) · plan (planowane – może si�
 | 3.3 | **Optymalizacja** (szczegóły w [PLAN-3.3.md](PLAN-3.3.md)): pomiary każdego modułu, jeden wspólny tick, szybsze szukanie bloków, rzadsze skany, cele liczbowe | ✅ |
 | 3.4 | **Poprawki** (kanał jasdeverp): zgłoszone błędy – czat i polecenia, kanał aktualizacji, „Zatrzymaj”, rozłączenia po uśpieniu Maca, drzwi, drzewa, jedzenie z bloków, kopanie rud | ✅ |
 | 3.5 | **Niezawodność i drużyna**: test na prawdziwym serwerze przy każdym wydaniu (GitHub Actions), „Zgłoś problem” (paczka: dziennik + zdarzenia + stan + zdjęcie, bez adresu serwera), **kilka botów w jednej aplikacji** (razem albo osobno, takie same albo osobne ustawienia) i współpraca z botami Craftmate innych graczy | ✅ |
-| 3.6 | **Windows** (instalator .exe, te same aktualizacje), potem Linux | następna |
-| 3.7 | **Instinct++**: mały własny model tylko do grania – douczony na dzienniku decyzji (udane próby), w ustawieniach „Pobierz dodatkowy model” (eksperymentalny); test A/B z Mindcraftem (MIT) | plan |
-| 4.0.0 | **Własny silnik** (fork Mineflayera, MIT, nazwa: Cubemind / Mindwalker – do wyboru): sami dodajemy nowe wersje Minecrafta (26.4+), bez czekania ~3 wersje na Mineflayera | cel |
+| 3.6 | **Strona Craftmate na GitHubie**: pobieranie zwykłymi plikami – main (zalecane), jasdeverp (nightly), wersja deweloperska; starsze wersje na GitHubie; regulamin i prywatność | ✅ |
+| 3.6.3 | **Rój**: do 20 botów w osobnych wątkach, kolejka wejść, limit wg pamięci · strona: wyglad.css + projektant + animacja botów | ✅ |
+| 3.6.0–3.6.1 jasdeverp | **Multibot** (kanał jasdeverp, Jaś): pomocnicy na żądanie (do 10 – wchodzą do dużej pracy, oddają i wychodzą), jedno AI dla całej drużyny (także w roju), samodzielne boty bez AI (własna gra etapami, własny dom i skrzynie, krótkie wieści), wspólny teren i wiedza o świecie w jednym wątku, rezerwacje miejsc budowy, wspólne budowanie domu, podział farmy i kopalni, wspólne ostrzeżenia (lawa, urwisko) | ✅ jasdeverp |
+| 3.6.10 | **Instinct++**: mały własny model tylko do grania – douczony na dzienniku decyzji (udane próby), w ustawieniach „Pobierz dodatkowy model” (eksperymentalny); test A/B z Mindcraftem (MIT) | następna |
+| 3.7 | **Windows** (instalator .exe, te same aktualizacje, już z Instinct++), potem Linux | plan |
+| 3.8 | **Tryb prosty i ekspercki** w ustawieniach, **rój** wszedł wcześniej, w 3.6.3 (eksperyment w wersji deweloperskiej), zgłaszanie błędów i kody błędów – tylko za zgodą | plan |
+| 3.9 | **Koniec nowości**: 3.9.0 ostatnia nowa funkcja, 3.9.1 zapomniane funkcje, potem 3.9.x tylko poprawki – aż błędy znikną | plan |
+| 4.0.0 | **Publiczna beta dla wszystkich** + **własny silnik** (fork Mineflayera, MIT, nazwa: Cubemind / Mindwalker – do wyboru): sami dodajemy nowe wersje Minecrafta (26.4+), bez czekania ~3 wersje na Mineflayera | cel |
 
 ## Jak bot uczy się w grze (3.1)
 - **Umiejętności:** każdy plan z prostych czynności, który się udał, zapisuje się jako „cel → kroki”. Model dostaje
@@ -33,8 +38,9 @@ To lista do przemyślenia. Piotrek decyduje, co wchodzi; kolejność i zakres mo
 - **3.5 Niezawodność i drużyna** (wydane): ucieczka z pułapek (zamknięcie w ziemi, dół bez sufitu, woda przy nogach) · mniej rozłączeń (powód
   w panelu i w zgłoszeniu, naprawa znanych przyczyn) · status zawsze zgodny z tym, co bot robi · sprzątanie bloków roboczych także daleko
   od bazy · kilka botów w jednej aplikacji · współpraca z botami innych graczy
-- **3.6 Windows:** instalator .exe w tym samym wyglądzie · wspólne ustawienia i pamięć świata między komputerami · potem Linux (AppImage)
-- **3.7 Instinct++:** walka w grupie (ustawianie się, wybór celu) · test A/B z otwartym projektem AI do Minecrafta · bot sam proponuje
+- **3.6 Strona:** pobieranie (main / jasdeverp / deweloperska) · regulamin i prywatność · tłumaczenia sprawdzane przy każdym wydaniu
+- **3.7 Windows:** instalator .exe w tym samym wyglądzie (z Instinct++) · wspólne ustawienia i pamięć świata · potem Linux (AppImage)
+- **3.6.10 Instinct++:** walka w grupie (ustawianie się, wybór celu) · test A/B z otwartym projektem AI do Minecrafta · bot sam proponuje
   ulepszenia z dziennika decyzji
 - **4.0 Własny silnik:** nazwa do wybrania (Mindwalker / Cubemind) · nowe wersje Minecrafta (np. 26.4) w dniu wydania · silnik jako osobna biblioteka MIT
 

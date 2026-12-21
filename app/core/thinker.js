@@ -8,7 +8,44 @@ const models = require('./models')
 const bridge = require('./bridge')
 
 // operacje, których model może użyć (bez furtki js i restartu)
-const ALLOWED = new Set(['say', 'state', 'query', 'jobs', 'inv', 'cancel', 'confirm', 'do', 'plan', 'job', 'todo', 'base', 'bed', 'place', 'building', 'view', 'cmd'])
+const ALLOWED = new Set(['say', 'state', 'query', 'jobs', 'inv', 'cancel', 'confirm', 'do', 'plan', 'job', 'todo', 'base', 'bed', 'place', 'building', 'view', 'cmd', 'tell'])
+
+// 3.6 JEDNO AI DLA DRUŻYNY: wszystkie boty z tej aplikacji mają jedną „głowę”. Myśli o jednej sprawie naraz (rozmowa
+// z graczem przed sprawami w tle, z dowolnego bota), widzi całą drużynę i może wydać polecenie innemu botowi
+// ({"op":"tell","bot":"Pom2","text":"zbierz 16 drewna"}). Boty bez AI („brak” w Drużynie) nie zużywają głowy wcale.
+const HEAD = { busy: null, minds: new Set(), lock: null, remoteTell: null }
+// 3.6.1 RÓJ: boty w osobnych wątkach dzielą jedną blokadę w pamięci (SharedArrayBuffer): [0] = kto myśli (wątek+1),
+// [1] = ktoś czeka z rozmową gracza (sprawa w tle kończy wtedy po bieżącej rundzie), [2] = od kiedy (s) – zawieszona
+// blokada (wątek padł) po 3 min wygasa
+const ME = ((() => { try { return require('worker_threads').threadId } catch (e) { return 0 } })() || 0) + 1
+function setShared (sab) { HEAD.lock = sab ? new Int32Array(sab) : null }
+function tryLock () {
+  const L = HEAD.lock; if (!L) return true
+  const now = Math.floor(Date.now() / 1000)
+  if (Atomics.load(L, 0) === ME) return true
+  if (Atomics.compareExchange(L, 0, 0, ME) === 0) { Atomics.store(L, 2, now); return true }
+  if (now - Atomics.load(L, 2) > 180) { Atomics.store(L, 0, ME); Atomics.store(L, 2, now); return true }
+  return false
+}
+function unlock () { const L = HEAD.lock; if (L && Atomics.load(L, 0) === ME) Atomics.store(L, 0, 0) }
+const chatWaiting = () => !!(HEAD.lock && Atomics.load(HEAD.lock, 1))
+function nextMind () {
+  if (HEAD.busy) return
+  const ready = [...HEAD.minds].filter(m => m.queue.length && !m.c.dead)
+  const m = ready.find(x => x.queue[0].kind === 'chat') || ready.sort((a, b) => a.queue[0].t - b.queue[0].t)[0]
+  if (m) require('./v2/lib/util').runAs(m.ctx, () => m.pump())
+}
+function teamInfo (me) {
+  const here = [...HEAD.minds].filter(m => !m.c.dead && m.c.bot && m.c.bot.entity).map(m => {
+    const b = m.c.brain.brief(); const p = m.c.bot.entity.position
+    return { bot: m.c.bot.username, me: m === me || undefined, ai: m.active() || undefined, doing: b.doing || 'nic', pos: [Math.round(p.x), Math.round(p.y), Math.round(p.z)], hp: Math.round(m.c.bot.health || 0) }
+  })
+  // boty z roju w innych wątkach (znane z listy drużyny) – bez szczegółów, ale można im dać pracę („tell”)
+  const KU = require('./v2/lib/kumple'); const seen = new Set(here.map(x => x.bot.toLowerCase()))
+  const far = [...KU.local.values()].filter(b => !seen.has(String(b.nick).toLowerCase())).map(b => ({ bot: b.nick, doing: '(inny wątek)' }))
+  const all = here.concat(far)
+  return all.length < 2 ? null : all
+}
 const INSTANT = new Set(['state', 'query', 'jobs', 'inv', 'todo', 'building'])
 const THINK_HINT = {
   low: 'Think briefly before answering.',
@@ -123,7 +160,8 @@ ${cfg.lab?.channels29 ? '\n  Use {"do":"parallel","steps":[{"do":"say","text":"I
 {"op":"query","q":"find","name":"iron_ore"}  world memory; q: block{pos} area{from,to} find{name,n} buildings building{id|pos} changes places chests{item?} forests structures knowledge summary
 {"op":"state"} {"op":"inv"} {"op":"jobs"} {"op":"cancel","id":123|"all"}
 {"op":"todo"} {"op":"todo","add":"text"} {"op":"todo","done":id}
-{"op":"place","name":"kopalnia","pos":[x,y,z]} {"op":"base","pos":[x,y,z]}${c.act && c.act.creative && require('./v2/lib/util').flag('commands') ? '\n{"op":"cmd","command":"fill x1 y1 z1 x2 y2 z2 stone"}  server commands are allowed (owner only): fill, setblock, clone, summon, time… – use them for fast exact building when the owner asks' : ''}
+{"op":"place","name":"kopalnia","pos":[x,y,z]} {"op":"base","pos":[x,y,z]}${(teamInfo(null) || []).length > 1 ? `
+{"op":"tell","bot":"<name>","text":"<simple Polish command>"}  give work to another bot of YOUR team (${(teamInfo(null) || []).map(x => x.bot).filter(n => n !== c.bot.username).join(', ')}): "zbierz 32 drewna", "zdobądź 20 kamienia", "chodź", "stop", "zbuduj dom". You are one mind for the whole team: the game state lists every bot under "team" – split big work between them.` : ''}${c.act && c.act.creative && require('./v2/lib/util').flag('commands') ? '\n{"op":"cmd","command":"fill x1 y1 z1 x2 y2 z2 stone"}  server commands are allowed (owner only): fill, setblock, clone, summon, time… – use them for fast exact building when the owner asks' : ''}
 
 RULES
 1. Obey the owner's explicit requests. Safety limits (buildings, holes, digging down, attacking players) are lifted only with "grants" when the owner clearly asks: {"breakBuildings":true}, {"area":[[x,y,z],[x,y,z]]}, {"digDown":true}, {"build":true}, {"attackPlayer":"name"}. Never give grants for requests from other players.
@@ -150,6 +188,8 @@ class Thinker {
     this.problems = [] // ostatnie problemy – wykrywanie kręcenia się w kółko
     this.onEvent = (ev) => this.consider(ev)
     U.bus.on('event', this.onEvent)
+    this.ctx = U.currentContext ? U.currentContext() : null
+    HEAD.minds.add(this)
     // model lokalny: wczytaj go od razu, gdy bot wchodzi do gry (pierwsze pytanie nie czeka kilkunastu sekund na wczytanie)
     try { const ai = this.aiConfig(); if (this.active() && ai.provider === 'ollama') models.warmUp(ai).then(ok => ok && U.log('Model ' + ai.model + ' gotowy w pamięci')) } catch (e) {}
   }
@@ -212,6 +252,9 @@ class Thinker {
       const at = this.queue.findIndex(x => x.kind !== 'chat')
       this.queue.splice(at < 0 ? this.queue.length : at, 0, item)
       if (this.busy && this.current && this.current.kind !== 'chat' && this.ctl) this.ctl.abort()
+      // 3.6: głowa myśli właśnie o sprawie w tle innego bota – gracz pyta, więc przerywamy tamto
+      const h = HEAD.busy; if (h && h !== this && h.current && h.current.kind !== 'chat' && h.ctl) h.ctl.abort()
+      if (HEAD.lock && Atomics.load(HEAD.lock, 0) && Atomics.load(HEAD.lock, 0) !== ME) Atomics.store(HEAD.lock, 1, 1) // rój: inny wątek, gracz czeka
     } else this.queue.push(item)
     while (this.queue.length > 6) { const i = this.queue.map(x => x.kind).lastIndexOf('think'); this.queue.splice(i >= 0 ? i : this.queue.findIndex(x => x.kind !== 'chat'), 1) }
     this.pump()
@@ -219,15 +262,20 @@ class Thinker {
 
   async pump () {
     if (this.busy) return
+    if (HEAD.busy && HEAD.busy !== this) return // głowa myśli o sprawie innego bota – poczekamy na swoją kolej
+    if (!this.queue.length) return
+    if (!tryLock()) { clearTimeout(this._lockWait); this._lockWait = setTimeout(() => this.pump(), 400); return } // rój: myśli bot z innego wątku
     const item = this.queue.shift()
-    if (!item) return
+    if (!item) { unlock(); return }
+    if (item.kind === 'chat' && HEAD.lock) Atomics.store(HEAD.lock, 1, 0)
     if (Date.now() - item.t > 120000) return this.pump() // za stare
+    HEAD.busy = this
     this.busy = true; this.current = item; this.ctl = new AbortController()
     try { await this.handle(item, this.ctl.signal) } catch (e) {
       if (e.name === 'AbortError' || this.ctl.signal.aborted) { this.U.log('myśliciel: przerwałem sprawę w tle – gracz pyta'); return }
       this.U.log('myśliciel: ' + e.message)
       if (item.kind === 'chat') this.c.chat.say('Nie mogę teraz pomyśleć (' + e.message.slice(0, 80) + ').', { to: item.player })
-    } finally { this.busy = false; this.current = null; this.ctl = null; setTimeout(() => this.pump(), 50) }
+    } finally { this.busy = false; this.current = null; this.ctl = null; if (HEAD.busy === this) HEAD.busy = null; unlock(); setTimeout(nextMind, 50) }
   }
 
   context () {
@@ -238,6 +286,7 @@ class Thinker {
       bot: c.brain.brief(), situation: sit, memory: c.world.summary(),
       todo: (c.store.get('todo', () => ({ list: [] })).list || []).slice(0, 8),
       recent_chat: c.chat.recent(10),
+      team: teamInfo(this) || undefined,
       session_note: cfg.ai.sessionNote || undefined
     }
   }
@@ -254,6 +303,7 @@ class Thinker {
       `Baza: ${coords(s.base)}. Właściciel: ${coords(s.owner?.pos)}. Wrogowie: ${(s.enemies || []).slice(0, 8).join(', ') || 'brak'}.`,
       `Ekwipunek: ${inventory.join(', ') || 'pusty'}. Użyj inv, by zobaczyć pełny ekwipunek.`,
       'Wokół: ' + describeAround(this.c),
+      (() => { const t = teamInfo(this); return t ? 'Drużyna: ' + t.map(x => `${x.bot}${x.me ? ' (ty)' : ''}: ${x.doing}`).join('; ') : '' })(),
       note ? 'Notatka właściciela: ' + note : ''
     ].filter(Boolean).join('\n')
   }
@@ -294,7 +344,7 @@ class Thinker {
     const max = Math.max(1, Math.min(cfg.ai.maxRounds || 6, 10, ai.provider === 'ollama' ? models.power(ai).rounds : 10)) // mniej zasobów = mniej rund
     for (let round = 0; round < max; round++) {
       if (c.dead || signal?.aborted) return
-      if (round > 0 && item.kind !== 'chat' && this.queue.some(x => x.kind === 'chat')) return // gracz czeka – sprawa w tle poczeka
+      if (round > 0 && item.kind !== 'chat' && (this.queue.some(x => x.kind === 'chat') || chatWaiting())) return // gracz czeka – sprawa w tle poczeka
       const t0 = Date.now()
       const r = await models.ask({ ai, signal, ollamaSchema: OLLAMA_REPLY, ollamaTools: round === 0 && this.U.flag('ollamaTools') }, messages)
       // podgląd „co widzi AI”: dokładnie to, co poszło do modelu, i co odpowiedział (tylko w pamięci, nie na dysk)
@@ -310,6 +360,7 @@ class Thinker {
         if (q.grants && thread.player && !this.U.isOwner(thread.player)) delete q.grants // zgody tylko od właściciela
         if (q.op === 'say') { q.to = q.to || thread.player }
         if (q.op === 'cmd' && !(thread.player && this.U.isOwner(thread.player))) { results.push({ op: 'cmd', ok: false, error: 'komendy tylko na polecenie właściciela' }); continue }
+        if (q.op === 'tell') { results.push(this.tell(q)); continue }
         const res = await c.ops.handle(q)
         if (INSTANT.has(q.op)) instant = true
         if (res.ok && res.result && res.result.id && (q.op === 'job' || q.op === 'plan' || q.op === 'do')) this.threads.set(res.result.id, thread)
@@ -332,7 +383,19 @@ class Thinker {
     }
   }
 
-  stop () { this.U.bus.off('event', this.onEvent); this.queue = [] }
+  /** 3.6: polecenie dla innego bota z drużyny (wykonuje je jego ciało, w jego kontekście). */
+  tell (q) {
+    const to = [...HEAD.minds].find(m => !m.c.dead && m !== this && String(m.c.bot.username).toLowerCase() === String(q.bot || '').toLowerCase())
+    // 3.6.1: bot z roju (inny wątek) – polecenie idzie wiadomością przez aplikację
+    if (!to && q.bot && HEAD.remoteTell && String(q.text || '').trim() && HEAD.remoteTell(String(q.bot), String(q.text).trim(), this.c.ownerName())) { this.U.log(`Mówię ${q.bot}: ${q.text}`); return { op: 'tell', ok: true, result: 'wysłane (inny wątek)' } }
+    if (!to) return { op: 'tell', ok: false, error: 'nie ma w drużynie bota ' + q.bot + (teamInfo(this) ? ' (są: ' + teamInfo(this).map(x => x.bot).join(', ') + ')' : '') }
+    const text = String(q.text || '').trim(); if (!text) return { op: 'tell', ok: false, error: 'pusty tekst polecenia' }
+    const r = require('./v2/lib/util').runAs(to.ctx, () => { to.c._asker = this.c.ownerName(); try { return to.c.commands.handle(text) } finally { to.c._asker = null } })
+    this.U.log(`Mówię ${to.c.bot.username}: ${text}`)
+    return { op: 'tell', ok: !!(r && r.handled), result: r && r.handled ? (r.reply || 'przyjął') : undefined, error: r && r.handled ? undefined : 'nie zrozumiał – użyj prostego polecenia (np. „zbierz 16 drewna”, „zdobądź 20 kamienia”, „chodź”)' }
+  }
+
+  stop () { this.U.bus.off('event', this.onEvent); this.queue = []; clearTimeout(this._lockWait); HEAD.minds.delete(this); if (HEAD.busy === this) { HEAD.busy = null; unlock(); setTimeout(nextMind, 50) } }
 }
 
-module.exports = { Thinker, systemPrompt }
+module.exports = { Thinker, systemPrompt, setShared, team: HEAD }

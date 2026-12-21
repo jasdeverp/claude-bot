@@ -74,22 +74,28 @@ J.come = {
 }
 // 3.5 drużyna: pomocnik oddaje właścicielowi to, co zebrał (podchodzi i wyrzuca mu pod nogi)
 J.deliver = {
-  label: (a) => 'przynoszę ci ' + (a.what || 'rzeczy'),
+  label: (a) => a.to ? `zanoszę ${a.what || 'rzeczy'} do ${a.to}` : 'przynoszę ci ' + (a.what || 'rzeczy'),
   run: async (ctx, job, sig) => {
     // 3.5: podchodzi do gracza (tam, gdzie jest teraz) na 1–2 bloki – z dalszej odległości rzut nie doleci
-    const near = () => { const e = ctx.ownerEntity(); return e && e.position.distanceTo(ctx.bot.entity.position) <= 2.6 }
+    // 3.6: args.to – oddaje innemu botowi z drużyny (np. głównemu, który buduje), nie graczowi
+    const KU = require('./kumple')
+    const to = job.args.to
+    const target = () => to ? (ctx.bot.players[to] && ctx.bot.players[to].entity) || null : ctx.ownerEntity()
+    const where = () => { const e = target(); if (e) return e.position; if (to) return KU.leaderPos(); const o = ctx.ownerPos(); return o && o.pos }
+    const near = () => { const e = target(); return e && e.position.distanceTo(ctx.bot.entity.position) <= 2.6 }
     for (let i = 0; i < 3 && !near(); i++) {
-      const o = ctx.ownerPos(); if (!o) return { ok: false, why: 'nie wiem, gdzie jesteś' }
-      const r = await ctx.act.goto(sig, { pos: U.arr(o.pos), range: 1 }, job); if (!r.ok && i === 2) return r
+      const p = where(); if (!p) return { ok: false, why: to ? 'nie wiem, gdzie jest ' + to : 'nie wiem, gdzie jesteś' }
+      const r = await ctx.act.goto(sig, { pos: U.arr(p), range: 1 }, job); if (!r.ok && i === 2) return r
     }
-    if (!ctx.ownerEntity()) return { ok: false, why: 'nie widzę cię – nie mam komu oddać' }
-    const d = await ctx.act.drop(sig, { item: job.args.item, count: job.args.count, toOwner: true })
+    if (!target()) return { ok: false, why: to ? 'nie widzę ' + to : 'nie widzę cię – nie mam komu oddać' }
+    const d = await ctx.act.drop(sig, { item: job.args.item, count: job.args.count, toOwner: !to, toEntity: to ? target() : null })
     if (!d.ok) return d
     const what = job.args.what || 'rzeczy'
     // 3.5: „masz” dopiero, gdy gracz to podniósł (rzucone da się podnieść po ~2 s); inaczej mówi prawdę, gdzie leży
     const ids = d.ids || []; const t0 = Date.now()
     while (ids.some(id => ctx.bot.entities[id]) && Date.now() - t0 < 5000) { U.check(sig); await U.sleep(250) }
     const left = ids.filter(id => ctx.bot.entities[id]).length
+    if (to) return { ok: true, say: `Oddałem ${to}: ${what} (${d.dropped}).` }
     return { ok: true, teamSay: true, say: !left ? `Masz ${d.dropped} – ${what}.` : `Położyłem przy tobie ${what} (${d.dropped}) – podejdź i podnieś.` }
   }
 }
@@ -374,6 +380,13 @@ J.collect = {
         continue
       }
       const tree = pickTree(ctx, job)
+      // 3.5 AKACJA (easter egg Piotrka): bot może ją ściąć, ale najpierw się upewnia – raz na zadanie. Na „nie” zbiera
+      // dalej, tylko bez akacji. Sam z siebie (praca w wolnym czasie) akacji nie tnie i nie pyta.
+      if (tree && tree.species === 'acacia' && job.args.species !== 'acacia' && !(job.answers && job.answers.acacia)) {
+        if (job.by === 'bot' || /^pomagam/.test(job.why || '') || (job.answers && job.answers.acacia === false)) { job.cp.noAcacia = true; continue } // pomocnik z drużyny też nie pyta
+        ctx.brain.ask(job, 'Jesteś pewien, że mam ściąć akację? To najbrzydsze drewno w całym Minecrafcie – pomarańczowe deski, krzywy pień… Napisz „tak” albo „nie”.',
+          { kind: 'acacia', onNo: 'continue', noSay: 'Słusznie. Akację zostawiam w spokoju – szukam ładniejszego drewna.' })
+      }
       if (!tree) {
         // las z pamięci, potem szukanie coraz dalej
         const sp = job.args.species ? [job.args.species] : null
@@ -387,12 +400,33 @@ J.collect = {
           job.cp.bad.push(fk(f)) // 3.4.0 (#17): byłem tam – drzewa z okolicy weźmie pickTree, drugi raz nie wracam
           continue
         }
-        if (misses >= 10) return { ok: false, why: `nie znajduję więcej drzew (mam ${got()}/${want})` }
+        // 3.6.1: szuka co najmniej 3 minuty (wcześniej 10 prób – nieudana droga zjadała próbę w sekundę, a gdy drużyna
+        // wycięła drzewa obok, główny poddawał się po ~1 min, choć dęby rosły 40 bloków dalej). Kierunki dookoła,
+        // odległość rośnie do ~230 bloków i wraca bliżej
+        if (!job.cp.searchT) job.cp.searchT = Date.now()
+        if (misses >= 10 && Date.now() - job.cp.searchT > 180000) return { ok: false, why: `nie znajduję więcej drzew${job.args.species ? ' ' + (PL_WOOD[job.args.species] || job.args.species) : ''} (mam ${got()}/${want})` }
         misses++
-        const ang = (misses * 137) % 360 * Math.PI / 180; const dist = 40 + misses * 24
+        const ang = (misses * 137) % 360 * Math.PI / 180; const dist = 40 + ((misses - 1) % 8) * 27
         const me = bot.entity.position
         ctx.brain.step('szukam drzew dalej (' + dist + ' bloków)')
-        await move.goto(sig, [Math.round(me.x + Math.cos(ang) * dist), Math.floor(me.y), Math.round(me.z + Math.sin(ang) * dist)], 8)
+        // cel: najdalsze WCZYTANE miejsce w tym kierunku, na powierzchni (wcześniej punkt poza wczytanym terenem na
+        // wysokości bota – „nie widzę drogi” w ułamku sekundy); po dojściu dalszy teren się wczyta
+        const spot = (() => {
+          for (let d = dist; d >= 16; d -= 12) {
+            const x = Math.round(me.x + Math.cos(ang) * d); const z = Math.round(me.z + Math.sin(ang) * d)
+            for (let y = Math.floor(me.y) + 24; y > Math.floor(me.y) - 24; y--) {
+              const b = bot.blockAt(U.v([x, y, z])); if (!b) break
+              if (b.boundingBox !== 'block' || /leaves|_log$/.test(b.name) || /^(water|lava)$/.test(b.name)) continue
+              const up = bot.blockAt(U.v([x, y + 1, z])); const up2 = bot.blockAt(U.v([x, y + 2, z]))
+              if (up && up2 && up.boundingBox === 'empty' && up2.boundingBox === 'empty' && up.name !== 'water') return [x, y + 1, z]
+              break
+            }
+          }
+          return null
+        })()
+        if (!spot) { await U.sleep(200); continue }
+        const g = await move.goto(sig, spot, 4).catch(e => ({ ok: false, why: e.message }))
+        if (g && g.ok === false) { U.log('szukam drzew: nie doszedłem do ' + spot.join(' ') + ' (' + (g.why || '?') + ') – inny kierunek'); await U.sleep(1000) }
         continue
       }
       // 3.4.1 (#55): pełny plecak – kłody zostałyby na ziemi, a bot ścinałby drzewa bez końca
@@ -402,6 +436,7 @@ J.collect = {
       let r
       try { r = await chopTree(ctx, job, sig, tree) } finally { KU.release(U.key(tree.base), bot.username) }
       delete job.cp.pickAt
+      if (r.ok) { misses = 0; job.cp.searchT = 0 } // ścięte – szukanie od nowa liczy czas
       // 3.4.0 (#17): nie wszedł na skarpę do tego drzewa → inne drzewa wysoko nad nim też odpuszcza (szuka dalej, na równym)
       if (!r.ok) { job.cp.bad.push(U.key(tree.base)); U.log('drzewo ' + U.fmt(tree.base) + ': ' + r.why); if (tree.base.y - Math.floor(bot.entity.position.y) > 4) { job.cp.highFail = (job.cp.highFail || 0) + 1; job.cp.bad.push('las:' + (tree.base.x >> 4) + ',' + (tree.base.z >> 4)) } } else misses = 0
     }
@@ -415,7 +450,7 @@ function pickTree (ctx, job) {
   // 3.4.3 (#74): gatunek z polecenia = tylko ten; poza tym każde drzewo. Akacja, brzoza i rzadkie gatunki dostają
   // tylko kilka „bloków kary” – przy dwóch podobnie bliskich drzewach bot weźmie inne, ale akacji 2 bloki obok nie
   // zostawi, żeby iść do dębów 30 bloków dalej (wcześniej akacji nie ciął wcale – na sawannie szukał lasu w kółko)
-  const allowed = (sp) => !job.args.species || sp === job.args.species
+  const allowed = (sp) => job.args.species ? sp === job.args.species : !(sp === 'acacia' && job.cp.noAcacia)
   const penalty = (sp) => {
     if (job.args.species) return 0
     let k = 0
@@ -577,6 +612,24 @@ async function digIn (ctx, job, sig) {
   const top = p.offset(0, -1, 0) // otwór nad głową (bot stoi 3 niżej)
   await act.place(sig, { pos: U.arr(top), item: item.name, tag: 'temp' }, job).catch(() => {})
   return solid(top)
+}
+
+// 3.6: zdobądź N sztuk surowca (kamień, węgiel, rudy, piasek…) – kopie najbliższe naturalne bloki, w razie potrzeby
+// robi narzędzie (act.obtain). Dzieli się między pomocników tak jak zbieranie drewna.
+J.gather = {
+  label: (a) => `zdobywam ${a.what || a.item} (${a.count || 16})`,
+  run: async (ctx, job, sig) => {
+    const want = job.args.count || 16
+    if (job.cp.start == null) job.cp.start = ctx.act.count(job.args.item)
+    const target = job.cp.start + want
+    const prog = () => { job.progress = `${Math.max(0, ctx.act.count(job.args.item) - job.cp.start)}/${want}` }
+    prog(); const iv = setInterval(prog, 2000) // postęp na bieżąco (wcześniej stał na 0/N)
+    let r
+    try { r = await ctx.act.obtain(sig, { item: job.args.item, count: target }, job) } finally { clearInterval(iv); prog() }
+    const got = ctx.act.count(job.args.item) - job.cp.start
+    if (r.ok || got >= want) return { ok: true, say: `Mam ${job.args.what || job.args.item}: ${got}.` }
+    return got > 0 ? Object.assign({}, r, { why: (r.why || 'nie wyszło') + ` (mam ${got}/${want})` }) : r
+  }
 }
 
 J.shelter = {

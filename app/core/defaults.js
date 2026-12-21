@@ -4,7 +4,10 @@ module.exports = () => ({
   server: { host: '', port: 25565, version: 'auto', lan: false, viewDistance: 12 },   // host: IP albo domena; lan: szukaj otwartego świata LAN (port sam); viewDistance: 12 | 8 | 6 chunków
   bot: { username: 'Craftmate', owner: '', obeyOthers: true, auth: 'offline', aliases: [] }, // auth: offline | microsoft
   // 3.5 drużyna: dodatkowe boty [{ username, mode: 'razem'|'osobno', auth, enabled, aliases, settings: { ai, behavior } }]
-  team: { sameSettings: true, greet: true, bots: [] },
+  skin: { mode: 'ai', variant: 'classic' }, // 3.6.7: skin bota z kontem Microsoft: 'ai' (robot Craftmate), 'plik' (data: base64 PNG), 'brak'
+  legal: {}, // 3.6.4: { accepted: wersja dokumentów, at } – ustawia okno po akceptacji regulaminu i polityki prywatności
+  privacy: { share: false }, // 3.6.4: udostępnianie danych o błędach – opcjonalne, domyślnie wyłączone (na razie nic nie wysyła)
+  team: { sameSettings: true, greet: false, swarm: false, joinDelay: 5, bots: [] }, // 3.6.3: rój (do 20 botów w osobnych wątkach) tylko po włączeniu; // 3.5: powitanie na czacie publicznym tylko na życzenie (na cudzych serwerach wygląda jak spam)
   ai: {
     enabled: true,
     provider: 'ollama',          // ollama | openai | anthropic | claude-app (Claude w czacie przez folder-most)
@@ -25,6 +28,7 @@ module.exports = () => ({
     noPrefixOwner: true,     // właściciel może pisać bez imienia bota
     whisper: false,          // odpowiadaj szeptem (/msg) temu, kto pisał
     alertsPublic: true,      // ostrzeżenia i tak na czat publiczny
+    antiIdle: false,         // 3.5: po wyrzuceniu za bezczynność ruszaj się co kilka minut – obchodzi zasady serwera, więc tylko na życzenie
     idleWork: true,          // bez zadań: rób coś pożytecznego (lista, jedzenie, farma, drewno)
     replant: true,           // sadzonka w miejsce ściętego drzewa
     selfDefense: true,       // broni się przed graczem, który bije go drugi raz (właściciela nigdy); wyłączone = odchodzi i ostrzega
@@ -35,7 +39,7 @@ module.exports = () => ({
   },
   // Alfa: eksperymenty włączane niezależnie w aplikacji.
   lab: { v3: true, ollamaTools: false, pvp2: false, build2: false, instinct2: false, commands: false, goals29: true, channels29: true, kernel30: true }, // 3.0: nowe jądro (planer, kanały, trasy) domyślnie włączone
-  app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, viewRefreshMs: 3000, lang: 'auto', theme: 'auto', accent: 'copper', accentColor: '#d97757', motion: true, scale: 'm', density: 'normal', corners: 'normal', surface: 'soft', slimSide: false, tintSide: false, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/craftmate', updateChannel: 'main' }
+  app: { autoJoin: true, configured: false, devMode: false, webView: true, viewPort: 3007, viewRefreshMs: 3000, lang: 'auto', theme: 'auto', accent: 'grass', accentColor: '#46822d', motion: true, scale: 'm', density: 'normal', corners: 'normal', surface: 'soft', slimSide: false, tintSide: false, autoUpdate: true, updateRepo: 'piotrekkulik2014-byte/craftmate', updateChannel: 'main' }
 })
 
 // Katalog przełączników w zakładce Alfa + droga do 4.0 (odliczanie w aplikacji; pełny plan: PLAN-4.0.md)
@@ -55,12 +59,21 @@ module.exports.LAB = {
     // 3.5.0 (kanał jasdeverp): niezawodność + kilka botów w jednej aplikacji (prośba Jasia)
     { v: '3.5', what: 'Niezawodność i drużyna: test na prawdziwym serwerze przy każdym wydaniu, „Zgłoś problem” z paczką, kilka botów w jednej aplikacji i współpraca z botami innych graczy', status: 'done',
       ideas: ['Ucieczka z pułapek (zamknięcie w ziemi, woda przy nogach) – test w CI', 'Mniej rozłączeń: powód rozłączenia w zgłoszeniu i automatyczna naprawa znanych przyczyn', 'Status zawsze zgodny z tym, co bot naprawdę robi', 'Sprzątanie po budowie usuwa wszystkie bloki robocze'] },
-    { v: '3.6', what: 'Wersja na Windowsa (potem Linux)', status: 'next',
-      ideas: ['Instalator .exe z tym samym wyglądem', 'Wspólne ustawienia i pamięć świata między komputerami', 'Linux (AppImage) po Windowsie'] },
-    { v: '3.7', what: 'Instinct++: własny mały model do grania (z dziennika decyzji), „Pobierz dodatkowy model”', status: 'planned',
+    // 3.5.0 (main, 20.12): plan Piotrka – 3.6 strona, 3.6.5 Instinct++, 3.7 Windows, 3.9 koniec nowości, 4.0 publiczna beta
+    { v: '3.6', what: 'Strona Craftmate na GitHubie: pobieranie (main – zalecane, jasdeverp – nightly, wersja deweloperska), regulamin i prywatność', status: 'done',
+      ideas: ['Pobieranie zwykłymi plikami, starsze wersje na GitHubie', 'Regulamin i polityka prywatności w aplikacji', 'Sprawdzanie tłumaczeń przy każdym wydaniu'] },
+    { v: '3.6.3', what: 'Rój: do 20 botów naraz, każdy w osobnym wątku, wchodzą na serwer po kolei', status: 'done',
+      ideas: ['Limit botów zależny od pamięci Maca', '„Dodaj tyle botów” – kilka naraz z gotowymi nickami', 'Wspólne zajmowanie drzew i rud między wątkami'] },
+    { v: '3.6.10', what: 'Instinct++: własny mały model do grania (z dziennika decyzji), „Pobierz dodatkowy model”', status: 'next',
       ideas: ['Walka w grupie: lepsze ustawianie się i wybór celu przeciw kilku graczom', 'Test A/B z otwartym projektem AI do Minecrafta – brać to, co lepsze', 'Bot sam proponuje ulepszenia z dziennika decyzji'] },
-    { v: '4.0.0', what: 'Własny silnik – nowe wersje Minecrafta bez czekania na Mineflayera', status: 'planned',
-      ideas: ['Nazwa silnika do wybrania (np. Mindwalker / Cubemind)', 'Obsługa nowych wersji Minecrafta (np. 26.4) w dniu wydania', 'Silnik jako osobna biblioteka MIT'] }
+    { v: '3.7', what: 'Wersja na Windowsa (potem Linux)', status: 'planned',
+      ideas: ['Instalator .exe z tym samym wyglądem', 'Wspólne ustawienia i pamięć świata między komputerami', 'Linux (AppImage) po Windowsie'] },
+    { v: '3.8', what: 'Tryb prosty i tryb eksperta w ustawieniach, zgłaszanie błędów za zgodą', status: 'planned',
+      ideas: ['Tryb prosty domyślnie – wszystkie ustawienia po włączeniu trybu eksperta', 'Rój: lekkie boty bez AI na jedno zadanie, rzeczy zawsze do skrzyni', 'Kody błędów i zgłaszanie błędów (także z pomocą AI) – tylko za zgodą'] },
+    { v: '3.9', what: 'Ostatnie funkcje (3.9.0 i 3.9.1), potem już tylko naprawianie błędów przed 4.0', status: 'planned',
+      ideas: ['3.9.0: ostatnia nowa funkcja', '3.9.1: zapomniane funkcje – potem koniec nowości', '3.9.x: wyłącznie poprawki, aż błędy znikną'] },
+    { v: '4.0.0', what: 'Pierwsze publiczne wydanie (beta) dla wszystkich', status: 'planned',
+      ideas: ['Własny silnik – nowe wersje Minecrafta bez czekania na Mineflayera', 'Menu tylko z gotowymi, sprawdzonymi funkcjami', 'Nazwa silnika do wybrania (np. Mindwalker / Cubemind)'] }
   ] },
   experiments: [
     { id: 'ollamaTools', name: 'Narzędzia modelu Ollama', desc: 'Ollama może przekazać botowi wywołania craftingu, ruchu i kopania jako funkcje. Zgodność zależy od wybranego modelu.', howto: 'Wybierz model Qwen3 i poproś o kilka pochodni. Sprawdź operację craft w podglądzie myślenia.' },
