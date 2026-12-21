@@ -136,10 +136,9 @@ document.querySelectorAll('input[name=provider]').forEach(r => r.addEventListene
 // ---------- 3.5 DRUŻYNA BOTÓW ----------
 // EDIT = nick bota, którego AI i zachowanie teraz edytujesz ('' = główny). Przy „takich samych ustawieniach” zawsze główny.
 let EDIT = ''
-const teamOf = (x) => Object.assign({ sameSettings: true, greet: false, swarm: false, joinDelay: 5, aiCall: false, bots: [] }, x.team || {})
-// ile botów naraz (z rdzenia, zależy od pamięci Maca); bez danych: drużyna 5, rój 20
-let TEAM_MAX = { team: 11, swarm: 20 }
-const teamMax = (t) => t.swarm ? TEAM_MAX.swarm : TEAM_MAX.team
+const teamOf = (x) => Object.assign({ sameSettings: true, greet: false, joinDelay: 5, aiCall: false, bots: [] }, x.team || {})
+// ile botów naraz (z rdzenia, zależy od pamięci Maca)
+let TEAM_MAX = 20
 const NICK_RE = /^[A-Za-z0-9_]{3,16}$/
 function view () {
   const t = teamOf(S); const b = EDIT && !t.sameSettings ? t.bots.find(x => x.username === EDIT) : null
@@ -173,7 +172,7 @@ function renderTeam () {
   })
   if (!t.bots.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Na razie tylko jeden bot.'; box.append(p) }
   $('team-same').checked = t.sameSettings !== false; $('team-greet').checked = t.greet === true; $('team-aicall').checked = t.aiCall === true
-  $('team-swarm').checked = t.swarm === true; $('team-delay').value = t.joinDelay || 5; $('team-swarm-row').classList.toggle('hidden', t.swarm !== true)
+  $('team-delay').value = t.joinDelay || 5
   const sel = $('team-edit'); sel.innerHTML = ''
   for (const n of ['', ...t.bots.map(b => b.username).filter(Boolean)]) { const o = document.createElement('option'); o.value = n; o.textContent = n || (S.bot.username + ' (główny)'); sel.append(o) }
   sel.value = EDIT; $('team-edit-row').classList.toggle('hidden', t.sameSettings !== false || !t.bots.length)
@@ -189,25 +188,24 @@ function readTeam () {
     out.push({ ...old, username: nick, mode: row.querySelector('.tb-mode').value, ai: row.querySelector('.tb-ai').value, roam: row.querySelector('.tb-roam').value, auth: row.querySelector('.tb-auth').value, enabled: row.querySelector('.tb-on').checked })
   }
   $('team-note').textContent = bad.length ? 'Nick bota: 3–16 znaków, litery, cyfry i _ (' + bad.join(', ') + ')' : ''
-  return { ...t, sameSettings: chk('team-same'), greet: chk('team-greet'), aiCall: chk('team-aicall'), swarm: chk('team-swarm'), joinDelay: Math.max(2, Math.min(60, Number($('team-delay').value) || 5)), bots: out }
+  return { ...t, sameSettings: chk('team-same'), greet: chk('team-greet'), aiCall: chk('team-aicall'), joinDelay: Math.max(2, Math.min(60, Number($('team-delay').value) || 5)), bots: out }
 }
-const tooMany = (t) => { $('team-note').textContent = t.swarm ? `Najwyżej ${teamMax(t)} botów naraz na tym Macu (główny + ${teamMax(t) - 1}).` : 'Najwyżej 11 botów naraz (główny + 10). Więcej da się w roju.'; flash($('team-note')) }
-$('team-add').onclick = () => { S = collect(); const t = teamOf(S); if (t.bots.length >= teamMax(t) - 1) return tooMany(t); t.bots.push({ username: '', mode: 'razem', auth: 'offline', enabled: true }); S.team = t; renderTeam() }
-// rój: kilka botów naraz z nickami „<główny>_1”, „<główny>_2”… (nick najwyżej 16 znaków)
+const tooMany = () => { $('team-note').textContent = `Najwyżej ${TEAM_MAX} botów naraz na tym Macu (główny + ${TEAM_MAX - 1}).`; flash($('team-note')) }
+$('team-add').onclick = () => { S = collect(); const t = teamOf(S); if (t.bots.length >= TEAM_MAX - 1) return tooMany(); t.bots.push({ username: '', mode: 'razem', auth: 'offline', enabled: true }); S.team = t; renderTeam() }
+// kilka botów naraz z nickami „<główny>_1”, „<główny>_2”… (nick najwyżej 16 znaków)
 $('team-add-many').onclick = () => {
   S = collect(); const t = teamOf(S); const want = Math.max(1, Math.floor(Number($('team-many').value) || 1))
   const base = String((S.bot && S.bot.username) || 'Craftmate').replace(/[^A-Za-z0-9_]/g, '').slice(0, 12) || 'Bot'
   const taken = new Set([String(S.bot && S.bot.username).toLowerCase(), ...t.bots.map(b => String(b.username).toLowerCase())])
   let n = 1; let added = 0
-  while (added < want && t.bots.length < teamMax(t) - 1) { const nick = base + '_' + n++; if (taken.has(nick.toLowerCase())) continue; t.bots.push({ username: nick, mode: 'razem', auth: 'offline', enabled: true }); taken.add(nick.toLowerCase()); added++ }
-  S.team = t; renderTeam(); if (added < want) tooMany(t)
+  while (added < want && t.bots.length < TEAM_MAX - 1) { const nick = base + '_' + n++; if (taken.has(nick.toLowerCase())) continue; t.bots.push({ username: nick, mode: 'razem', auth: 'offline', enabled: true }); taken.add(nick.toLowerCase()); added++ }
+  S.team = t; renderTeam(); if (added < want) tooMany()
 }
-$('team-swarm').onchange = () => { S = collect(); renderTeam() }
 const flash = (el) => { if (!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash') }
 $('team-same').onchange = () => { S = collect(); if (chk('team-same')) EDIT = ''; fill() }
 $('team-edit').onchange = () => { S = collect(); EDIT = $('team-edit').value; fill() }
 function renderTeamCard (t) {
-  if (t && t.limits) TEAM_MAX = { team: 11, swarm: t.limits.swarm ? t.limits.max : TEAM_MAX.swarm }
+  if (t && t.limits) TEAM_MAX = t.limits.max || TEAM_MAX
   const card = $('team-card'); const bots = (t && t.bots) || []; const fr = (t && t.friends) || []
   card.classList.toggle('hidden', !bots.length && !fr.length)
   const k = JSON.stringify(t || null); if (k === card.dataset.k) return; card.dataset.k = k
@@ -228,7 +226,7 @@ function fill () {
   const { server, app } = S
   const { bot, ai, behavior } = view()
   $('lan').checked = !!server.lan
-  $('host').value = server.host; $('port').value = server.port; $('version').value = server.version || 'auto'; $('viewDistance').value = String(server.viewDistance ?? 12); $('auth').value = bot.auth || 'offline'
+  $('host').value = server.host; $('port').value = server.port; $('version').value = server.version || 'auto'; $('viewDistance').value = String(server.viewDistance ?? 12); $('autoView').checked = server.autoView !== false; $('auth').value = bot.auth || 'offline'
   $('username').value = bot.username; $('owner').value = bot.owner; $('obeyOthers').checked = bot.obeyOthers
   const models = ai.models || {}
   const keys = ai.keys || {}
@@ -300,7 +298,7 @@ function collectRaw () {
   const fbp = $('fb-provider').value
   return {
     ...S,
-    server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan'), viewDistance: Number.isFinite(Number($('viewDistance').value)) ? Number($('viewDistance').value) : 12 },
+    server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan'), viewDistance: Number.isFinite(Number($('viewDistance').value)) ? Number($('viewDistance').value) : 12, autoView: chk('autoView') },
     bot: { ...S.bot, username: val('username') || 'Craftmate', owner: val('owner'), obeyOthers: chk('obeyOthers'), auth: $('auth').value, aliases: list('aliases') },
     skin: { ...(S.skin || {}), mode: $('skin-mode').value, data: SKIN_DATA !== undefined ? SKIN_DATA : (S.skin || {}).data },
     ai: {

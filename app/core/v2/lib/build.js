@@ -270,6 +270,45 @@ function findCaveSite (blockAt, near, dims, opts) {
   return { none: true, why: reason ? 'najbliższe zbocze odpada: ' + reason : 'nie widzę w pobliżu zbocza ze skały, w które zmieści się pokój' }
 }
 
+/** 3.7: podejdź do bota z drużyny i poproś o rzeczy; czekaj, aż odda (najwyżej 30 s). Czego nie dostanie, zdobędzie sam. */
+async function askMate (ctx, sig, mate, need) {
+  const { bot, act, move, brain } = ctx; const me = bot.username
+  brain.step('biorę materiały od ' + mate)
+  const had = Object.fromEntries(Object.keys(need).map(it => [it, act.count(it)]))
+  KU.want(me, mate, need, 40000)
+  try {
+    const t0 = Date.now()
+    while (Date.now() - t0 < 30000) {
+      U.check(sig)
+      const e = bot.players[mate] && bot.players[mate].entity
+      const at = e ? e.position : KU.leaderPos()
+      if (!at) break
+      if (at.distanceTo(bot.entity.position) > 3) { await move.goto(sig, U.arr(at), 2, { noCrumbs: true, maxMs: 15000 }).catch(err => { U.check(sig); return err }) }
+      await act.pickup(sig, { radius: 5, maxMs: 3000, near: U.arr(bot.entity.position), accept: (i) => !!need[i.name] })
+      if (Object.keys(need).every(it => act.count(it) - had[it] >= need[it])) break
+      if (!KU.wants.has(mate.toLowerCase() + '|' + me.toLowerCase()) && Date.now() - t0 > 4000) break // oddał, co miał
+      await U.wait(sig, 400)
+    }
+  } finally { KU.unwant(me, mate) }
+  const got = Object.keys(need).filter(it => act.count(it) > had[it]).map(it => (act.count(it) - had[it]) + '× ' + it)
+  U.log(got.length ? 'Dostałem od ' + mate + ': ' + got.join(', ') + '.' : mate + ' nic mi nie dał – zbieram sam.')
+}
+/** 3.7: ktoś z drużyny prosi o materiały i stoi obok → oddaj. left(it) = ile tego wymaga jeszcze cały dom (razem z jego częścią). */
+async function handOver (ctx, sig, left) {
+  const { bot, act } = ctx
+  for (const w of KU.wantsFor(bot.username)) {
+    const e = bot.players[w.from] && bot.players[w.from].entity
+    if (!e || e.position.distanceTo(bot.entity.position) > 5) continue
+    KU.unwant(w.from, w.to)
+    for (const [it, n] of Object.entries(w.items)) {
+      U.check(sig)
+      const have = act.count(it); if (!have) continue
+      const own = Math.max(0, left(it) - n) // moja część domu
+      const k = Math.min(n, Math.max(have - own, Math.floor(have * n / Math.max(1, left(it))))) // za mało na wszystko → po równo
+      if (k > 0) await act.drop(sig, { item: it, count: k, toEntity: e })
+    }
+  }
+}
 function createBuildJob () {
   const J = {}
   J.build = {
@@ -292,6 +331,8 @@ function createBuildJob () {
         // i sprawdzenie robi główny, więc te etapy pomocnik pomija
         if (a.part) Object.assign(cp, { cmdTried: true, trees: true, cleared: true, filled: true, table: true, chest: true, replanted: true })
       }
+      // 3.7: pomocnik bez zapisu o domu głównego (inny wątek, wiadomość jeszcze nie doszła) nie zaczyna własnego domu
+      if (a.part && !cp.origin) return { ok: false, why: 'nie znam jeszcze domu, przy którym mam pomóc' }
       if (!cp.origin && !cp.style) {
         const requestedStyle = STYLE_PL[a.style] || (a.palette && PALETTE_PL[a.palette] ? 'klasyczny' : null)
         if (requestedStyle) {
@@ -355,10 +396,19 @@ function createBuildJob () {
       // gotowe = właściwy blok I właściwy stan (schody odwrócone w złą stronę to nie dach)
       const isDone = (b, item, st) => { const x = bot.blockAt(U.v(b)); return x && (x.name === item || (GLASS_RE.test(item) && GLASS_RE.test(x.name))) && act.stateOk(x, st) }
       const hasGlass = () => free || act.count(GLASS_RE) > 0
-      const half = Math.floor(plan.W / 2)
-      const mine = (b) => !a.part || (b.p[0] >= half && b.p[1] > 0 && b.m !== 'FOUND') // pomocnik: prawa połowa ścian i dachu (podłogę robi główny)
+      // pomocnik: swój pas ścian i dachu (podłogę robi główny); 3.7: na dużym domu kilku – part = { i: który, n: na ile części }
+      const part = a.part && (typeof a.part === 'object' ? a.part : { i: 1, n: 2 })
+      const strip = part && [Math.floor(part.i * plan.W / part.n), Math.floor((part.i + 1) * plan.W / part.n)]
+      const mine = (b) => !part || (b.p[0] >= strip[0] && b.p[0] < strip[1] && b.p[1] > 0 && b.m !== 'FOUND')
       const todo = () => plan.blocks.filter(b => { if (!mine(b)) return false; const it = want(b.m); if (b.m === 'GLASS' && !hasGlass()) return false; return !isDone(O.offset(...b.p), it, b.s) })
 
+      // 3.7: pomocnik najpierw prosi głównego o materiały na swoją część – główny ma je policzone na cały dom
+      if (a.part && a.from && !cp.asked) {
+        cp.asked = true
+        const need = {}; for (const b of todo()) { const it = want(b.m); if (it) need[it] = (need[it] || 0) + 1 }
+        for (const it of Object.keys(need)) { need[it] -= act.count(it); if (need[it] <= 0) delete need[it] }
+        if (Object.keys(need).length) await askMate(ctx, sig, a.from, need)
+      }
       // --- materiały (liczone tylko na BRAKI) ---
       for (let round = 0; round < 3; round++) {
         U.check(sig)
@@ -375,7 +425,9 @@ function createBuildJob () {
         if (!act.count('chest') && !cp.chest) planks += 8
         planks += 2 // patyki na pochodnie
         const logsNeed = need.LOG + Math.max(0, Math.ceil((planks - act.count(W + '_planks')) / 4))
-        const logsHave = act.count(logName(W))
+        let logsHave = act.count(logName(W))
+        // 3.7: drewno z wspólnego magazynu, zanim pójdzie do lasu
+        if (logsHave < logsNeed && ctx.magazyn && ctx.magazyn.count(logName(W))) { await ctx.magazyn.fetch(sig, logName(W), logsNeed - logsHave, job); logsHave = act.count(logName(W)) }
         if (logsHave < logsNeed) {
           brain.step(`brakuje ${logsNeed - logsHave} kłód ${W} — zbieram`)
           const sub = cp.sub || (cp.sub = { kind: 'collect', args: { count: logsNeed - logsHave + 2, species: W }, cp: {}, grants: {}, label: 'drewno na dom' })
@@ -513,6 +565,7 @@ function createBuildJob () {
             for (const m of b.check.filter(q => !isDone(O.offset(...q.p), want(q.m), q.s) && act.count(want(q.m)))) { U.check(sig); await act.place(sig, { pos: U.arr(O.offset(...m.p)), item: want(m.m), state: m.s, tag: 'dom' }, job).catch(() => {}) }
             continue
           }
+          if (!a.part && !free) await handOver(ctx, sig, (it) => todo().filter(q => want(q.m) === it).length)
           const item = want(b.m)
           if (!act.count(item)) { if (!failed['brak ' + item]) U.log('budowa: brak ' + item); failed['brak ' + item] = (failed['brak ' + item] || 0) + 1; continue }
           const p = O.offset(...b.p)

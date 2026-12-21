@@ -98,6 +98,15 @@ function createInstinct (ctx) {
   }
 
   // --- pomocnicze dla nowych instynktów ---
+  // 3.7: odruch „wydostaję się z zamknięcia”, który w tym samym miejscu się nie udał, czeka coraz dłużej (5 s, 15 s, 1 min).
+  // Wcześniej wracał co 1,2 s i za każdym razem przerywał pracę – pomocnik 17 minut nie mógł ściąć jednej kłody
+  // (ręką to 3 s), choć nic mu nie groziło. Woda przy głowie: bez czekania.
+  const trapWait = () => !!I.trap && I.trap.pos.equals(bot.entity.position.floored()) && Date.now() < I.trap.until
+  const trapFailed = (why) => {
+    const pos = bot.entity.position.floored(); const n = I.trap && I.trap.pos.equals(pos) ? I.trap.n + 1 : 1
+    I.trap = { pos, n, until: Date.now() + (n === 1 ? 5000 : n === 2 ? 15000 : 60000) }
+    if (n === 1) U.log('zamknięcie ' + U.fmt(pos) + ': ' + (why || 'nie wyszło') + ' – pracuję dalej, spróbuję później')
+  }
   let fallTop = null
   I.physics = () => { const e = bot.entity; if (!e) return; if (e.onGround || e.isInWater) fallTop = e.position.y; else if (fallTop == null || e.position.y > fallTop) fallTop = e.position.y }
   const fallStart = () => (fallTop == null ? bot.entity.position.y : fallTop)
@@ -211,7 +220,7 @@ function createInstinct (ctx) {
     // w wykopanym przejściu; odruch przerywałby mu pracę co pół sekundy. Wyjątek: woda przy głowie.
     const digging = cur?.type === 'job' && (/^(stairs|cave|escapeUp|escapeEnclosure)$/.test(cur.job?.kind) || cur.job?.grants?.dig || cur.job?.grants?.digDown)
     const wet = /water/.test(head?.name || '')
-    if (!bot.isSleeping && cur?.kind !== 'zamknięcie' && (!digging || wet) && !cool('zamknięcie', 1200) && !cool('sprawdź wyjście', 500)) {
+    if (!bot.isSleeping && cur?.kind !== 'zamknięcie' && (!digging || wet) && !cool('zamknięcie', 1200) && !cool('sprawdź wyjście', 500) && !(trapWait() && !wet)) {
       I.last['sprawdź wyjście'] = Date.now()
       let exit = ctx.act.enclosureExit()
       // 3.5: dół bez sufitu – dopiero gdy bot stoi w nim ≥ 3 s i nie idzie (pathfinder sam może jeszcze znaleźć drogę)
@@ -222,7 +231,7 @@ function createInstinct (ctx) {
         I.last['zamknięcie'] = Date.now()
         return { kind: 'zamknięcie', urgent: true, label: 'wydostaję się z zamknięcia', run: async (sig) => {
           const result = await ctx.act.escapeEnclosure(sig, exit)
-          if (!result.ok) I.last['zamknięcie'] = Date.now()
+          if (!result.ok) { I.last['zamknięcie'] = Date.now(); trapFailed(result.why) } else I.trap = null
           return result
         } }
       }

@@ -74,12 +74,20 @@ J.come = {
 }
 // 3.5 drużyna: pomocnik oddaje właścicielowi to, co zebrał (podchodzi i wyrzuca mu pod nogi)
 J.deliver = {
-  label: (a) => a.to ? `zanoszę ${a.what || 'rzeczy'} do ${a.to}` : 'przynoszę ci ' + (a.what || 'rzeczy'),
+  label: (a) => a.store ? `odkładam do magazynu ${a.what || 'rzeczy'}` : a.to ? `zanoszę ${a.what || 'rzeczy'} do ${a.to}` : 'przynoszę ci ' + (a.what || 'rzeczy'),
   run: async (ctx, job, sig) => {
     // 3.5: podchodzi do gracza (tam, gdzie jest teraz) na 1–2 bloki – z dalszej odległości rzut nie doleci
     // 3.6: args.to – oddaje innemu botowi z drużyny (np. głównemu, który buduje), nie graczowi
     const KU = require('./kumple')
     const to = job.args.to
+    // 3.7: rola zbiera do wspólnego magazynu; a gdy gracza nie ma albo jest daleko – rzeczy też czekają w magazynie
+    const o0 = !to && !job.args.store && ctx.ownerPos()
+    const away = !to && ctx.magazyn && ctx.magazyn.list().length && (!o0 || o0.pos.distanceTo(ctx.bot.entity.position) > 96)
+    if (job.args.store || away) {
+      const r = await ctx.magazyn.store(sig, job.args.item, job)
+      if (!r.ok && !r.put) return { ok: false, why: r.why }
+      return { ok: true, teamSay: true, say: job.args.store ? null : `Odłożyłem do magazynu: ${job.args.what || 'rzeczy'} (${r.put}).` }
+    }
     const target = () => to ? (ctx.bot.players[to] && ctx.bot.players[to].entity) || null : ctx.ownerEntity()
     const where = () => { const e = target(); if (e) return e.position; if (to) return KU.leaderPos(); const o = ctx.ownerPos(); return o && o.pos }
     const near = () => { const e = target(); return e && e.position.distanceTo(ctx.bot.entity.position) <= 2.6 }
@@ -431,6 +439,10 @@ J.collect = {
       }
       // 3.4.1 (#55): pełny plecak – kłody zostałyby na ziemi, a bot ścinałby drzewa bez końca
       if (!act.roomFor(/_log$|_stem$/)) return { ok: false, why: `pełny plecak – mam ${got()}/${want} drewna; zrób miejsce albo powiedz „schowaj rzeczy”` }
+      // 3.7: to samo drzewo zaczynane 4. raz bez żadnej nowej kłody (coś ciągle przerywa pracę) → bierze inne
+      const tk = U.key(tree.base); const tt = job.cp.treeTry && job.cp.treeTry.k === tk && job.cp.treeTry.got === got() ? job.cp.treeTry : { k: tk, got: got(), n: 0 }
+      job.cp.treeTry = Object.assign(tt, { n: tt.n + 1 })
+      if (tt.n > 3) { job.cp.bad.push(tk); U.log('drzewo ' + U.fmt(tree.base) + ': 3 podejścia i ani jednej kłody – biorę inne'); continue }
       job.cp.pickAt = U.arr(tree.base) // gdyby coś przerwało przed podniesieniem kłód
       KU.claim(U.key(tree.base), bot.username, 180000) // 3.5: inny bot z drużyny weźmie inne drzewo
       let r
@@ -672,6 +684,26 @@ J.shelter = {
 }
 
 // ---------- SPRZĄTANIE bloków roboczych ----------
+// 3.7: kolejność sprzątania – słupkami. Wcześniej wszystkie bloki szły od najwyższego, więc przy kilku słupkach bot
+// biegał między nimi po każdym bloku (ponad 4 minuty po wycięciu wysokich drzew). Teraz: najbliższa grupa (bloki do
+// 2 kratek od siebie w poziomie) od góry do dołu, potem następna najbliższa.
+function cleanupOrder (list, from) {
+  const groups = []
+  for (const e of list) {
+    const hit = groups.filter(g => g.some(o => Math.abs(o.p[0] - e.p[0]) <= 2 && Math.abs(o.p[2] - e.p[2]) <= 2))
+    const g = hit[0] || []; if (!hit.length) groups.push(g)
+    g.push(e)
+    for (const o of hit.slice(1)) { g.push(...o); groups.splice(groups.indexOf(o), 1) }
+  }
+  const out = []; let at = [from.x, from.z]
+  const far = (g) => Math.min(...g.map(e => Math.hypot(e.p[0] - at[0], e.p[2] - at[1])))
+  while (groups.length) {
+    groups.sort((a, b) => far(a) - far(b))
+    const g = groups.shift().sort((a, b) => b.p[1] - a.p[1])
+    out.push(...g); const l = g[g.length - 1].p; at = [l[0], l[2]]
+  }
+  return out
+}
 J.cleanup = {
   label: () => 'zabieram swoje bloki robocze',
   run: async (ctx, job, sig) => {
@@ -687,7 +719,7 @@ J.cleanup = {
       if (!list.length) break
       bad = []
       if (!pass) ctx.act.planWork(list.map(e => e.p), job)
-      for (const e of list.sort((a, b) => b.p[1] - a.p[1])) {
+      for (const e of cleanupOrder(list, ctx.bot.entity.position)) {
         U.check(sig)
         // uczciwie: tylko blok, który nadal jest tym, co sam postawiłem; status mówi dokładnie, co i gdzie
         const now = ctx.bot.blockAt(U.v(e.p)); if (now && now.name !== e.to) { failed.add(e.p.join(',')); continue }
@@ -778,7 +810,9 @@ J.recover = {
     const { bot, act, move, combat, world } = ctx
     const { pos, t, items, reason, dimension } = job.args
     const p = U.v(pos)
-    const remaining = () => 285000 - (Date.now() - t)
+    // 3.7: kolega z drużyny idzie po te rzeczy albo już je ma – wtedy nie znikną po 5 minutach
+    const helper = () => KU.lootBy(pos, bot.username)
+    const remaining = () => (helper()?.state === 'mam' ? 600000 : 285000 - (Date.now() - t))
     if (!p || !Number.isFinite(t) || !items) return { ok: false, why: 'brak danych o utraconych rzeczach' }
     if (dimension && world.dim() !== dimension) return { ok: false, why: 'rzeczy są w innym wymiarze' }
     if (/lava|lawa|void|pustk/i.test(reason || '')) return { ok: false, why: 'miejsce śmierci jest niebezpieczne (' + reason + ')' }
@@ -816,6 +850,15 @@ J.recover = {
       ctx.store.mark('zadania')
     }
     let failure = 'nie znalazłem swoich rzeczy'
+    if (helper()) {
+      const by = helper().by; const t0 = Date.now()
+      while (helper() && missing().size && Date.now() - t0 < 300000) {
+        U.check(sig)
+        const k = KU.mate(by); const at = k ? k.pos : p
+        ctx.brain.step(`${k ? k.nick : by} ratuje moje rzeczy – idę do niego`)
+        if (at.distanceTo(bot.entity.position) > 2.5) await move.goto(sig, at, 2, { maxMs: 15000 }); else await U.wait(sig, 500)
+      }
+    }
     const total = counts.reduce((sum, [, count]) => sum + count, 0)
     for (let attempt = job.cp.attempts || 0; attempt < 4 && remaining() > 0 && missing().size; attempt++) {
       U.check(sig)
@@ -853,7 +896,7 @@ J.recover = {
   }
 }
 
-module.exports = { JOBS: J, PRIM, validPlanStep, PL_WOOD, chopTree, pickTree }
+module.exports = { JOBS: J, PRIM, validPlanStep, PL_WOOD, chopTree, pickTree, cleanupOrder }
 
 // ---------- FARMA PSZENICY: pole przy wodzie, zbiór dojrzałej i ponowne sadzenie, nasiona z trawy ----------
 J.farm = {
@@ -924,12 +967,13 @@ J.deposit = {
   label: () => 'odkładam rzeczy do magazynu',
   run: async (ctx, job, sig) => {
     const { world, act, bot } = ctx
-    const base = world.base() || bot.entity.position
+    const mag = ctx.magazyn ? ctx.magazyn.list().filter(c => c.dist < 128) : [] // 3.7: wspólny magazyn ma pierwszeństwo
+    const base = mag.length ? U.v(mag[0].pos) : world.base() || bot.entity.position
     const keep = /_(sword|pickaxe|axe|shovel|hoe|helmet|chestplate|leggings|boots)$|^(shield|torch|bread|cooked_\w+|baked_potato|golden_\w+|wheat_seeds)$|_bed$/
     const re = new RegExp('^(?!.*(' + keep.source + ')).*$')
     const left = () => bot.inventory.items().filter(i => re.test(i.name)).length
     const tried = []; let put = 0
-    const chests = () => world.findKnown(/^(chest|barrel)$/, { near: base, n: 8 }).filter(c => U.v(c.pos).distanceTo(base) < 24)
+    const chests = () => mag.length ? ctx.magazyn.list().filter(c => c.dist < 128) : world.findKnown(/^(chest|barrel)$/, { near: base, n: 8 }).filter(c => U.v(c.pos).distanceTo(base) < 24)
     for (const ch of chests()) { U.check(sig); if (!left()) break; const r = await act.put(sig, { pos: ch.pos, item: re }, job); if (r.ok) put += r.put; else tried.push(ch.pos.join(' ') + ': ' + r.why) }
     // brak miejsca → powiększ magazyn
     for (let n = 0; left() > 2 && n < 3; n++) {
@@ -949,6 +993,7 @@ J.deposit = {
       if (!spot) { tried.push('nie ma miejsca na nową skrzynię'); break }
       const r = await act.place(sig, { pos: U.arr(spot), item: 'chest', tag: 'magazyn' }, Object.assign({}, job, { grants: { build: true } }))
       if (!r.ok) { tried.push('nowa skrzynia: ' + r.why); break }
+      if (mag.length) ctx.magazyn.add(spot, bot.username)
       const r2 = await act.put(sig, { pos: U.arr(spot), item: re }, job); if (r2.ok) put += r2.put
       ctx.chat.say('Magazyn był pełny — dostawiłem skrzynię (' + U.fmt(spot) + ').')
     }

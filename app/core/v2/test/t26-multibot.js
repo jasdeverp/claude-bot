@@ -49,7 +49,7 @@ function fakeBot (srv, dim) {
     const r = P.RULES.find(x => x.end === 'mineflayer/lib/plugins/blocks.js')
     const src = require('fs').readFileSync(require.resolve('mineflayer/lib/plugins/blocks.js'), 'utf8')
     const out = r.fn(src)
-    assert(out.includes('TEREN.take(bot, args.x, args.z)'), 'take')
+    assert(out.includes('TEREN.take(bot, args.x, args.z, Chunk)'), 'take')
     assert(out.includes('TEREN.put(bot, args.x, args.z, column)'), 'put')
     assert((out.match(/teren\.js"\)\.drop\(bot, chunkX, chunkZ\)/g) || []).length === 1, 'drop')
     assert(out.includes('.dropAll(bot)'), 'dropAll')
@@ -84,16 +84,17 @@ function fakeBot (srv, dim) {
   const main = new EventEmitter(); main.state = 'offline'; main.status = () => ({ state: main.state })
   const mainJobs = new Map()
   main.c = { brain: { get: (id) => mainJobs.get(id) || null }, bot: { entity: { position: new Vec3(0, 64, 0) } } }
-  const team = createTeam({ S, main, send: () => {}, makeRunner: (g, n) => new FakeRunner(g, n), stagger: 10, retryMs: 50 })
+  const team = createTeam({ S, main, send: () => {}, makeRunner: (g, n) => new FakeRunner(g, n), mainExtra: 19, stagger: 10, retryMs: 50 }) // udawane boty: wszystkie w jednym wątku (wątki sprawdza t27)
   for (const m of team.members.values()) m.raw.ctxOf = () => m.ctx
   const R = (n) => team.member(n).raw
-  await T('na żądanie: najwyżej 10 dodatkowych botów; w grze tylko „razem”; pomocnik widzi 6 chunków', async () => {
-    assert.strictEqual(team.members.size, 10)
+  await T('na żądanie: 12 dodatkowych botów (limit 19); w grze tylko „razem”; bez dopasowania zasięgu pomocnik widzi 6 chunków', async () => {
+    assert.strictEqual(team.members.size, 12)
     main.state = 'online'; main.emit('status', { state: 'online' }); await sleep(80)
     assert(R('Pom1').calls.some(c => c[0] === 'start'), 'razem wchodzi z głównym')
     assert(!R('Pom2').calls.some(c => c[0] === 'start'), 'na żądanie czeka')
     assert.deepStrictEqual([...K.local.values()].map(b => b.nick), ['Claude', 'Pom1'], 'offline na żądanie nie jest w drużynie')
-    assert.strictEqual(cfgFor(settings, settings.team.bots[1]).server.viewDistance, 6)
+    assert.strictEqual(cfgFor(settings, settings.team.bots[1]).server.viewDistance, 12) // zasięg i tak dopasowuje się do pracy
+    assert.strictEqual(cfgFor(Object.assign({}, settings, { server: { viewDistance: 12, autoView: false } }), settings.team.bots[1]).server.viewDistance, 6)
   })
   await T('na żądanie: 64 drewna → 4 pomocników (1 „razem” + 3 wołanych), każdy po 13, główny też tylko swoją część', async () => {
     mainJobs.set(50, { id: 50, args: { count: 64 }, label: 'zbieram drewno (64)' })

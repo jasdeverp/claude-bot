@@ -64,7 +64,7 @@ function setup (env) {
 
   handle('settings:get', () => S())
   handle('settings:save', (e, s) => {
-    const conn = (x) => JSON.stringify([{ ...x.server, viewDistance: 0 }, x.bot.username, x.bot.auth]) // zasięg widzenia zmienia się bez ponownego łączenia
+    const conn = (x) => JSON.stringify([{ ...x.server, viewDistance: 0, autoView: 0 }, x.bot.username, x.bot.auth]) // zasięg widzenia zmienia się bez ponownego łączenia
     const before = conn(S())
     const devBefore = !!S().app.devMode
     const idle = () => (S().behavior || {}).idleWork !== false
@@ -134,6 +134,7 @@ function setup (env) {
   })
   handle('app:quit', () => { setTimeout(() => app.quit(), 50); return true }) // 3.6.4: „Nie akceptuję” przy regulaminie
   handle('team:status', () => team.summary())
+  handle('team:cmd', (e, nick, text) => team.command(String(nick), String(text)))
   handle('team:say', (e, nick, text) => { team.say(String(nick), String(text)); return true })
   handle('app:openUrl', (e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return true })
   handle('app:openData', () => shell.openPath(env.dataDir))

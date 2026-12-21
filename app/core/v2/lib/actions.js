@@ -142,12 +142,14 @@ function createActions (ctx) {
 
   const naturalRock = /^(stone|deepslate|dirt|grass_block|coarse_dirt|rooted_dirt|podzol|mycelium|moss_block|clay|tuff|andesite|diorite|granite|calcite|(?:deepslate_)?(?:coal|iron|copper|gold|redstone|lapis|diamond|emerald)_ore)$/
 
+  // 3.7: z zamknięcia wychodzi też przez liście (bot stojący pod koroną drzewa nie miał żadnego „wyjścia”)
+  const escapeCell = (name) => naturalRock.test(name) || /_leaves$/.test(name)
   const rescueWork = { kind: 'escapeEnclosure', label: 'wykopuję wyjście z zamknięcia', by: 'bot', grants: {} }
   const sideways = FACES.filter(f => f.y === 0)
   const isWater = b => !!b && /^(water|bubble_column)$/.test(b.name)
   const safeWall = (p) => {
     const block = bot.blockAt(p)
-    if (!block || world.isProtected(p, block.name) || !naturalRock.test(block.name) || !policy.canBreak(p, rescueWork, block.name).ok) return false
+    if (!block || world.isProtected(p, block.name) || !escapeCell(block.name) || !policy.canBreak(p, rescueWork, block.name).ok) return false
     if (block.harvestTools && !block.harvestTools[bot.pathfinder.bestHarvestTool(block)?.type]) return false
     return FACES.every(face => {
       const neighbor = bot.blockAt(p.plus(face))
@@ -265,7 +267,7 @@ function createActions (ctx) {
         if (liquid(nearby)) return 'woda lub lawa obok schodów'
       }
       if (/^(sand|red_sand|gravel|suspicious_sand|suspicious_gravel|.*_concrete_powder|.*anvil|dragon_egg)$/.test(above.name)) return 'sypki blok nad schodami'
-      if (!AIR_RE.test(block.name) && (!naturalRock.test(block.name) || !policy.canBreak(pos, work, block.name).ok)) return 'nie mogę bezpiecznie wykopać ' + block.name
+      if (!AIR_RE.test(block.name) && (!escapeCell(block.name) || !policy.canBreak(pos, work, block.name).ok)) return 'nie mogę bezpiecznie wykopać ' + block.name
       return null
     }
     const checkFloor = (next) => {
@@ -788,6 +790,11 @@ function createActions (ctx) {
     if (A.count(a.item) >= want) return { ok: true }
     if (A.creative() && await A.creativeGive(a.item, want - A.count(a.item)) && A.count(a.item) >= Math.min(want, it.stackSize || 64)) return { ok: true }
     if (chain.includes(a.item)) return loopFail(chain, a.item)
+    // 3.7: wspólny magazyn drużyny – najpierw to, co już mamy (noStore: rola zbiera właśnie do magazynu)
+    if (!a.noStore && !(job && job.args && job.args.noStore) && ctx.magazyn && ctx.magazyn.count(a.item) > 0) {
+      await ctx.magazyn.fetch(sig, a.item, want - A.count(a.item), job)
+      if (A.count(a.item) >= want) return { ok: true }
+    }
     if (chain.length >= MAX_CHAIN) return fail('za długi łańcuch: ' + chain.concat([a.item]).join(' → '), { chain })
     if (bot.recipesAll(it.id, null, true).length) {
       const r = await A.craft(sig, { item: a.item, count: want - A.count(a.item), _chain: chain }, job)

@@ -35,6 +35,9 @@ function createCombat (bot, ctx) {
   C.MAX_CHASE = 24
   C.pickTarget = (owner, radius) => {
     let best = null, bestScore = 1e9
+    // 3.7: strażnik patrzy szerzej i osłania też rannych z drużyny; cała drużyna bije najpierw wspólny cel
+    if (ctx.guarding) radius = Math.max(radius, 14)
+    const wounded = ctx.guarding ? KU.hurtMates(bot.username) : []; const common = KU.focused(bot.username)
     const me = bot.entity.position
     for (const id in bot.entities) {
       const e = bot.entities[id]
@@ -43,13 +46,15 @@ function createCombat (bot, ctx) {
       const canShoot = U.flag('pvp2') && bot.inventory.items().some(i => i.name === 'bow') && bot.inventory.items().some(i => /arrow$/.test(i.name))
       if (e.name === 'creeper' && ctx.hasWeapon && !ctx.hasWeapon() && !canShoot) continue // bez broni nie walczymy z creeperem — ucieczka
       const d = e.position.distanceTo(me)
-      const dOwner = owner ? e.position.distanceTo(owner.position) : 99
+      let dOwner = owner ? e.position.distanceTo(owner.position) : 99
+      for (const m of wounded) dOwner = Math.min(dOwner, e.position.distanceTo(m.pos) + 1)
       if (d > radius && dOwner > radius) continue
       if (d > C.MAX_CHASE) continue // 3.4.1 (#48): walka i tak kończy się dalej niż 24 bloki – taki cel tylko co sekundę przerywał pracę
       if (Math.abs(e.position.y - me.y) > 6) continue // nie gonić w górę/dół po jaskiniach
       let score = Math.min(d, dOwner + 2)
       if (e.name === 'creeper' && d < 6) score -= 8
       if (dOwner < 5) score -= 4
+      if (common === e.id) score -= 5
       if (C.senses && C.senses.attacker && C.senses.attacker.id === e.id && C.t - C.senses.attacker.t < 200) score -= 5 // ten, kto mnie właśnie zranił
       if (U.flag('pvp2')) { // nowe PvP: liczy się zagrożenie, nie tylko odległość
         if (dOwner < 3) score -= 4 // bije właściciela teraz
@@ -107,6 +112,7 @@ function createCombat (bot, ctx) {
   C.engage = (e, reason) => {
     if (C.target === e) return
     C.target = e; C.reason = reason || null; C.critAt = -1
+    if (KU.team() && e.type !== 'player') KU.focus(e.id, bot.username)
     C.equipBest()
   }
 
@@ -172,6 +178,7 @@ function createCombat (bot, ctx) {
   C.tick = () => {
     C.t++
     C.gear()
+    if (C.target && C.t % 60 === 0 && C.target.type !== 'player' && KU.team()) KU.focus(C.target.id, bot.username) // wspólny cel wciąż żyje
     let e = C.target
     if (!e) return
     if (!e.isValid || !bot.entities[e.id]) { C.stop(); return }

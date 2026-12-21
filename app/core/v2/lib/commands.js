@@ -29,6 +29,7 @@ function createCommands (ctx) {
   const ownerSpot = () => { const o = ctx.ownerPos(); return o ? o.pos : ctx.bot.entity.position }
   const R = []
   const on = (re, fn) => R.push([re, fn])
+  require('./zespol').commands(on, ctx, L) // 3.7: wspólny magazyn, strażnik, wspólne cele
 
   on(/^(?:wykop|wygrzeb) si[ęe] (?:na powierzchni[ęe]|spod ziemi)[.!]*$/iu, () => {
     brain.add('escapeUp', {}, L())

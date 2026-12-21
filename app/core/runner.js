@@ -14,6 +14,7 @@ const bridge = require('./bridge')
 const { Thinker } = require('./thinker')
 const models = require('./models')
 const lan = require('./lan')
+const ZASIEG = require('./v2/lib/zasieg')
 const VIEW = [0, 32, 24, 20, 16, 12, 10, 8, 6, 4] // zasięg widzenia bota w chunkach; 0 = jak serwer (ustawienie „Zasięg widzenia bota”)
 
 const OWNER_GONE_MS = 60000
@@ -374,15 +375,26 @@ class BotRunner extends EventEmitter {
   _chosenView () { const v = Number(this.getCfg().server.viewDistance); return VIEW.includes(v) ? v : 12 }
   _view () {
     const want = this._chosenView(); const srv = this._serverView
-    if (!srv) return want || 32 // przed wejściem: serwer i tak nie wyśle więcej, niż sam ma
-    return want ? Math.min(want, srv) : srv
+    const max = !srv ? want || 32 : want ? Math.min(want, srv) : srv // przed wejściem: serwer i tak nie wyśle więcej, niż sam ma
+    return this._dyn && this._dyn.now ? Math.min(this._dyn.now, max) : max
   }
-  viewInfo () { return { chosen: this._chosenView(), server: this._serverView || null, used: this._serverView ? this._view() : null } }
-  applyView () {
+  // 3.7: zasięg dopasowany do tego, co bot robi (v2/lib/zasieg.js); wyłącznik w ustawieniach: „Dopasuj zasięg do pracy”
+  _tickView () {
+    const c = this.c; const me = this.bot && this.bot.entity
+    if (this.getCfg().server.autoView === false || !c || !me) { if (this._dyn) { this._dyn = null; this.applyView(true) } return }
+    if (!this._dyn) this._dyn = ZASIEG.createView()
+    const cur = c.brain.cur; const job = cur && cur.type === 'job' ? cur.job : null; const g = this.bot.pathfinder && this.bot.pathfinder.goal
+    const to = job && job.kind === 'goto' && job.args && Array.isArray(job.args.pos) ? { x: job.args.pos[0], z: job.args.pos[2] } : g
+    const dist = to && Number.isFinite(to.x) && Number.isFinite(to.z) ? Math.hypot(to.x - me.position.x, to.z - me.position.z) : 0
+    if (this._dyn.update({ kind: job ? job.kind : null, reflex: !!(cur && cur.type === 'reflex'), step: c.brain.stepText, dist }, ZASIEG.threadLag())) this.applyView(true)
+  }
+  viewInfo () { return { chosen: this._chosenView(), server: this._serverView || null, used: this._serverView ? this._view() : null, auto: this._dyn ? this._dyn.why : null } }
+  /** quiet: zmiana sama z siebie (dopasowanie do pracy) – bez wpisu w dzienniku */
+  applyView (quiet) {
     const bot = this.bot
     if (bot && bot.entity && typeof bot.setSettings === 'function' && bot.settings && bot.settings.viewDistance !== this._view()) {
       const v = this._view(); const capped = this._serverView && this._chosenView() > this._serverView
-      try { bot.setSettings({ viewDistance: v }); U.log(`Zasięg widzenia: ${v} ${v % 10 >= 2 && v % 10 <= 4 && (v < 12 || v > 14) ? 'chunki' : 'chunków'}` + (capped ? ` (serwer pozwala na ${this._serverView}).` : '.')) } catch (e) {}
+      try { bot.setSettings({ viewDistance: v }); if (!quiet) U.log(`Zasięg widzenia: ${v} ${v % 10 >= 2 && v % 10 <= 4 && (v < 12 || v > 14) ? 'chunki' : 'chunków'}` + (capped ? ` (serwer pozwala na ${this._serverView}).` : '.')) } catch (e) {}
     }
   }
 
@@ -524,6 +536,7 @@ class BotRunner extends EventEmitter {
     const cfg = this.getCfg()
     U.log('Zespawnowany w świecie (' + bot.version + ')')
     // 3.5: po wyrzuceniu za bezczynność – stojąc dłużej niż 4 min, bot lekko się rusza (ręka, rozejrzenie, podskok)
+    clearInterval(this._viewTimer); this._viewTimer = setInterval(() => { try { this._tickView() } catch (e) {} }, 1000)
     clearInterval(this._idleTimer); let still = { pos: null, t: Date.now() }
     this._idleTimer = setInterval(() => {
       if (!this._antiIdle || !bot.entity || this.bot !== bot) return
@@ -555,7 +568,7 @@ class BotRunner extends EventEmitter {
   }
 
   _teardown () {
-    clearInterval(this._idleTimer)
+    clearInterval(this._idleTimer); clearInterval(this._viewTimer); this._dyn = null
     try { if (this._stopBridge) this._stopBridge() } catch (e) {}
     try { if (this.thinker) this.thinker.stop() } catch (e) {}
     try { if (this.c) { this.c.act.closeWindows(); this.c.stop() } } catch (e) {}

@@ -16,6 +16,7 @@ const { JOBS, PRIM } = require('./jobs')
 const { createOps } = require('./ops')
 const { createHot } = require('./hot')
 const { createBuildJob } = require('./build')
+const ZESPOL = require('./zespol')
 const { createTeach } = require('./teach')
 const fs = require('fs')
 const { address } = require('./address')
@@ -101,6 +102,7 @@ function createCore (bot, store, o) {
   // twórczego, a z eksperymentem „komendy” (i OP) budowa /fill i podróż /tp. Jedno miejsce prawdy dla całego bota.
   c.creative = () => !!(bot.game && /creative|spectator/.test(bot.game.gameMode))
   c.act = createActions(c)
+  c.magazyn = ZESPOL.createStorage(c) // 3.7: wspólny magazyn drużyny
   const actionLanes = {
     look: ['head'],
     equip: ['hands'],
@@ -146,7 +148,7 @@ function createCore (bot, store, o) {
     const t = Date.now(); while (Date.now() - t < 2500) { await U.sleep(150); if (bot.entity.position.distanceTo(p0) > 4) { c._cmdPerm = true; return true } }
     c._cmdPerm = false; c._cmdPermT = Date.now(); return false
   }
-  c.JOBS = Object.assign({}, JOBS, createBuildJob()) // ten sam obiekt dostają mózg i wtyczki
+  c.JOBS = Object.assign({}, JOBS, ZESPOL.JOBS, createBuildJob()) // ten sam obiekt dostają mózg i wtyczki
   c.brain = createBrain(c)
   c.teach = createTeach(c)
   Object.assign(c.JOBS, c.teach.jobs)
@@ -404,9 +406,9 @@ function onChat (c, username, message, direct) {
   if (!a.forMe) { U.emit('chat_other', { player: username, text }); return }
   c.chat.replyTo = { name: username, t: Date.now() }
   if (a.how !== 'wszyscy') c.chat.addressed(username) // do mnie po imieniu / szeptem (nie „wszyscy …”)
-  c._asker = username
+  c._asker = username; c._how = a.how
   let r
-  try { r = c.commands.handle(a.text || 'co robisz') } finally { c._asker = null }
+  try { r = c.commands.handle(a.text || 'co robisz') } finally { c._asker = null; c._how = null }
   // 3.5: „tak/nie” na pytanie AI (nie zadania) – AI dostaje też swoje pytanie, inaczej samo „tak” nic dla niego nie znaczy
   const lq = c.chat.lastQuestion
   const answerTo = !r.handled && U.yesNo(a.text) && lq && Date.now() - lq.t < 300000 && (!lq.to || lq.to === username) ? lq.text : null

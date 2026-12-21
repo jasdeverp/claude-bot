@@ -27,7 +27,7 @@ const RULES = [
   // w tym samym miejscu nie rozpakowuje terenu jeszcze raz
   { end: 'mineflayer/lib/plugins/blocks.js', fn: (s) => s.split('column.loadParsedLight(').join('void 0 && column.loadParsedLight(')
     .replace('    let column = bot.world.getColumn(args.x, args.z)\n    if (!column) {',
-      "    const TEREN = require(" + JSON.stringify(require('path').join(__dirname, 'teren.js')) + ")\n    const shared = TEREN.take(bot, args.x, args.z)\n    if (shared) { bot.world.setColumn(args.x, args.z, shared); return }\n    let column = bot.world.getColumn(args.x, args.z)\n    if (!column) {")
+      "    const TEREN = require(" + JSON.stringify(require('path').join(__dirname, 'teren.js')) + ")\n    const shared = TEREN.take(bot, args.x, args.z, Chunk)\n    if (shared) { bot.world.setColumn(args.x, args.z, shared); return }\n    let column = bot.world.getColumn(args.x, args.z)\n    if (!column) {")
     .replace('      bot.world.setColumn(args.x, args.z, column)\n    } catch (e) {', '      bot.world.setColumn(args.x, args.z, column)\n      TEREN.put(bot, args.x, args.z, column)\n    } catch (e) {')
     .replace('  function delColumn (chunkX, chunkZ) {\n', "  function delColumn (chunkX, chunkZ) {\n    require(" + JSON.stringify(require('path').join(__dirname, 'teren.js')) + ").drop(bot, chunkX, chunkZ)\n")
     .replace('  async function switchWorld () {\n', "  async function switchWorld () {\n    require(" + JSON.stringify(require('path').join(__dirname, 'teren.js')) + ").dropAll(bot)\n") },
