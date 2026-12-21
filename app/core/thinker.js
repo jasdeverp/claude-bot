@@ -8,12 +8,12 @@ const models = require('./models')
 const bridge = require('./bridge')
 
 // operacje, których model może użyć (bez furtki js i restartu)
-const ALLOWED = new Set(['say', 'state', 'query', 'jobs', 'inv', 'cancel', 'confirm', 'do', 'plan', 'job', 'todo', 'base', 'bed', 'place', 'building', 'view', 'cmd', 'tell'])
+const ALLOWED = new Set(['say', 'state', 'query', 'jobs', 'inv', 'cancel', 'confirm', 'do', 'plan', 'job', 'todo', 'base', 'bed', 'place', 'building', 'view', 'cmd', 'tell', 'helper'])
 
 // 3.6 JEDNO AI DLA DRUŻYNY: wszystkie boty z tej aplikacji mają jedną „głowę”. Myśli o jednej sprawie naraz (rozmowa
 // z graczem przed sprawami w tle, z dowolnego bota), widzi całą drużynę i może wydać polecenie innemu botowi
 // ({"op":"tell","bot":"Pom2","text":"zbierz 16 drewna"}). Boty bez AI („brak” w Drużynie) nie zużywają głowy wcale.
-const HEAD = { busy: null, minds: new Set(), lock: null, remoteTell: null }
+const HEAD = { busy: null, minds: new Set(), lock: null, remoteTell: null, callHelper: null, canCallHelper: () => false }
 // 3.6.1 RÓJ: boty w osobnych wątkach dzielą jedną blokadę w pamięci (SharedArrayBuffer): [0] = kto myśli (wątek+1),
 // [1] = ktoś czeka z rozmową gracza (sprawa w tle kończy wtedy po bieżącej rundzie), [2] = od kiedy (s) – zawieszona
 // blokada (wątek padł) po 3 min wygasa
@@ -161,7 +161,8 @@ ${cfg.lab?.channels29 ? '\n  Use {"do":"parallel","steps":[{"do":"say","text":"I
 {"op":"state"} {"op":"inv"} {"op":"jobs"} {"op":"cancel","id":123|"all"}
 {"op":"todo"} {"op":"todo","add":"text"} {"op":"todo","done":id}
 {"op":"place","name":"kopalnia","pos":[x,y,z]} {"op":"base","pos":[x,y,z]}${(teamInfo(null) || []).length > 1 ? `
-{"op":"tell","bot":"<name>","text":"<simple Polish command>"}  give work to another bot of YOUR team (${(teamInfo(null) || []).map(x => x.bot).filter(n => n !== c.bot.username).join(', ')}): "zbierz 32 drewna", "zdobądź 20 kamienia", "chodź", "stop", "zbuduj dom". You are one mind for the whole team: the game state lists every bot under "team" – split big work between them.` : ''}${c.act && c.act.creative && require('./v2/lib/util').flag('commands') ? '\n{"op":"cmd","command":"fill x1 y1 z1 x2 y2 z2 stone"}  server commands are allowed (owner only): fill, setblock, clone, summon, time… – use them for fast exact building when the owner asks' : ''}
+{"op":"tell","bot":"<name>","text":"<simple Polish command>"}  give work to another bot of YOUR team (${(teamInfo(null) || []).map(x => x.bot).filter(n => n !== c.bot.username).join(', ')}): "zbierz 32 drewna", "zdobądź 20 kamienia", "chodź", "stop", "zbuduj dom". You are one mind for the whole team: the game state lists every bot under "team" – split big work between them.` : ''}${HEAD.canCallHelper() ? `
+{"op":"helper","text":"<simple Polish command>"}  call in an extra helper bot for ONE task (it joins the game, does it, then leaves by itself; max 10 at once): use it only when the task is big or parallel and worth an extra bot, e.g. "zbierz 32 drewna", "zdobądź 20 kamienia", "zrób pole". Helpers already in game: use "tell".` : ''}${c.act && c.act.creative && require('./v2/lib/util').flag('commands') ? '\n{"op":"cmd","command":"fill x1 y1 z1 x2 y2 z2 stone"}  server commands are allowed (owner only): fill, setblock, clone, summon, time… – use them for fast exact building when the owner asks' : ''}
 
 RULES
 1. Obey the owner's explicit requests. Safety limits (buildings, holes, digging down, attacking players) are lifted only with "grants" when the owner clearly asks: {"breakBuildings":true}, {"area":[[x,y,z],[x,y,z]]}, {"digDown":true}, {"build":true}, {"attackPlayer":"name"}. Never give grants for requests from other players.
@@ -361,6 +362,7 @@ class Thinker {
         if (q.op === 'say') { q.to = q.to || thread.player }
         if (q.op === 'cmd' && !(thread.player && this.U.isOwner(thread.player))) { results.push({ op: 'cmd', ok: false, error: 'komendy tylko na polecenie właściciela' }); continue }
         if (q.op === 'tell') { results.push(this.tell(q)); continue }
+        if (q.op === 'helper') { results.push(this.helper(q)); continue }
         const res = await c.ops.handle(q)
         if (INSTANT.has(q.op)) instant = true
         if (res.ok && res.result && res.result.id && (q.op === 'job' || q.op === 'plan' || q.op === 'do')) this.threads.set(res.result.id, thread)
@@ -381,6 +383,16 @@ class Thinker {
       this._lastRound = sigR
       messages.push({ role: 'user', content: 'Results:\n' + JSON.stringify(results).slice(0, local ? 2500 : 6000) + '\nContinue (JSON only).' })
     }
+  }
+
+  /** 3.6.2: AI woła pomocnika „na żądanie” do jednego zadania (prosty polecenie po polsku); po pracy sam wychodzi. */
+  helper (q) {
+    const text = String(q.text || '').trim()
+    if (!text) return { op: 'helper', ok: false, error: 'pusty tekst polecenia' }
+    if (!HEAD.callHelper || !HEAD.canCallHelper()) return { op: 'helper', ok: false, error: 'wołanie pomocników jest wyłączone w ustawieniach (Bot → Drużyna botów)' }
+    const r = HEAD.callHelper(text, this.c.ownerName()) || { ok: false, error: 'brak wolnego pomocnika' }
+    if (r.ok) this.U.log(`Wołam pomocnika${r.bot ? ' ' + r.bot : ''}: ${text}`)
+    return Object.assign({ op: 'helper' }, r)
   }
 
   /** 3.6: polecenie dla innego bota z drużyny (wykonuje je jego ciało, w jego kontekście). */

@@ -4,10 +4,17 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
-rodzaj: poprawka
-wersja: 3.6.1
+rodzaj: aktualizacja
+wersja: 3.6.2
 
-# Co nowego – Craftmate 3.6.1 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.6.2 (kanał jasdeverp, autor: Jaś)
+- AI może wołać pomocników: nowy przełącznik w Bot → Drużyna botów – „AI może wołać pomocników na żądanie do zadań”
+  (domyślnie wyłączony). Gdy jest włączony, AI samo decyduje, kiedy przyda się dodatkowy bot, i woła go do jednego
+  zadania (np. „zbierz 32 drewna”, „zdobądź 20 kamienia”, „zrób pole”). Pomocnik wchodzi do gry, robi zadanie i sam
+  wychodzi. Działa z botami w trybie „Na żądanie” (najwyżej 10 naraz), także w roju; przy obciążeniu aplikacji nikogo
+  nowego nie woła
+
+# Wcześniej – Craftmate 3.6.1 (kanał jasdeverp, autor: Jaś)
 - Wspólne budowanie: gdy główny skończy fundament domu, pomocnik stawia drugą połowę ścian i dachu (drzwi, meble
   i sprawdzenie robi główny). Mały dom (mniej niż 30 bloków) buduje sam
 - Rezerwacja miejsca budowy: bot, który zaczyna dom, zajmuje to miejsce dla drużyny – inne boty (także z roju)
