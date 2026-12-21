@@ -11,7 +11,7 @@ const code = require('./shell/code')
 const { createUpdates } = require('./shell/updates')
 
 const DATA = path.join(app.getPath('userData'), 'data')
-process.env.CLAUDE_BOT_DATA = DATA // nazwa zmiennej zostaje – czyta ją kod bota
+process.env.CRAFTMATE_DATA = DATA
 const SETTINGS = path.join(app.getPath('userData'), 'settings.json')
 // 3.4.1 (#54): zapis przez plik tymczasowy + rename – urwany zapis nie kasuje ustawień i kluczy
 function writeSettings (obj) {

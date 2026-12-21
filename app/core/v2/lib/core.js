@@ -61,7 +61,7 @@ function createCore (bot, store, o) {
   c.nearestEntity = (name, r) => !name ? null : Object.values(bot.entities).filter(e => e !== bot.entity && (e.name === name || e.username === name) && e.position.distanceTo(bot.entity.position) < (r || 24)).sort((a, b) => a.position.distanceTo(bot.entity.position) - b.position.distanceTo(bot.entity.position))[0] || null
 
   c.chat = createChat(bot, store, { settings: c.settings, owner: () => c.ownerName() })
-  c.world = createWorld(bot, store, { ownerPos: c.ownerPos })
+  c.world = createWorld(bot, store, { ownerPos: c.ownerPos, shared: o && o.sharedStore, ownChests: !!(o && o.settings && (o.settings().bot || {}).teamMode === 'osobno') }) // 3.6: pomocnik – wspólna pamięć z głównym
   c.move = createMove(bot, c.world, true)
   c.move.prof = c.prof
   const schedule = (target, method, lanes, label) => {
@@ -227,6 +227,8 @@ function createCore (bot, store, o) {
   c.needs = (top) => needs(c, top)
   // 3.5.2: bot z drużyny (nie główny) – 'razem' albo 'osobno'; główny i bot bez drużyny → null
   c.helperMode = () => { const me = KU.me(bot.username); return me && !me.leader ? me.mode : null }
+  // 3.6: „mój” dom – samodzielny bot liczy tylko swoje (pamięć budowli jest wspólna z drużyną)
+  c.myHouse = (b) => b && b.made === 'Claude' && (c.helperMode() !== 'osobno' || b.by === bot.username)
   c.routineStep = (sig, setText) => routineStep(c, sig, setText)
   c.ops = createOps(c)
   c.hot = createHot(c)
@@ -327,7 +329,7 @@ function createCore (bot, store, o) {
   // 3.5: przedstaw się innym botom Craftmate – raz na wejście, tylko główny bot drużyny i tylko, gdy na serwerze jest
   // ktoś poza właścicielem i naszymi botami (w LAN-ie we dwóch nie ma komu)
   setTimeout(() => {
-    if (c.dead || (c.settings().team || {}).greet === false) return
+    if (c.dead || (c.settings().team || {}).greet !== true) return
     const me = KU.me(bot.username); if (me && !me.leader) return
     const owner = c.ownerName()
     const strangers = Object.keys(bot.players).filter(n => n !== bot.username && !KU.isLocal(n) && (!owner || n.toLowerCase() !== owner.toLowerCase()))
@@ -405,7 +407,10 @@ function onChat (c, username, message, direct) {
   c._asker = username
   let r
   try { r = c.commands.handle(a.text || 'co robisz') } finally { c._asker = null }
-  U.emit('chat', { player: username, owner: a.isOwner, how: a.how, whisper: !!direct, text: a.text, raw: text, handled: r.handled, reply: r.reply, state: c.brain.brief(), recent: c.chat.recent(8), situation: situation(c) })
+  // 3.5: „tak/nie” na pytanie AI (nie zadania) – AI dostaje też swoje pytanie, inaczej samo „tak” nic dla niego nie znaczy
+  const lq = c.chat.lastQuestion
+  const answerTo = !r.handled && U.yesNo(a.text) && lq && Date.now() - lq.t < 300000 && (!lq.to || lq.to === username) ? lq.text : null
+  U.emit('chat', { player: username, owner: a.isOwner, how: a.how, whisper: !!direct, text: answerTo ? `${a.text} (odpowiedź na moje pytanie: „${answerTo}”)` : a.text, answer_to: answerTo || undefined, raw: text, handled: r.handled, reply: r.reply, state: c.brain.brief(), recent: c.chat.recent(8), situation: situation(c) })
   // STATUS (2.7): wiadomość poszła do AI – jeśli w 1,5 s nic nie odpowie, krótko „słyszę, myślę”, żeby było wiadomo, że dotarło
   // Liczy się tylko ODPOWIEDŹ myślenia – wcześniej każda inna wiadomość bota (np. „+3 drewno”, „Zaczynam…”) w tej 1,5 s
   // kasowała „słyszę”, więc często go nie było. Gdy myślenie trwa długo (Claude z aplikacji, wolny model) – po 25 s „jeszcze myślę”.
@@ -490,7 +495,9 @@ async function routineStep (c, sig, setText) {
   const o = c.ownerPos()
   // 3.5.2: pomocnik „razem” bez zadania trzyma się blisko Ciebie (do 12 bloków), nie wraca do swojej bazy
   const together = c.helperMode() === 'razem'
-  if (o && o.pos.distanceTo(me) > (together ? 12 : CFG.leashFar)) {
+  // 3.6: samodzielny bot z ustawieniem „chodzi swobodnie” nie wraca do Ciebie
+  const roam = c.helperMode() === 'osobno' && !!(c.settings().behavior || {}).roamFree
+  if (o && !roam && o.pos.distanceTo(me) > (together ? 12 : CFG.leashFar)) {
     setText('wracam bliżej ciebie (' + Math.round(o.pos.distanceTo(me)) + ' bloków)')
     await c.move.goto(sig, o.pos, together ? 4 : CFG.leashNear - 5); return true
   }
@@ -535,7 +542,7 @@ function gameStage (c) {
   const steps = [
     { ok: has(/_(pickaxe|axe)$/), what: 'narzędzia', when: 0 },
     { ok: !!c.world.bed('mine'), what: 'łóżko', when: 1 },
-    { ok: c.world.buildings().some(b => b.made === 'Claude'), what: 'dom', when: 2 },
+    { ok: c.world.buildings().some(b => c.myHouse(b)), what: 'dom', when: 2 },
     { ok: has(/^stone_|^iron_/), what: 'kamienne narzędzia', when: 1 },
     { ok: has(/^iron_/) || armor >= 2, what: 'żelazo (narzędzia albo zbroja)', when: 5 },
     { ok: has(/^diamond_/), what: 'diamenty', when: 12 }
@@ -546,7 +553,7 @@ function gameStage (c) {
   const text = `Dzień ${day}. Mamy: ${steps.filter(s => s.ok).map(s => s.what).join(', ') || 'nic jeszcze'}.` +
     (missing.length ? ` Brakuje: ${missing.map(s => s.what).join(', ')}.` : '') +
     (behind ? ' Jesteśmy trochę w tyle.' : done >= 5 ? ' Jesteśmy do przodu – możemy odpocząć, ale jak chcesz, lecimy dalej.' : ' Idzie normalnie.')
-  return { day, behind, missing: missing.map(s => s.what), text, nudge: behind ? `Dzień ${day}, a nie mamy jeszcze: ${missing[0].what}. Ogarniemy to?` : null }
+  return { day, behind, missing: missing.map(s => s.what), done: steps.filter(s => s.ok).map(s => s.what), text, nudge: behind ? `Dzień ${day}, a nie mamy jeszcze: ${missing[0].what}. Ogarniemy to?` : null }
 }
 
 const RAW = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', cod: 'cooked_cod', salmon: 'cooked_salmon', potato: 'baked_potato', rabbit: 'cooked_rabbit' }
@@ -578,6 +585,8 @@ function idleWork (c, setText) {
   // 1d) etap gry: raz na dzień gry, gdy jesteśmy w tyle – podpowiedź (bez zmuszania)
   const stage = gameStage(c)
   if (stage.behind && day && ready('stage', 1200000)) { c._idle.stage = now; c.chat.say(stage.nudge) }
+  // 1e) 3.6: samodzielny bot – krótko o postępach i własna gra etapami (bez AI)
+  if (c.helperMode() === 'osobno') reportProgress(c, stage)
   // 2) wyżywienie: chleb z pszenicy, pieczenie surowego mięsa
   if (inv.wheat >= 3 && ready('bread', 300000)) return go('bread', 'prim', { do: 'craft', item: 'bread', count: Math.floor(inv.wheat / 3) }, 'piekę chleb z pszenicy', 'zapas jedzenia')
   const raw = Object.keys(RAW).find(k => (inv[k] || 0) >= 2)
@@ -588,6 +597,7 @@ function idleWork (c, setText) {
   for (const kind of ['axe', 'sword']) {
     if (better(kind) && ready('weapon-' + kind, 600000)) return go('weapon-' + kind, 'prim', { do: 'craft', item: tier() + '_' + kind, count: 1 }, 'robię ' + (kind === 'axe' ? 'siekierę' : 'miecz') + ' (' + tier() + ')', kind === 'axe' ? 'zawsze noszę siekierę' : 'zawsze noszę miecz')
   }
+  if (c.helperMode() === 'osobno') { const r = soloStep(c, go, ready, inv, cnt, day); if (r) return r }
   // 3) farma: zbiór dojrzałej pszenicy, obsiewanie (tylko w dzień)
   const P = c.world.places()
   if (!P.farm) { // pole, które już jest (np. zrobione wcześniej) — przejmij opiekę
@@ -616,12 +626,55 @@ function idleWork (c, setText) {
       : go('sweep', 'cleanup', { quiet: true, sweep: true, near: U.arr(home), r: 48 }, `sprzątam swoje bloki robocze przy bazie (${mess.length})`, 'porządek w okolicy')
   }
   if (bot.inventory.emptySlotCount() < 8 && ready('deposit', 300000)) return go('deposit', 'deposit', {}, 'odkładam rzeczy do skrzyni', 'pełny plecak')
-  const h = c.world.buildings().find(b => b.made === 'Claude' && b.status === 'niedokończony' && b.origin)
+  const h = c.world.buildings().find(b => c.myHouse(b) && b.status === 'niedokończony' && b.origin)
   if (h && day && ready('fix', 1800000)) return go('fix', 'build', { plan: h.plan, id: h.id, fix: true }, 'dokańczam dom', 'baza ma być cała')
   if (!inv.torch && cnt(/^(coal|charcoal)$/) && ready('torch', 600000)) return go('torch', 'plan', { goal: 'pochodnie', steps: [{ do: 'craft', item: 'stick', count: 4, optional: true }, { do: 'craft', item: 'torch', count: 8 }] }, 'robię pochodnie', 'światło w bazie')
   // 5) zapas drewna
   if (day && cnt(/_log$|_stem$/) + cnt(/_planks$/) / 4 < 12 && ready('wood', 1800000)) return go('wood', 'collect', { count: 16 }, 'zbieram drewno na zapas', 'zapas na budowy i opał')
   return false
+}
+
+// ---------- 3.6 SAMODZIELNY BOT („osobno”): własna gra etapami i krótkie wieści o postępach ----------
+const MILESTONE = { narzędzia: 'pierwsze narzędzia', łóżko: 'łóżko', dom: 'swój dom', 'kamienne narzędzia': 'kamienne narzędzia', 'żelazo (narzędzia albo zbroja)': 'żelazo', diamenty: 'diamenty' }
+function reportProgress (c, stage) {
+  const P = c.store.get('postep', () => ({ done: null, t: 0 }))
+  const done = stage.done || []
+  if (!P.done) { P.done = done; c.store.mark('postep'); return } // pierwszy raz: bez ogłaszania tego, co już ma
+  const fresh = done.filter(x => !P.done.includes(x))
+  if (!fresh.length || Date.now() - P.t < 180000) return // najwyżej raz na 3 min
+  P.done = done; P.t = Date.now(); c.store.mark('postep')
+  c.chat.say('Mam ' + fresh.map(x => MILESTONE[x] || x).join(' i ') + '.', { team: true })
+}
+/** Miejsce na własny dom: baza bota albo tu – ale co najmniej 32 bloki od cudzych budowli (domy innych botów i graczy). */
+function ownSpot (c) {
+  const me = c.world.base() || c.bot.entity.position.floored()
+  const others = c.world.buildings().filter(b => b.min && !c.myHouse(b)).map(b => U.v([(b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2]))
+  let p = me.clone()
+  for (let i = 0; i < 4; i++) {
+    const near = others.filter(o => Math.hypot(o.x - p.x, o.z - p.z) < 32)
+    if (!near.length) break
+    const o = near[0]; const dx = p.x - o.x; const dz = p.z - o.z; const d = Math.hypot(dx, dz) || 1
+    p = U.v([Math.round(o.x + dx / d * 40), p.y, Math.round(o.z + dz / d * 40)])
+  }
+  return U.arr(p)
+}
+function soloStep (c, go, ready, inv, cnt, day) {
+  const has = (re) => Object.keys(inv).some(n => re.test(n))
+  if (!has(/_pickaxe$/) && ready('solo-pick', 600000)) return go('solo-pick', 'prim', { do: 'craft', item: 'wooden_pickaxe', count: 1 }, 'robię drewniany kilof', 'zaczynam swoją grę')
+  if (!has(/^(stone|copper|iron|diamond|netherite)_pickaxe$/) && ready('solo-spick', 600000)) return go('solo-spick', 'prim', { do: 'craft', item: 'stone_pickaxe', count: 1 }, 'robię kamienny kilof', 'lepsze narzędzia')
+  if (day && c.world.bed('mine') && !c.world.buildings().some(b => c.myHouse(b)) && ready('solo-house', 1800000)) {
+    const near = ownSpot(c)
+    if (!c.world.base()) c.world.setBase(near, 'mój dom')
+    return go('solo-house', 'build', { plan: 'dom', near }, 'buduję swój dom', 'swoje miejsce')
+  }
+  if (!has(/^(iron|diamond|netherite)_pickaxe$/) && ready('solo-iron', 1200000)) {
+    const ingots = inv.iron_ingot || 0
+    if (ingots >= 3) return go('solo-iron', 'prim', { do: 'craft', item: 'iron_pickaxe', count: 1 }, 'robię żelazny kilof', 'lepsze narzędzia')
+    if (ingots + (inv.raw_iron || 0) >= 3) return go('solo-iron', 'prim', { do: 'smelt', item: 'iron_ingot', count: 3 - ingots }, 'przetapiam żelazo', 'żelazny kilof')
+    return go('solo-iron', 'gather', { item: 'raw_iron', count: 3 - ingots - (inv.raw_iron || 0), what: 'żelazo' }, 'szukam żelaza', 'żelazny kilof')
+  }
+  if (has(/^(iron|diamond|netherite)_pickaxe$/) && !has(/^diamond/) && ready('solo-dia', 3600000)) return go('solo-dia', 'gather', { item: 'diamond', count: 3, what: 'diamenty' }, 'szukam diamentów', 'diamentowe narzędzia')
+  return null
 }
 
 // ---------- OBRONA PRZED GRACZAMI (combat.playerHit decyduje, tu reakcja na czacie) ----------
@@ -658,7 +711,7 @@ function askedBack (c, name, text) {
   // 3.4.1 (#43): tylko gdy bot naprawdę poprosił o zwrot; najpierw zgoda („no jasne”, „nie ma sprawy”, „nie no, oddam” to zgoda)
   if (!q || !q.asked || q.name !== name || Date.now() - q.t > 120000) return false
   const t = String(text).trim().toLowerCase().replace(/^@?\S+[,:]\s+/, '')
-  if (/^(no )?(tak|ok|okej|jasne|pewnie|sorry|sory|przepraszam|oddam|łap|lap|masz|trzymaj|spoko)\b|^no to (łap|lap|masz|trzymaj)|^nie ma sprawy|^nie no\b|\boddam\b(?!.*\bnie\b)/iu.test(t) && !/\bnie oddam\b/iu.test(t)) {
+  if ((U.yesNo(t) === 'yes' || /^(no )?(sorry|sory|przepraszam|oddam|łap|lap|masz|trzymaj)\b|^no to (łap|lap|masz|trzymaj)|^nie no\b|\boddam\b(?!.*\bnie\b)/iu.test(t)) && !/\bnie oddam\b/iu.test(t)) {
     c._askBack = null; c.combat.forgive(name)
     c.chat.say(`Dzięki, ${name}! Zbieram.`); return true
   }

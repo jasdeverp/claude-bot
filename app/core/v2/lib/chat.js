@@ -95,6 +95,8 @@ function createChat (bot, store, opts) {
     C.remember(to ? 'Claude → ' + to : 'Claude', parts.join(' '))
     C.lastSayT = Date.now()
     if (o.from === 'sonnet') C.lastAiT = Date.now() // odpowiedź myślenia (model albo Claude z aplikacji)
+    // 3.5: ostatnie pytanie bota – „tak/nie” gracza bez pytania zadania trafia do AI razem z tym pytaniem
+    if (/\?\s*[\p{Extended_Pictographic}\uFE0F\s]*$/u.test(parts.join(' '))) C.lastQuestion = { text: parts.join(' '), t: Date.now(), to, from: o.from || 'bot' }
     U.emit('bot_say', { text: parts.join(' '), from: o.from || 'bot', to })
     pump()
   }
@@ -141,7 +143,7 @@ function createChat (bot, store, opts) {
     for (const pending of cq.splice(0)) pending.resolve(false)
   }
   C.thinker = null // wbudowany „myśliciel” (Ollama/API) – ustawia aplikacja
-  C.aiListening = () => { if (C.thinker && C.thinker.active()) return true; try { return Date.now() - fs.statSync(path.join(U.BRIDGE, 'listening')).mtimeMs < 180000 } catch (e) { return false } }
+  C.aiListening = () => { if ((live().ai || {}).enabled === false) return false; if (C.thinker && C.thinker.active()) return true; try { return Date.now() - fs.statSync(path.join(U.BRIDGE, 'listening')).mtimeMs < 180000 } catch (e) { return false } }
   return C
 }
 

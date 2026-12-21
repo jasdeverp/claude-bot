@@ -176,8 +176,10 @@ function createBrain (ctx) {
     return list.map(j => j.label)
   }
   /** Zapytaj „na pewno?” — zadanie czeka (inne mogą iść), aż Piotrek odpowie. */
-  B.ask = (job, question) => {
-    job.status = 'pyta'; job.question = question; job.askT = Date.now(); save()
+  // o.kind: o co pytam (wynik trafia do job.answers[kind] = true/false); o.onNo: 'continue' = przy „nie” zadanie idzie dalej
+  // bez tej rzeczy (np. bez akacji), inaczej „nie” kończy zadanie; o.noSay: co powiedzieć po „nie”
+  B.ask = (job, question, o) => {
+    job.status = 'pyta'; job.question = question; job.askT = Date.now(); job.asking = o && o.kind ? { kind: o.kind, onNo: o.onNo || 'cancel', noSay: o.noSay || null } : null; save()
     chat.say(question, { to: job.for, team: true })
     U.emit('confirm_needed', { id: job.id, label: job.label, question })
     throw new U.Abort('czekam na potwierdzenie')
@@ -187,8 +189,11 @@ function createBrain (ctx) {
   B.answer = (yes, who) => {
     const j = B.pendingQuestion(); if (!j) return null
     if (who && !U.isOwner(who) && String(who).toLowerCase() !== String(j.for || '').toLowerCase()) return null
-    if (yes) { j.confirmed = true; j.status = 'czeka'; save(); kick(); return j }
-    endJob(j, 'anulowane', 'brak potwierdzenia'); return j
+    const k = j.asking
+    if (k) { j.answers = Object.assign({}, j.answers, { [k.kind]: !!yes }); j.asking = null } // pytanie z rodzajem – nie rusza „confirmed” (ono zdejmuje ochronę budowli)
+    if (yes) { if (!k) j.confirmed = true; j.status = 'czeka'; save(); kick(); return j }
+    if (k && k.onNo === 'continue') { j.status = 'czeka'; save(); kick(); j.noSay = k.noSay; return j }
+    endJob(j, 'anulowane', 'brak potwierdzenia'); j.noSay = k && k.noSay; return j
   }
 
   // ---------- zadanie pierwszoplanowe i wyprzedzające odruchy ----------

@@ -39,7 +39,7 @@ const T = [
   ['Do 4.0', 'To 4.0', 'Bis 4.0', 'Hasta 4.0'],
   ['Kreator konfiguracji', 'Setup assistant', 'Einrichtungsassistent', 'Asistente de configuración'],
   ['Folder danych bota', 'Bot data folder', 'Datenordner des Bots', 'Carpeta de datos del bot'],
-  ['⚠️ Nie wszystko zostało zaktualizowane', '⚠️ Not everything was updated', '⚠️ Nicht alles wurde aktualisiert', '⚠️ No todo se ha actualizado'],
+  ['Nie wszystko zostało zaktualizowane', 'Not everything was updated', 'Nicht alles wurde aktualisiert', 'No todo se ha actualizado'],
   ['Pobierz nową wersję', 'Download new version', 'Neue Version laden', 'Descargar nueva versión'],
   ['Co robi bot, jak się czuje i czego się uczy', 'What the bot is doing, how it feels and what it learns', 'Was der Bot tut, wie es ihm geht und was er lernt', 'Qué hace el bot, cómo está y qué aprende'],
   ['Zgłoś błąd', 'Report a bug', 'Fehler melden', 'Informar de un error'],
@@ -64,7 +64,7 @@ const T = [
   ['Mapa', 'Map', 'Karte', 'Mapa'],
   ['z góry wokół ciebie', 'top view around you', 'Draufsicht um dich', 'vista superior a tu alrededor'],
   ['przekrój przy bocie', 'cross-section at the bot', 'Querschnitt beim Bot', 'corte junto al bot'],
-  ['🔍 co widzi AI (w przeglądarce)', '🔍 what the AI sees (in browser)', '🔍 was die KI sieht (im Browser)', '🔍 qué ve la IA (en el navegador)'],
+  ['co widzi AI (w przeglądarce)', 'what the AI sees (in browser)', 'was die KI sieht (im Browser)', 'qué ve la IA (en el navegador)'],
   ['Kliknij, żeby narysować mapę z tego, co bot widział (P – ty, C – bot).', 'Click to draw a map of what the bot has seen (P – you, C – bot).', 'Klicke, um eine Karte dessen zu zeichnen, was der Bot gesehen hat (P – du, C – Bot).', 'Haz clic para dibujar un mapa de lo que el bot ha visto (P – tú, C – bot).'],
   ['Wyślij wiadomość w grze (napisze ją bot)', 'Send a message in game (the bot writes it)', 'Nachricht im Spiel senden (der Bot schreibt sie)', 'Enviar un mensaje en el juego (lo escribe el bot)'],
   ['np. Cześć wszystkim! – pojawi się na czacie serwera od bota', 'e.g. Hi everyone! – appears in server chat from the bot', 'z. B. Hallo zusammen! – erscheint im Serverchat vom Bot', 'p. ej. ¡Hola a todos! – aparece en el chat del servidor desde el bot'],
@@ -162,6 +162,7 @@ const T = [
   ['Ostrzeżenia i tak na czat publiczny', 'Warnings still go to public chat', 'Warnungen trotzdem in den öffentlichen Chat', 'Las alertas igualmente al chat público'],
   ['Meldunki: „słyszę”, „zaczynam”, „jak idzie”, „gotowe” – zawsze wiesz, że bot usłyszał', 'Status reports: “heard”, “starting”, “progress”, “done” – you always know the bot heard you', 'Meldungen: „gehört“, „fange an“, „Fortschritt“, „fertig“ – du weißt immer, dass der Bot dich gehört hat', 'Avisos: “oído”, “empiezo”, “progreso”, “listo”: siempre sabes que el bot te ha oído'],
   ['Praca', 'Work', 'Arbeit', 'Trabajo'],
+  ['Gdy serwer wyrzuca za bezczynność, rusz się co kilka minut (część serwerów tego zabrania)', 'If the server kicks for idling, move every few minutes (some servers forbid this)', 'Wenn der Server wegen Untätigkeit kickt, alle paar Minuten bewegen (manche Server verbieten das)', 'Si el servidor expulsa por inactividad, moverse cada pocos minutos (algunos servidores lo prohíben)'],
   ['Bez zadań robi coś pożytecznego (lista, chleb, farma, skrzynia, dom, drewno)', 'With no tasks it does something useful (list, bread, farm, chest, house, wood)', 'Ohne Aufgaben tut er etwas Nützliches (Liste, Brot, Farm, Kiste, Haus, Holz)', 'Sin tareas hace algo útil (lista, pan, granja, cofre, casa, madera)'],
   ['Sadzi drzewa w miejsce ściętych', 'Replants trees it cut down', 'Pflanzt gefällte Bäume nach', 'Replanta los árboles que tala'],
   ['Mówi, co podniósł („+10 białej wełny”) i dziękuje za rzeczy od gracza', 'Says what it picked up (“+10 white wool”) and thanks players for items', 'Sagt, was er aufgehoben hat („+10 weiße Wolle“), und bedankt sich für Gegenstände', 'Dice lo que recoge (“+10 lana blanca”) y agradece los objetos de jugadores'],
@@ -235,10 +236,10 @@ const T = [
   ['Części nowego jądra – domyślnie włączone. Wyłącz, jeśli coś działa gorzej, i zgłoś błąd.', 'Parts of the new core – on by default. Turn off if something works worse, and report a bug.', 'Teile des neuen Kerns – standardmäßig an. Ausschalten, wenn etwas schlechter läuft, und Fehler melden.', 'Partes del nuevo núcleo, activadas por defecto. Desactívalas si algo funciona peor e informa del error.'],
   ['Zgłoszenia na GitHubie (publiczne)', 'Reports on GitHub (public)', 'Meldungen auf GitHub (öffentlich)', 'Informes en GitHub (públicos)'],
   ['Każdy z kontem GitHub może zgłosić błąd, pomysł, podzielić się schematem budowli albo wtyczką i dołączyć pliki. Automat sprawdza przysłane pliki i odpisuje (niczego nie uruchamia). Nie wysyłaj kluczy API ani haseł.', 'Anyone with a GitHub account can report a bug or idea, share a building schematic or plugin and attach files. A bot checks the files and replies (it runs nothing). Never send API keys or passwords.', 'Jeder mit GitHub-Konto kann Fehler oder Ideen melden, Bauplan oder Plugin teilen und Dateien anhängen. Ein Automat prüft die Dateien und antwortet (führt nichts aus). Keine API-Schlüssel oder Passwörter senden.', 'Cualquiera con cuenta de GitHub puede informar de errores o ideas, compartir un esquema o plugin y adjuntar archivos. Un automático revisa los archivos y responde (no ejecuta nada). No envíes claves API ni contraseñas.'],
-  ['🐞 Zgłoś błąd', '🐞 Report a bug', '🐞 Fehler melden', '🐞 Informar de un error'],
-  ['💡 Pomysł', '💡 Idea', '💡 Idee', '💡 Idea'],
-  ['🏠 Wyślij schemat', '🏠 Send schematic', '🏠 Bauplan senden', '🏠 Enviar esquema'],
-  ['🧩 Wtyczka', '🧩 Plugin', '🧩 Plugin', '🧩 Plugin'],
+  ['Zgłoś błąd', 'Report a bug', 'Fehler melden', 'Informar de un error'],
+  ['Pomysł', 'Idea', 'Idee', 'Idea'],
+  ['Wyślij schemat', 'Send schematic', 'Bauplan senden', 'Enviar esquema'],
+  ['Wtyczka', 'Plugin', 'Plugin', 'Plugin'],
   ['Zobacz wszystkie zgłoszenia', 'See all reports', 'Alle Meldungen ansehen', 'Ver todos los informes'],
   ['Pokaż dziennik i schematy', 'Show log and schematics', 'Protokoll und Baupläne zeigen', 'Mostrar registro y esquemas'],
   ['Witaj w Craftmate', 'Welcome to Craftmate', 'Willkommen bei Craftmate', 'Bienvenido a Craftmate'],
@@ -262,7 +263,7 @@ const T = [
   ['Twoja subskrypcja, bez klucza', 'Your subscription, no key', 'Dein Abo, kein Schlüssel', 'Tu suscripción, sin clave'],
   ['Ustawię później', 'I\'ll set it up later', 'Später einrichten', 'Lo configuraré después'],
   ['API (Claude/OpenAI) skonfigurujesz w zakładce Model AI', 'Set up an API (Claude/OpenAI) in the AI model tab', 'API (Claude/OpenAI) im Tab KI-Modell einrichten', 'Configura una API (Claude/OpenAI) en la pestaña Modelo de IA'],
-  ['Gotowe! Jak zacząć', 'Done! How to start', 'Fertig! So geht\'s los', '¡Listo! Cómo empezar'],
+  ['Gotowe – jak zacząć', 'Done – how to start', 'Fertig – so geht\'s los', 'Listo: cómo empezar'],
   ['Wejdź do gry – bot dołączy sam po kilku sekundach.', 'Join the game – the bot joins by itself after a few seconds.', 'Betritt das Spiel – der Bot tritt nach ein paar Sekunden selbst bei.', 'Entra al juego: el bot se unirá solo en unos segundos.'],
   ['Napisz na czacie', 'Type in chat', 'Schreibe im Chat', 'Escribe en el chat'],
   ['albo', 'or', 'oder', 'o'],
@@ -503,6 +504,28 @@ const T = [
   ['Mniej rozłączeń: powód rozłączenia w zgłoszeniu i automatyczna naprawa znanych przyczyn', 'Fewer disconnects: the reason in the bug report and automatic fixes for known causes', 'Weniger Verbindungsabbrüche: Grund im Fehlerbericht und automatische Behebung bekannter Ursachen', 'Menos desconexiones: el motivo en el informe y arreglo automático de causas conocidas'],
   ['Status zawsze zgodny z tym, co bot naprawdę robi', 'Status always matches what the bot is really doing', 'Status passt immer zu dem, was der Bot wirklich tut', 'El estado siempre coincide con lo que el bot hace de verdad'],
   ['Sprzątanie po budowie usuwa wszystkie bloki robocze', 'Post-build clean-up removes all helper blocks', 'Aufräumen nach dem Bau entfernt alle Hilfsblöcke', 'La limpieza tras construir quita todos los bloques auxiliares'],
+  ['Strona Craftmate na GitHubie: pobieranie (main – zalecane, jasdeverp – nightly, wersja deweloperska), regulamin i prywatność', 'Craftmate website on GitHub: downloads (main – recommended, jasdeverp – nightly, developer build), terms and privacy', 'Craftmate-Website auf GitHub: Downloads (main – empfohlen, jasdeverp – nightly, Entwicklerversion), Nutzungsbedingungen und Datenschutz', 'Web de Craftmate en GitHub: descargas (main – recomendada, jasdeverp – nightly, versión de desarrollo), términos y privacidad'],
+  ['Pobieranie zwykłymi plikami, starsze wersje na GitHubie', 'Downloads as plain files, older versions on GitHub', 'Downloads als normale Dateien, ältere Versionen auf GitHub', 'Descargas como archivos normales, versiones anteriores en GitHub'],
+  ['Regulamin i polityka prywatności w aplikacji', 'Terms of use and privacy policy in the app', 'Nutzungsbedingungen und Datenschutzerklärung in der App', 'Términos de uso y política de privacidad en la app'],
+  ['Sprawdzanie tłumaczeń przy każdym wydaniu', 'Translation check with every release', 'Übersetzungsprüfung bei jeder Version', 'Revisión de traducciones en cada versión'],
+  ['Tryb prosty i tryb eksperta w ustawieniach, zgłaszanie błędów za zgodą', 'Simple and expert mode in settings, error reports with consent', 'Einfacher und Expertenmodus in den Einstellungen, Fehlerberichte mit Zustimmung', 'Modo simple y experto en los ajustes, informes de errores con consentimiento'],
+  ['Rój: do 20 botów naraz, każdy w osobnym wątku, wchodzą na serwer po kolei', 'Swarm: up to 20 bots at once, each in its own thread, joining the server one by one', 'Schwarm: bis zu 20 Bots gleichzeitig, jeder in einem eigenen Thread, sie betreten den Server nacheinander', 'Enjambre: hasta 20 bots a la vez, cada uno en su propio hilo, entran al servidor uno tras otro'],
+  ['Limit botów zależny od pamięci Maca', 'Bot limit depends on the Mac’s memory', 'Bot-Limit hängt vom Speicher des Macs ab', 'El límite de bots depende de la memoria del Mac'],
+  ['„Dodaj tyle botów” – kilka naraz z gotowymi nickami', '“Add this many bots” – several at once with ready-made nicknames', '„So viele Bots hinzufügen“ – mehrere auf einmal mit fertigen Namen', '«Añadir tantos bots»: varios a la vez con nombres ya hechos'],
+  ['Wspólne zajmowanie drzew i rud między wątkami', 'Shared claiming of trees and ores between threads', 'Gemeinsames Belegen von Bäumen und Erzen zwischen Threads', 'Reparto de árboles y menas entre hilos'],
+  ['Tryb prosty domyślnie – wszystkie ustawienia po włączeniu trybu eksperta', 'Simple mode by default – all settings after turning on expert mode', 'Standardmäßig einfacher Modus – alle Einstellungen im Expertenmodus', 'Modo simple por defecto – todos los ajustes al activar el modo experto'],
+  ['Rój: lekkie boty bez AI na jedno zadanie, rzeczy zawsze do skrzyni', 'Swarm: light bots without AI for a single task, items always go to a chest', 'Schwarm: leichte Bots ohne KI für eine Aufgabe, Gegenstände immer in eine Kiste', 'Enjambre: bots ligeros sin IA para una tarea, los objetos siempre al cofre'],
+  ['Kody błędów i zgłaszanie błędów (także z pomocą AI) – tylko za zgodą', 'Error codes and error reporting (also with AI help) – only with consent', 'Fehlercodes und Fehlerberichte (auch mit KI-Hilfe) – nur mit Zustimmung', 'Códigos de error e informes de errores (también con ayuda de IA) – solo con consentimiento'],
+  ['Ostatnie funkcje (3.9.0 i 3.9.1), potem już tylko naprawianie błędów przed 4.0', 'Last features (3.9.0 and 3.9.1), then only bug fixing before 4.0', 'Letzte Funktionen (3.9.0 und 3.9.1), danach nur noch Fehlerbehebung vor 4.0', 'Últimas funciones (3.9.0 y 3.9.1), después solo corrección de errores antes de 4.0'],
+  ['3.9.0: ostatnia nowa funkcja', '3.9.0: the last new feature', '3.9.0: die letzte neue Funktion', '3.9.0: la última función nueva'],
+  ['3.9.1: zapomniane funkcje – potem koniec nowości', '3.9.1: forgotten features – then no more new features', '3.9.1: vergessene Funktionen – danach keine neuen Funktionen mehr', '3.9.1: funciones olvidadas – después no hay más novedades'],
+  ['3.9.x: wyłącznie poprawki, aż błędy znikną', '3.9.x: fixes only, until the bugs are gone', '3.9.x: nur Korrekturen, bis die Fehler weg sind', '3.9.x: solo correcciones, hasta que desaparezcan los errores'],
+  ['Pierwsze publiczne wydanie (beta) dla wszystkich', 'First public release (beta) for everyone', 'Erste öffentliche Version (Beta) für alle', 'Primera versión pública (beta) para todos'],
+  ['Menu tylko z gotowymi, sprawdzonymi funkcjami', 'Menu with only finished, tested features', 'Menü nur mit fertigen, getesteten Funktionen', 'Menú solo con funciones terminadas y probadas'],
+  ['Strona Craftmate', 'Craftmate website', 'Craftmate-Website', 'Web de Craftmate'],
+  ['Pobieranie (stabilna i nightly), droga do 4.0, regulamin i polityka prywatności.', 'Downloads (stable and nightly), road to 4.0, terms and privacy policy.', 'Downloads (stabil und nightly), Weg zu 4.0, Bedingungen und Datenschutz.', 'Descargas (estable y nightly), camino a la 4.0, términos y privacidad.'],
+  ['Regulamin', 'Terms of use', 'Nutzungsbedingungen', 'Términos de uso'],
+  ['Polityka prywatności', 'Privacy policy', 'Datenschutzerklärung', 'Política de privacidad'],
   ['Wersja na Windowsa (potem Linux)', 'Windows version (then Linux)', 'Windows-Version (danach Linux)', 'Versión para Windows (después Linux)'],
   ['Instalator .exe z tym samym wyglądem', '.exe installer with the same look', '.exe-Installer im gleichen Look', 'Instalador .exe con el mismo aspecto'],
   ['Wspólne ustawienia i pamięć świata między komputerami', 'Shared settings and world memory between computers', 'Gemeinsame Einstellungen und Weltgedächtnis zwischen Computern', 'Ajustes y memoria del mundo compartidos entre ordenadores'],
@@ -605,13 +628,14 @@ const T = [
   // 3.5: co bot robi po wyrzuceniu (znane przyczyny)
   ['nie łączę się sam ponownie – ktoś gra na koncie bota; kliknij „Dołącz”, gdy konto będzie wolne', 'I won\'t reconnect on my own – someone is playing on the bot\'s account; click “Join” when it\'s free', 'ich verbinde mich nicht selbst neu – jemand spielt mit dem Bot-Konto; klicke auf „Beitreten“, wenn es frei ist', 'no me reconecto solo: alguien juega con la cuenta del bot; pulsa «Unirse» cuando esté libre'],
   ['nie łączę się sam ponownie – dodaj bota do whitelisty (albo zdejmij bana) i kliknij „Dołącz”', 'I won\'t reconnect on my own – add the bot to the whitelist (or lift the ban) and click “Join”', 'ich verbinde mich nicht selbst neu – setze den Bot auf die Whitelist (oder hebe den Bann auf) und klicke auf „Beitreten“', 'no me reconecto solo: añade el bot a la whitelist (o quita el baneo) y pulsa «Unirse»'],
+  ['wracam; ruszanie się przeciw wyrzucaniu za bezczynność włączysz w ustawieniach (jeśli serwer pozwala)', 'coming back; moving to avoid idle kicks can be turned on in settings (if the server allows it)', 'komme zurück; Bewegen gegen Kicks wegen Untätigkeit kannst du in den Einstellungen einschalten (wenn der Server es erlaubt)', 'vuelvo; moverse para evitar expulsiones por inactividad se activa en los ajustes (si el servidor lo permite)'],
   ['wracam i co kilka minut lekko się ruszam, gdy stoję', 'I\'m coming back and will move a little every few minutes while standing', 'ich komme zurück und bewege mich alle paar Minuten ein wenig, wenn ich stehe', 'vuelvo y me muevo un poco cada pocos minutos cuando estoy quieto'],
   ['wracam i przez 2 min piszę wolniej', 'I\'m coming back and will chat more slowly for 2 min', 'ich komme zurück und schreibe 2 Min. langsamer', 'vuelvo y durante 2 min escribo más despacio'],
   // 3.5 drużyna botów
   ['Niezawodność i drużyna: test na prawdziwym serwerze przy każdym wydaniu, „Zgłoś problem” z paczką, kilka botów w jednej aplikacji i współpraca z botami innych graczy', 'Reliability and team: a real-server test for every release, “Report a problem” with a package, several bots in one app and cooperation with other players\' bots', 'Zuverlässigkeit und Team: Test auf einem echten Server bei jeder Version, „Problem melden“ mit Paket, mehrere Bots in einer App und Zusammenarbeit mit Bots anderer Spieler', 'Fiabilidad y equipo: prueba en un servidor real en cada versión, «Informar de un problema» con paquete, varios bots en una app y cooperación con bots de otros jugadores'],
   ['Drużyna botów', 'Bot team', 'Bot-Team', 'Equipo de bots'],
   ['Drużyna', 'Team', 'Team', 'Equipo'],
-  ['Kilka botów naraz na tym samym serwerze. Główny to ten wyżej; dodatkowe wchodzą razem z nim. „Razem” – pomaga głównemu (bierze część drewna i Ci je przynosi, idzie za Tobą, gdy główny idzie). „Osobno” – robi swoje i słucha tylko poleceń ze swoim imieniem. Do wszystkich naraz: „wszyscy …”.', 'Several bots at once on the same server. The main one is above; extra bots join together with it. “Together” – helps the main bot (takes part of the wood and brings it to you, follows you when the main bot does). “On its own” – does its own thing and only listens to commands with its name. To all at once: “wszyscy …” (“all …”).', 'Mehrere Bots gleichzeitig auf demselben Server. Der Haupt-Bot ist oben; weitere treten mit ihm bei. „Zusammen“ – hilft dem Haupt-Bot (nimmt einen Teil des Holzes und bringt es dir, folgt dir, wenn der Haupt-Bot es tut). „Allein“ – macht sein Ding und hört nur auf Befehle mit seinem Namen. An alle: „wszyscy …“ („alle …“).', 'Varios bots a la vez en el mismo servidor. El principal es el de arriba; los demás entran con él. «Juntos»: ayuda al principal (coge parte de la madera y te la trae, te sigue cuando lo hace el principal). «Solo»: va a lo suyo y solo atiende órdenes con su nombre. A todos a la vez: «wszyscy …» («todos …»).'],
+  ['Kilka botów naraz na tym samym serwerze (główny + do 10). „Razem” – wchodzi z głównym i pomaga mu (bierze część pracy i Ci ją przynosi, trzyma się Ciebie). „Na żądanie” – wchodzi do gry tylko przy dużej pracy (drewno, surowce, budowa), robi swoją część i po minucie bez pracy wychodzi. „Osobno” – gra sam i krótko mówi o postępach. Do wszystkich naraz: „wszyscy …”.', 'Several bots at once on the same server (main + up to 10). “Together” – joins with the main bot and helps it (takes part of the work and brings it to you, stays near you). “On demand” – joins the game only for big jobs (wood, materials, building), does its part and leaves after a minute without work. “On its own” – plays alone and gives short progress updates. To all at once: “wszyscy …”.', 'Mehrere Bots gleichzeitig auf demselben Server (Haupt-Bot + bis zu 10). „Zusammen“ – kommt mit dem Haupt-Bot und hilft ihm (übernimmt einen Teil der Arbeit, bringt ihn dir, bleibt in deiner Nähe). „Auf Abruf“ – kommt nur bei großer Arbeit ins Spiel (Holz, Rohstoffe, Bauen), erledigt seinen Teil und geht nach einer Minute ohne Arbeit. „Allein“ – spielt selbst und meldet kurz Fortschritte. An alle: „wszyscy …“.', 'Varios bots a la vez en el mismo servidor (principal + hasta 10). «Juntos»: entra con el principal y lo ayuda (hace parte del trabajo, te lo trae y se queda cerca de ti). «A demanda»: entra solo para trabajos grandes (madera, materiales, construcción), hace su parte y sale tras un minuto sin trabajo. «Solo»: juega por su cuenta y avisa brevemente de su progreso. A todos a la vez: «wszyscy …».'],
   ['Dodaj bota', 'Add a bot', 'Bot hinzufügen', 'Añadir bot'],
   ['Takie same ustawienia dla wszystkich botów (wyłącz, żeby każdy miał własne AI i zachowanie)', 'Same settings for all bots (turn off to give each its own AI and behaviour)', 'Gleiche Einstellungen für alle Bots (aus = jeder hat eigene KI und eigenes Verhalten)', 'Mismos ajustes para todos los bots (desactívalo para que cada uno tenga su propia IA y comportamiento)'],
   ['Ustawienia AI i zachowania dla', 'AI and behaviour settings for', 'KI- und Verhaltenseinstellungen für', 'Ajustes de IA y comportamiento para'],
@@ -619,10 +643,16 @@ const T = [
   ['Razem – pomaga głównemu', 'Together – helps the main bot', 'Zusammen – hilft dem Haupt-Bot', 'Juntos: ayuda al principal'],
   ['Osobno – działa sam', 'On its own – works alone', 'Allein – arbeitet selbstständig', 'Solo: trabaja por su cuenta'],
   ['Bez konta (offline)', 'No account (offline)', 'Ohne Konto (offline)', 'Sin cuenta (offline)'],
+  ['Bez AI', 'No AI', 'Ohne KI', 'Sin IA'],
+  ['Wspólne AI', 'Shared AI', 'Gemeinsame KI', 'IA compartida'],
+  ['Trzyma się gracza', 'Stays near the player', 'Bleibt beim Spieler', 'Se queda con el jugador'],
+  ['Chodzi swobodnie', 'Roams freely', 'Läuft frei herum', 'Va por libre'],
   ['Konto Microsoft', 'Microsoft account', 'Microsoft-Konto', 'Cuenta Microsoft'],
   ['nick bota', 'bot nickname', 'Bot-Name', 'nick del bot'],
   ['Na razie tylko jeden bot.', 'Only one bot for now.', 'Vorerst nur ein Bot.', 'Por ahora solo un bot.'],
-  ['Najwyżej 5 botów naraz (główny + 4).', 'At most 5 bots at once (main + 4).', 'Höchstens 5 Bots gleichzeitig (Haupt-Bot + 4).', 'Como máximo 5 bots a la vez (principal + 4).'],
+  ['Na żądanie – wchodzi do dużej pracy', 'On demand – joins for big jobs', 'Auf Abruf – kommt für große Arbeiten', 'A demanda: entra para trabajos grandes'],
+  ['na żądanie', 'on demand', 'auf Abruf', 'a demanda'],
+  ['czeka na pracę', 'waiting for work', 'wartet auf Arbeit', 'esperando trabajo'],
   ['razem', 'together', 'zusammen', 'juntos'],
   ['osobno', 'on its own', 'allein', 'solo'],
   ['w grze', 'in game', 'im Spiel', 'en el juego'],
@@ -630,10 +660,48 @@ const T = [
   ['poza grą', 'not in game', 'nicht im Spiel', 'fuera del juego'],
   ['czeka', 'waiting', 'wartet', 'esperando'],
   ['nie atakuję bota z własnej drużyny', 'I don\'t attack a bot from my own team', 'ich greife keinen Bot aus meinem Team an', 'no ataco a un bot de mi propio equipo'],
+  ['Rój: do 20 botów, każdy w osobnym wątku (potrzebuje więcej pamięci; na serwerach online każdy bot musi mieć własne konto)', 'Swarm: up to 20 bots, each in its own thread (needs more memory; on online servers every bot needs its own account)', 'Schwarm: bis zu 20 Bots, jeder in einem eigenen Thread (braucht mehr Speicher; auf Online-Servern braucht jeder Bot ein eigenes Konto)', 'Enjambre: hasta 20 bots, cada uno en su propio hilo (necesita más memoria; en servidores online cada bot necesita su propia cuenta)'],
+  ['Dodaj tyle botów', 'Add this many bots', 'So viele Bots hinzufügen', 'Añadir tantos bots'],
+  ['Przerwa między wejściami (s)', 'Pause between joins (s)', 'Pause zwischen Beitritten (s)', 'Pausa entre entradas (s)'],
+  ['Najwyżej 11 botów naraz (główny + 10). Więcej da się w roju.', 'At most 11 bots at once (main + 10). The swarm allows more.', 'Höchstens 11 Bots gleichzeitig (Haupt-Bot + 10). Im Schwarm gehen mehr.', 'Como máximo 11 bots a la vez (principal + 10). En el enjambre caben más.'],
+  ['Prywatność', 'Privacy', 'Datenschutz', 'Privacidad'],
+  ['Udostępniaj dane o błędach, żeby ulepszać Craftmate (opcjonalne)', 'Share error data to improve Craftmate (optional)', 'Fehlerdaten teilen, um Craftmate zu verbessern (optional)', 'Compartir datos de errores para mejorar Craftmate (opcional)'],
+  ['Udostępniaj dane o błędach, żeby ulepszać Craftmate', 'Share error data to improve Craftmate', 'Fehlerdaten teilen, um Craftmate zu verbessern', 'Compartir datos de errores para mejorar Craftmate'],
+  ['Domyślnie wyłączone i bez tego wszystko działa tak samo. Na razie aplikacja zapamiętuje tylko Twój wybór i niczego nie wysyła. Zanim wysyłanie ruszy (planujemy 3.8), opiszemy dokładnie, co i dokąd trafia, i zapytamy jeszcze raz.', 'Off by default, and everything works the same without it. For now the app only remembers your choice and sends nothing. Before sending starts (planned for 3.8), we will describe exactly what goes where and ask you again.', 'Standardmäßig aus, und ohne das funktioniert alles genauso. Vorerst merkt sich die App nur deine Wahl und sendet nichts. Bevor das Senden beginnt (geplant für 3.8), beschreiben wir genau, was wohin geht, und fragen dich noch einmal.', 'Desactivado por defecto, y todo funciona igual sin ello. Por ahora la app solo recuerda tu elección y no envía nada. Antes de que empiece el envío (previsto para la 3.8), describiremos exactamente qué se envía y adónde, y te preguntaremos otra vez.'],
+  ['Zanim zaczniesz', 'Before you start', 'Bevor du anfängst', 'Antes de empezar'],
+  ['Regulamin się zmienił', 'The terms have changed', 'Die Bedingungen haben sich geändert', 'Los términos han cambiado'],
+  ['Regulamin i prywatność', 'Terms and privacy', 'Bedingungen und Datenschutz', 'Términos y privacidad'],
+  ['Przeczytaj regulamin i politykę prywatności. Bez ich akceptacji aplikacja nie wystartuje.', 'Read the terms and the privacy policy. The app will not start until you accept them.', 'Lies die Nutzungsbedingungen und die Datenschutzerklärung. Ohne deine Zustimmung startet die App nicht.', 'Lee los términos y la política de privacidad. La app no se iniciará hasta que los aceptes.'],
+  ['Przeczytałem i akceptuję regulamin i politykę prywatności', 'I have read and accept the terms and the privacy policy', 'Ich habe die Nutzungsbedingungen und die Datenschutzerklärung gelesen und akzeptiere sie', 'He leído y acepto los términos y la política de privacidad'],
+  ['(wymagane)', '(required)', '(erforderlich)', '(obligatorio)'],
+  ['(opcjonalne)', '(optional)', '(optional)', '(opcional)'],
+  ['To drugie możesz zostawić wyłączone, wszystko działa tak samo. Na razie i tak nic nie jest wysyłane, a zmienisz to w Ustawieniach → Prywatność.', 'You can leave the second one off, everything works the same. Nothing is sent for now anyway, and you can change it in Settings → Privacy.', 'Das Zweite kannst du ausgeschaltet lassen, alles funktioniert genauso. Vorerst wird ohnehin nichts gesendet, und du kannst es unter Einstellungen → Datenschutz ändern.', 'Puedes dejar la segunda opción desactivada, todo funciona igual. Por ahora no se envía nada, y puedes cambiarlo en Ajustes → Privacidad.'],
+  ['Nie akceptuję – zamknij', 'I don’t accept – quit', 'Ich akzeptiere nicht – beenden', 'No acepto: cerrar'],
+  ['Akceptuję', 'I accept', 'Ich akzeptiere', 'Acepto'],
+  ['Skin bota', 'Bot skin', 'Bot-Skin', 'Skin del bot'],
+  ['Jak wygląda bot', 'How the bot looks', 'Wie der Bot aussieht', 'Aspecto del bot'],
+  ['Skin AI – robot Craftmate (domyślnie)', 'AI skin – Craftmate robot (default)', 'KI-Skin – Craftmate-Roboter (Standard)', 'Skin de IA: robot de Craftmate (por defecto)'],
+  ['Mój plik skina (.png)', 'My skin file (.png)', 'Meine Skin-Datei (.png)', 'Mi archivo de skin (.png)'],
+  ['Nie zmieniaj skina konta', 'Don’t change the account skin', 'Skin des Kontos nicht ändern', 'No cambiar el skin de la cuenta'],
+  ['Działa tylko na koncie Microsoft bota (nie na koncie offline) i zmienia skin tego konta. Inni zobaczą go po następnym wejściu bota na serwer.', 'Works only with the bot’s Microsoft account (not offline) and changes that account’s skin. Others see it the next time the bot joins the server.', 'Funktioniert nur mit dem Microsoft-Konto des Bots (nicht offline) und ändert den Skin dieses Kontos. Andere sehen ihn, wenn der Bot das nächste Mal den Server betritt.', 'Solo funciona con la cuenta Microsoft del bot (no offline) y cambia el skin de esa cuenta. Los demás lo verán la próxima vez que el bot entre al servidor.'],
+  ['Plik wgrany', 'File uploaded', 'Datei hochgeladen', 'Archivo subido'],
+  ['To nie jest skin: potrzebny PNG 64×64 (do 24 KB)', 'Not a skin: needs a 64×64 PNG (up to 24 KB)', 'Kein Skin: 64×64-PNG nötig (bis 24 KB)', 'No es un skin: hace falta un PNG de 64×64 (hasta 24 KB)'],
+  ['Plik gotowy – kliknij Zapisz', 'File ready – click Save', 'Datei bereit – auf Speichern klicken', 'Archivo listo: pulsa Guardar'],
+  ['Stabilna', 'Stable', 'Stabil', 'Estable'],
+  ['Nightly', 'Nightly', 'Nightly', 'Nightly'],
+  ['– dobrze przetestowana, polecana.', '– well tested, recommended.', '– gut getestet, empfohlen.', ': bien probada, recomendada.'],
+  ['– więcej funkcji i rozwiązań eksperymentalnych, za to mniej stabilna. Nowa wersja instaluje się przy następnym uruchomieniu aplikacji.', '– more features and experimental changes, but less stable. A new version installs the next time you start the app.', '– mehr Funktionen und experimentelle Lösungen, dafür weniger stabil. Eine neue Version wird beim nächsten Start der App installiert.', ': más funciones y soluciones experimentales, pero menos estable. Una nueva versión se instala la próxima vez que abras la app.'],
+  ['Podgląd skina z przodu', 'Front view of the skin', 'Skin-Vorschau von vorne', 'Vista frontal del skin'],
 ]
 const LANGS = { pl: 0, en: 1, de: 2, es: 3 }
 const DICT = {}; for (const row of T) DICT[row[0]] = row
 const PATTERNS = [ // teksty z liczbami
+  [/^Jest nowa wersja (\S+)\. Zainstaluje się przy następnym uruchomieniu aplikacji \(albo teraz: Aplikacja → Aktualizacje\)\.$/, ['', 'Version $1 is available. It will install the next time you start the app (or now: App → Updates).', 'Version $1 ist verfügbar. Sie wird beim nächsten Start der App installiert (oder jetzt: App → Updates).', 'La versión $1 está disponible. Se instalará la próxima vez que abras la app (o ahora: App → Actualizaciones).']],
+  [/^Jest (\S+) – zainstaluje się przy następnym uruchomieniu$/, ['', '$1 is available – it will install on the next start', '$1 ist verfügbar – wird beim nächsten Start installiert', '$1 disponible: se instalará en el próximo inicio']],
+  [/^zdrowie (\S+)\/20 · jedzenie (\S+)\/20 · (.*)$/, ['', 'health $1/20 · food $2/20 · $3', 'Leben $1/20 · Hunger $2/20 · $3', 'salud $1/20 · comida $2/20 · $3']],
+  [/^· zdrowie (\S+) · jedzenie (\S+) ·$/, ['', '· health $1 · food $2 ·', '· Leben $1 · Hunger $2 ·', '· salud $1 · comida $2 ·']],
+  [/^Zaakceptowane: (.+) \(wersja dokumentów (.+)\)$/, ['', 'Accepted: $1 (documents version $2)', 'Akzeptiert: $1 (Dokumentversion $2)', 'Aceptado: $1 (versión de los documentos $2)']],
+  [/^Najwyżej (\d+) botów naraz na tym Macu \(główny \+ (\d+)\)\.$/, ['', 'At most $1 bots at once on this Mac (main + $2).', 'Höchstens $1 Bots gleichzeitig auf diesem Mac (Haupt-Bot + $2).', 'Como máximo $1 bots a la vez en este Mac (principal + $2).']],
   [/^wersja z GitHuba · aplikacja \(biblioteki\): (.+) · kod: (.+)$/, ['', 'version from GitHub · app (libraries): $1 · code: $2', 'Version von GitHub · App (Bibliotheken): $1 · Code: $2', 'versión de GitHub · app (bibliotecas): $1 · código: $2']],
   [/^Teraz: (\d+) chunk(?:ów|i) – serwer pozwala na (\d+)$/, ['', 'Now: $1 chunks – the server allows $2', 'Jetzt: $1 Chunks – der Server erlaubt $2', 'Ahora: $1 chunks – el servidor permite $2']],
   [/^Teraz: (\d+) chunk(?:ów|i) \(serwer pozwala na (\d+)\)$/, ['', 'Now: $1 chunks (the server allows $2)', 'Jetzt: $1 Chunks (der Server erlaubt $2)', 'Ahora: $1 chunks (el servidor permite $2)']],
@@ -736,12 +804,13 @@ const SHOWN = new WeakMap() // węzeł → tekst, który MY wstawiliśmy (inny t
 function tr (text) {
   const k = text.trim().replace(/\s+/g, ' ')
   if (!k) return null
-  const row = DICT[k]; if (row) return row[lang] || row[0]
-  for (const [re, out] of PATTERNS) { const m = k.match(re); if (m && !lang) return k; if (m) return k.replace(re, (...g) => out[lang].replace(/\$(\d)/g, (_, i) => trPart(g[i]))) }
+  // 3.5 tryb awaryjny: brak tłumaczenia na wybrany język → angielski (najczęściej rozumiany), dopiero potem polski
+  const row = DICT[k]; if (row) return row[lang] || row[1] || row[0]
+  for (const [re, out] of PATTERNS) { const m = k.match(re); if (m && !lang) return k; if (m) return k.replace(re, (...g) => (out[lang] || out[1]).replace(/\$(\d)/g, (_, i) => trPart(g[i]))) }
   return null
 }
 // fragment ze środka zdania (nazwa, stan) – przetłumacz, jeśli znamy, inaczej zostaw
-function trPart (s) { if (s == null) return ''; const row = DICT[String(s).trim()]; return row ? (row[lang] || row[0]) : s
+function trPart (s) { if (s == null) return ''; const row = DICT[String(s).trim()]; return row ? (row[lang] || row[1] || row[0]) : s
 }
 function node (n) {
   if (n.nodeType === 3) {
@@ -774,8 +843,9 @@ function walk (root) {
 let obs = null
 window.i18n = {
   set (code) {
-    lang = LANGS[code] ?? 0
-    document.documentElement.lang = code in LANGS ? code : 'pl'
+    // 3.5: język, którego nie mamy (np. francuski) → angielski, nie polski
+    lang = code === 'pl' ? 0 : LANGS[code] ?? 1
+    document.documentElement.lang = code in LANGS ? code : 'en'
     walk(document.body)
     if (!obs) {
       obs = new MutationObserver(ms => { if (!lang) return; for (const m of ms) { if (m.type === 'characterData') node(m.target); else if (m.type === 'attributes') node(m.target); else m.addedNodes.forEach(walk) } })

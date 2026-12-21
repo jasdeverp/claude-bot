@@ -19,6 +19,10 @@ cb.py — most Claude'a (czat w aplikacji Claude) do bota w aplikacji Craftmate 
   cb.py dev                            tryb dewelopera: gdzie jest kod i co się przeładowuje
   cb.py stop-listening                 wyłącz wskaźnik „Claude słucha”
 
+DRUŻYNA (kilka botów, jedno AI): zdarzenia botów ze „wspólnym AI” przychodzą w tym samym wait z polem "from_bot".
+  cb.py bot ... --bot NICK             to samo, ale dla bota NICK (np. cb.py bot state --bot Pom2)
+  cb.py bots                           lista botów drużyny ze wspólnym AI
+
 Folder mostu: $CLAUDE_BRIDGE albo ~/mnt/CraftmateBridge, ~/CraftmateBridge.
 """
 import glob
@@ -36,7 +40,7 @@ def bridge_dir():
     env = os.environ.get("CLAUDE_BRIDGE")
     if env:
         return env
-    for p in ("~/mnt/CraftmateBridge", "~/CraftmateBridge", "~/mnt/ClaudeBotBridge", "~/ClaudeBotBridge"):  # stara nazwa = skrót
+    for p in ("~/mnt/CraftmateBridge", "~/CraftmateBridge"):
         p = os.path.expanduser(p)
         if os.path.isdir(os.path.join(p, "bot")):
             return p
@@ -47,6 +51,15 @@ B = bridge_dir()
 BOT = os.path.join(B, "bot")
 STATE = os.path.join(BOT, ".cb_stan.json")
 FILES = {"bot": os.path.join(BOT, "events.jsonl")}
+
+
+def team_files():
+    """3.6: boty z drużyny ze „wspólnym AI” (znacznik wspolne-ai w boty/<nick>/) – jedno AI dla wszystkich."""
+    out = {}
+    for mark in glob.glob(os.path.join(B, "boty", "*", "wspolne-ai")):
+        d = os.path.dirname(mark)
+        out[os.path.basename(d)] = os.path.join(d, "events.jsonl")
+    return out
 
 
 def load_state():
@@ -112,7 +125,9 @@ def wants(ev, src, show_all):
 
 def read_new(state, show_all):
     evs = []
-    for key, path in FILES.items():
+    files = dict(FILES)
+    files.update(team_files())
+    for key, path in files.items():
         if not os.path.exists(path):
             state[key] = 0
             continue
@@ -136,6 +151,8 @@ def read_new(state, show_all):
             except Exception:
                 continue
             if wants(ev, key, show_all):
+                if key != "bot":
+                    ev["from_bot"] = key
                 evs.append(ev)
     evs.sort(key=lambda e: e.get("t", 0))
     return evs
@@ -198,6 +215,18 @@ def main():
     waitflag = "--wait" in sys.argv
     if waitflag:
         sys.argv.remove("--wait")
+    global BOT
+    if "--bot" in sys.argv:  # 3.6: polecenie dla innego bota z drużyny
+        i = sys.argv.index("--bot")
+        nick = sys.argv[i + 1] if len(sys.argv) > i + 1 else ""
+        del sys.argv[i:i + 2]
+        d = os.path.join(B, "boty", nick)
+        if not os.path.isdir(os.path.join(d, "inbox")):
+            sys.exit("Nie ma bota " + nick + " (cb.py bots – lista)")
+        BOT = d
+    if cmd == "bots":
+        print(json.dumps(sorted(team_files().keys()), ensure_ascii=False))
+        return
     if cmd == "bot":
         sub = sys.argv[2] if len(sys.argv) > 2 else "state"
         if sub == "send":

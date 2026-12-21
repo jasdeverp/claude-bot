@@ -7,6 +7,15 @@ const { PL_WOOD } = require('./jobs')
 
 const WOOD = [[/ciemn\w* d[ęe]b/, 'dark_oak'], [/blad\w* d[ęe]b/, 'pale_oak'], [/d[ęe]b/, 'oak'], [/[śs]wierk/, 'spruce'], [/brzoz/, 'birch'], [/d[żz]ungl/, 'jungle'], [/akacj|sawann/, 'acacia'], [/namorzyn|mangrow/, 'mangrove'], [/wi[śs]n/, 'cherry']]
 const wood = (t) => { for (const [re, w] of WOOD) if (re.test(t)) return w; return null }
+// 3.6: surowce do „zdobądź N …” (nazwa → przedmiot)
+const GATHER = [
+  [/(kamie[nń]|kamienia|bruk\p{L}*|cobble)/u, 'cobblestone', 'kamień'], [/(w[ęe]giel|w[ęe]gla)/u, 'coal', 'węgiel'],
+  [/([żz]elaz\p{L}*|iron)/u, 'raw_iron', 'żelazo'], [/(mied[źz]\p{L}*|miedzi|copper)/u, 'raw_copper', 'miedź'],
+  [/(z[łl]ot\p{L}*|gold)/u, 'raw_gold', 'złoto'], [/(diament\p{L}*|diamond)/u, 'diamond', 'diamenty'],
+  [/(piasek|piasku|sand)/u, 'sand', 'piasek'], [/(ziemi[aęe]?|dirt)/u, 'dirt', 'ziemię'], [/([żz]wir\p{L}*|gravel)/u, 'gravel', 'żwir'],
+  [/(glin\p{L}*|clay)/u, 'clay_ball', 'glinę'], [/(lapis\p{L}*)/u, 'lapis_lazuli', 'lapis'], [/(redstone\p{L}*|czerwon\p{L}* py[łl])/u, 'redstone', 'redstone'],
+  [/(kwarc\p{L}*|quartz)/u, 'quartz', 'kwarc'], [/(andezyt\p{L}*)/u, 'andesite', 'andezyt'], [/(granit\p{L}*)/u, 'granite', 'granit'], [/(dioryt\p{L}*)/u, 'diorite', 'dioryt']
+]
 const num = (t, d) => { const m = /(\d+)/.exec(t); return m ? parseInt(m[1], 10) : d }
 
 function createCommands (ctx) {
@@ -27,8 +36,15 @@ function createCommands (ctx) {
   })
 
   // --- odpowiedzi na pytanie „na pewno?” ---
-  on(/^(tak|na pewno|pewnie|dawaj|tak,? (rób|zrób|rozwal|niszcz)\w*|potwierdzam)[.!]*$/iu, () => { const j = brain.answer(true, ctx._asker); return j ? 'OK, robię: ' + j.label + '.' : false })
-  on(/^(nie|nie rób|anuluj|stop,? nie|jednak nie)[.!]*$/iu, () => { const j = brain.answer(false, ctx._asker); return j ? 'OK, nie robię tego.' : false })
+  // 3.5: każde „tak/nie” (U.yesNo: „ok”, „jasne”, „spoko”, „tak 👍”, „nie trzeba”…). Bez pytania zadania → false:
+  // odpowiedź idzie dalej do AI razem z jego ostatnim pytaniem (core.onChat)
+  const YN = { test: (t) => !!U.yesNo(t), exec: (t) => U.yesNo(t) ? [t] : null } // jak wyrażenie regularne (isCommand/handle)
+  on(YN, (m, text) => {
+    const yn = U.yesNo(text); if (!yn || !(brain.pendingQuestion && brain.pendingQuestion())) return false
+    const j = brain.answer(yn === 'yes', ctx._asker); if (!j) return false
+    if (yn === 'yes') return 'OK, robię: ' + j.label + '.'
+    return j.noSay || 'OK, nie robię tego.'
+  })
 
   // --- przerwij / tryby ---
   on(/^(stop|przesta[nń]|anuluj( wszystko)?|zostaw to|nie r[óo]b tego|koniec)(?![\p{L}\d])/iu, () => { const c = brain.cancel('all', 'stop od ' + (ctx._asker || U.owner())); return c.length ? 'Przerywam: ' + c.join(', ') + '.' : 'OK, nic nie robię — pilnuję bazy.' })
@@ -147,7 +163,18 @@ function createCommands (ctx) {
     brain.add('prim', { do: 'craft', item, count: 1 }, L())
     return 'Robię ' + [m[1], m[2]].filter(Boolean).join(' ').toLowerCase() + '.'
   })
-  on(/^(zbierz|zetnij|nazbieraj|[śs]cinaj|nar[ąa]b) ?(troch[ęe] |wi[ęe]cej )?(drewn[oa]|drzew[oa]|k[łl]ody|k[łl][óo]d)(.*)$/iu, (m) => { const sp = wood(m[4] || ''); const n = num(m[4] || '', 16); const fast = /szybk|pilne|na szybko/i.test(m[0]); brain.add('collect', { count: n, species: sp, fast }, L()); return `Zbieram ${n} kłód${sp ? ' ' + (PL_WOOD[sp] || sp) : ''}${fast ? ' (szybko – biorę, co najbliżej)' : ''}.` })
+  // 3.6: liczba także przed drewnem („zbierz 48 drewna”, „nazbieraj mi 20 kłód”) – wcześniej tylko „zbierz drewno 48”
+  on(/^(zbierz|zetnij|nazbieraj|[śs]cinaj|nar[ąa]b)(?: mi| nam)? ?(?:(\d+) ?(?:szt\.?|sztuk)? ?)?(troch[ęe] |wi[ęe]cej )?(drewn[oa]|drzew[oa]|k[łl]ody|k[łl][óo]d)(.*)$/iu, (m) => { m = [m[0], m[1], m[3], m[4], (m[2] ? m[2] + ' ' : '') + (m[5] || '')]; const sp = wood(m[4] || ''); const n = num(m[4] || '', 16); const fast = /szybk|pilne|na szybko/i.test(m[0]); brain.add('collect', { count: n, species: sp, fast }, L()); return `Zbieram ${n} kłód${sp ? ' ' + (PL_WOOD[sp] || sp) : ''}${fast ? ' (szybko – biorę, co najbliżej)' : ''}.` })
+  // 3.6: „zdobądź / wykop / nakop 32 kamienia” – surowce do kopania (dzielone między pomocników jak drewno)
+  on(new RegExp('^(zdob[ąa]d[źz]|wykop|nakop|nazbieraj|zbierz|kop)( mi| nam)? (?:(\\d+) ?(?:szt\\.?|sztuk)? ?)?(?:troch[ęe] |wi[ęe]cej )?(' + GATHER.map(g => g[0].source).join('|') + ')(?![\\p{L}\\d])[.!]*$', 'iu'), (m) => {
+    const t = m[0].toLowerCase()
+    const hit = GATHER.find(([re]) => re.test(m[4].toLowerCase())); if (!hit) return false
+    const [, item, what] = hit
+    if (!ctx.bot.registry.itemsByName[item]) return 'W tej wersji gry nie ma: ' + what + '.'
+    const n = Math.max(1, Math.min(m[3] ? parseInt(m[3], 10) : num(t, 16), 640))
+    brain.add('gather', { item, count: n, what }, L())
+    return null
+  })
   on(/^(jedz|zjedz|najedz si[ęe])(?![\p{L}\d])/iu, () => { brain.add('eat', { urgent: true }, L()); return null })
   on(/^([śs]pij|id[źz] spa[ćc]|po[łl]ó[żz] si[ęe]|k[łl]ad[źz] si[ęe])(?![\p{L}\d])/iu, () => {
     if (!ctx.isNight()) { ctx.flags.sleepTonight = true; return 'Teraz jest dzień — położę się, jak się ściemni.' }
@@ -209,6 +236,8 @@ function createCommands (ctx) {
     const palette = pm ? { wiejsk: 'wiejski', skandynawsk: 'skandynawski', dworsk: 'dworski', pustynn: 'pustynny', jednolit: 'jednolity' }[pm[1].toLowerCase()] : null
     const unfinished = !m[3] && lastHouse() && lastHouse().status !== 'gotowy' ? lastHouse() : null
     if (brain.has(j => j.kind === 'build')) return 'Już buduję — jak chcesz nowy, najpierw „stop”.'
+    // 3.5: dom czekający na „pasuje drewno?” – nowe polecenie (np. „zbuduj dom ze świerku”) jest odpowiedzią i go zastępuje
+    brain.cancel(j => j.kind === 'build' && j.status === 'pyta', 'nowe polecenie budowy')
     if (unfinished) { brain.add('build', { plan: unfinished.plan, id: unfinished.id, fix: true }, L()); return 'Kończę niedokończony dom na ' + unfinished.origin.join(' ') + '.' }
     brain.add('build', { plan, wood: sp, style, palette, near: U.arr(ownerSpot()) }, L()); return null
   })

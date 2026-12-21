@@ -77,6 +77,17 @@ const drop = (id, p) => { const e = { id, name: 'item', type: 'object', position
       assert(!r.ok); assert(!calls.includes(true), 'kopał dla obcego')
     } finally { c.act.goNear = g0; bot.setBlock(ore, 'air') }
   })
+  await T('3.6: „zdobądź żelazo” – przepis raw_iron ↔ blok surowego żelaza w kółko, więc kopie rudę', async () => {
+    bot.entity.position = new Vec3(0.5, 64, 0.5); const ore = new Vec3(2, 64, 1); bot.setBlock(ore, 'iron_ore')
+    const reg = bot.registry; const Recipe = require('prismarine-recipe')(reg).Recipe
+    const ra = bot.recipesAll; const d0 = c.act.dig; const dug = []
+    bot.recipesAll = (id, meta, table) => Recipe.find(id, null) // jak w grze: raw_iron z bloku, blok z raw_iron
+    c.act.dig = async (sig, a) => { dug.push(bot.blockAt(new Vec3(...a.pos)).name); bot.setBlock(new Vec3(...a.pos), 'air'); bot._items.push({ name: 'raw_iron', count: 1, type: reg.itemsByName.raw_iron.id, slot: 37, stackSize: 64 }); return { ok: true } }
+    try {
+      const r = await c.act.obtain(U.signal(), { item: 'raw_iron', count: 1 }, job())
+      assert(r.ok, JSON.stringify(r)); assert.deepStrictEqual(dug, ['iron_ore'])
+    } finally { bot.recipesAll = ra; c.act.dig = d0; bot._items = bot._items.filter(i => i.name !== 'raw_iron'); bot.setBlock(ore, 'air') }
+  })
   console.log(`\n${ok} testów OK`)
   c.stop(); store.stop(); setTimeout(() => process.exit(process.exitCode || 0), 100)
 })()

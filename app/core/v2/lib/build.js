@@ -146,6 +146,7 @@ function styledBlueprint (W, D, styleId) {
 const SIZES = { dom: [[7, 5], [7, 5], [9, 5]], duzy: [[9, 7], [9, 7], [11, 7]], wielki: [[11, 7], [11, 9], [13, 9]] }
 const PLANS = { dom: (v2, st, sz) => v2 ? styledBlueprint(...(sz || [5, 5]), st) : houseBlueprint(5, 5, v2), duzy: (v2, st, sz) => v2 ? styledBlueprint(...(sz || [7, 7]), st) : houseBlueprint(7, 7, v2), wielki: (v2, st, sz) => v2 ? styledBlueprint(...(sz || [9, 7]), st) : houseBlueprint(9, 7, v2) }
 const PLAN_PL = { dom: 'mały dom', duzy: 'duży dom', wielki: 'wielki dom' }
+const WOOD_PL = { oak: 'dąb', spruce: 'świerk', birch: 'brzoza', jungle: 'drewno z dżungli', acacia: 'akacja', dark_oak: 'ciemny dąb', mangrove: 'namorzyn', cherry: 'wiśnia', pale_oak: 'blady dąb', bamboo: 'bambus', crimson: 'szkarłat', warped: 'spaczone drewno' }
 
 const woodOf = (n) => n.replace(/^stripped_/, '').replace(/_(log|stem|wood|hyphae|planks)$/, '')
 const logName = (w) => /^(crimson|warped)$/.test(w) ? w + '_stem' : w + '_log'
@@ -303,6 +304,12 @@ function createBuildJob () {
       const plan = (PLANS[a.plan] || PLANS.dom)(!!cp.style, cp.style, cp.size)
       // --- gatunek: z polecenia, albo ten, którego mam / widzę najwięcej (bez akacji, brzoza na końcu) ---
       if (!cp.wood) cp.wood = a.wood || chooseWood(ctx)
+      // 3.5: gatunek wybrany przez bota (nie z polecenia) – pytam właściciela, zanim cokolwiek zbuduję. Bez pytania przy
+      // poprawkach domu i budowie z własnej inicjatywy (tam gatunek jest już ustalony albo nikt nie czeka na odpowiedź).
+      if (!a.wood && !a.fix && job.by !== 'bot' && !(job.answers && job.answers.wood)) {
+        ctx.brain.ask(job, `Zbuduję ${PLAN_PL[a.plan] || 'dom'} z drewna: ${WOOD_PL[cp.wood] || cp.wood}. Pasuje? Napisz „tak” albo „nie” (albo od razu np. „zbuduj dom ze świerku”).`,
+          { kind: 'wood', noSay: 'OK, nie buduję. Powiedz, z jakiego drewna – np. „zbuduj dom ze świerku”.' })
+      }
       const W = cp.wood
       const free = !!(act.creative && act.creative())
       if (!cp.palette) cp.palette = free ? (PALETTE_PL[a.palette] || (v2 && STYLE_PALETTE[cp.style]) || 'jednolity') : 'jednolity'
@@ -312,7 +319,7 @@ function createBuildJob () {
         const o = findSite(ctx, plan, near); if (!o) return { ok: false, why: 'nie znalazłem miejsca w pobliżu – nawet do wyrównania (spróbuj stanąć gdzie indziej)' }
         if (o.leveling && job.by !== 'sonnet') ctx.chat.say(`Teren nierówny – najpierw wyrównam${o.leveling.trees ? ' i zetnę drzewa' : ''}, potem buduję.`, { to: job.for })
         cp.origin = U.arr(o)
-        const b = world.addBuilding({ name: (PLAN_PL[a.plan] || 'dom') + ' z ' + W, owner: U.owner(), made: 'Claude', plan: a.plan || 'dom', wood: W, origin: cp.origin,
+        const b = world.addBuilding({ name: (PLAN_PL[a.plan] || 'dom') + ' z ' + W, owner: U.owner(), made: 'Claude', by: bot.username, plan: a.plan || 'dom', wood: W, origin: cp.origin,
           design: { style: cp.style || null, size: cp.size || null, palette: cp.palette },
           min: [cp.origin[0] - 1, cp.origin[1], cp.origin[2] - 1], max: [cp.origin[0] + plan.W, cp.origin[1] + plan.top, cp.origin[2] + plan.D], doors: [], status: 'w budowie' })
         cp.bid = b.id
@@ -846,7 +853,7 @@ function createBuildJob () {
         }
       }
       // --- zapis budowli (chroniona jak dom) + zdjęcie po ---
-      const b = world.addBuilding({ name: 'dom w skale', owner: U.owner(), made: 'Claude', plan: 'jaskinia', origin: U.arr(S), min, max, doors: doorOk ? [U.arr(door[0])] : [], status: 'gotowy' })
+      const b = world.addBuilding({ name: 'dom w skale', owner: U.owner(), made: 'Claude', by: bot.username, plan: 'jaskinia', origin: U.arr(S), min, max, doors: doorOk ? [U.arr(door[0])] : [], status: 'gotowy' })
       bot.emit('claude_photo', { name: 'dom-w-skale-gotowy', at: U.arr(P(L / 2, 0, 1)), r: L + 6 })
       const notes = [patched ? `załatałem ${patched} dziur` : '', lit < torchAt.length ? `pochodni ${lit}/${torchAt.length} (brak węgla?)` : '', doorOk ? '' : 'bez drzwi (brak desek)', stored ? `urobek w skrzyni (${stored})` : ''].filter(Boolean)
       return { ok: true, say: `Dom w skale gotowy (${W}x${L}, wejście ${U.fmt(S)})` + (notes.length ? ' – ' + notes.join(', ') : '') + '.', building: b.id }

@@ -34,7 +34,7 @@
 </aside>
 
 <main>
-  <div id="update-banner" class="banner hidden"><span>⚠️ Nie wszystko zostało zaktualizowane <span id="update-banner-ver" class="muted"></span></span><button class="primary" id="update-banner-btn">Pobierz nową wersję</button></div>
+  <div id="update-banner" class="banner hidden"><span>Nie wszystko zostało zaktualizowane <span id="update-banner-ver" class="muted"></span></span><button class="primary" id="update-banner-btn">Pobierz nową wersję</button></div>
   <!-- PANEL -->
   <section id="tab-panel" class="tab active">
     <header class="page"><div class="page-ic"><svg class="ic"><use href="#i-home"/></svg></div><div><h1>Panel</h1><p class="muted">Co robi bot, jak się czuje i czego się uczy</p></div><button type="button" class="gh-form head-btn" data-form="1-blad.yml"><svg class="ic"><use href="#i-bug"/></svg> Zgłoś błąd</button></header>
@@ -98,7 +98,7 @@
     </div>
 
     <div class="card wide">
-      <div class="card-title">Mapa <span class="right"><button class="link" id="view-top">z góry wokół ciebie</button> · <button class="link" id="view-side">przekrój przy bocie</button> · <button class="link" id="open-aiview">🔍 co widzi AI (w przeglądarce)</button></span></div>
+      <div class="card-title">Mapa <span class="right"><button class="link" id="view-top">z góry wokół ciebie</button> · <button class="link" id="view-side">przekrój przy bocie</button> · <button class="link" id="open-aiview">co widzi AI (w przeglądarce)</button></span></div>
       <div id="view-box" class="muted">Kliknij, żeby narysować mapę z tego, co bot widział (P – ty, C – bot).</div>
     </div>
 
@@ -278,9 +278,12 @@
       </div></div>
       <div class="group"><h3 class="group-title">Drużyna botów</h3>
       <div class="group-body">
-        <p class="muted hint">Kilka botów naraz na tym samym serwerze. Główny to ten wyżej; dodatkowe wchodzą razem z nim. „Razem” – pomaga głównemu (bierze część drewna i Ci je przynosi, idzie za Tobą, gdy główny idzie). „Osobno” – robi swoje i słucha tylko poleceń ze swoim imieniem. Do wszystkich naraz: „wszyscy …”.</p>
+        <p class="muted hint">Kilka botów naraz na tym samym serwerze (główny + do 10). „Razem” – wchodzi z głównym i pomaga mu (bierze część pracy i Ci ją przynosi, trzyma się Ciebie). „Na żądanie” – wchodzi do gry tylko przy dużej pracy (drewno, surowce, budowa), robi swoją część i po minucie bez pracy wychodzi. „Osobno” – gra sam i krótko mówi o postępach. Do wszystkich naraz: „wszyscy …”.</p>
         <div id="team-list"></div>
         <div class="row"><button type="button" id="team-add">Dodaj bota</button><span class="muted" id="team-note"></span></div>
+        <label class="switch field tg-row"><input id="team-swarm" type="checkbox"/><span></span><em class="f-name">Rój: do 20 botów, każdy w osobnym wątku (potrzebuje więcej pamięci; na serwerach online każdy bot musi mieć własne konto)</em></label>
+        <div class="row hidden" id="team-swarm-row"><input id="team-many" type="number" min="1" max="19" value="5" style="width:5em"/><button type="button" id="team-add-many">Dodaj tyle botów</button>
+          <label class="field" style="margin:0"><em class="f-name">Przerwa między wejściami (s)</em><input id="team-delay" type="number" min="2" max="60" value="5" style="width:5em"/></label></div>
         <label class="switch field tg-row"><input id="team-same" type="checkbox"/><span></span><em class="f-name">Takie same ustawienia dla wszystkich botów (wyłącz, żeby każdy miał własne AI i zachowanie)</em></label>
         <label class="field" id="team-edit-row"><em class="f-name">Ustawienia AI i zachowania dla</em><select id="team-edit"></select></label>
         <label class="switch field tg-row"><input id="team-greet" type="checkbox"/><span></span><em class="f-name">Przedstawiaj się innym botom Craftmate na serwerze (współpraca z botami innych graczy)</em></label>
@@ -299,6 +302,7 @@
       <div class="group"><h3 class="group-title">Praca</h3>
       <div class="group-body">
         <label class="switch field tg-row"><input id="idleWork" type="checkbox"/><span></span><em class="f-name">Bez zadań robi coś pożytecznego (lista, chleb, farma, skrzynia, dom, drewno)</em></label>
+        <label class="switch field tg-row"><input id="antiIdle" type="checkbox"/><span></span><em class="f-name">Gdy serwer wyrzuca za bezczynność, rusz się co kilka minut (część serwerów tego zabrania)</em></label>
         <label class="switch field tg-row"><input id="replant" type="checkbox"/><span></span><em class="f-name">Sadzi drzewa w miejsce ściętych</em></label>
         <label class="switch field tg-row"><input id="itemMessages" type="checkbox"/><span></span><em class="f-name">Mówi, co podniósł („+10 białej wełny”) i dziękuje za rzeczy od gracza</em></label>
         <label class="field"><em class="f-name">Wraca bliżej ciebie, gdy odejdzie dalej niż (bloków)</em><input id="leashFar" max="500" min="20" type="number"/></label>
@@ -382,7 +386,7 @@
       <div class="card-title">Kolor akcentu</div>
       <div class="accents" id="accents">
         <label title="Miedź"><input type="radio" name="accent" value="copper"><span style="--sw:#d97757"></span></label>
-        <label title="Trawa"><input type="radio" name="accent" value="grass"><span style="--sw:#4caf50"></span></label>
+        <label title="Trawa"><input type="radio" name="accent" value="grass"><span style="--sw:#46822d"></span></label>
         <label title="Diament"><input type="radio" name="accent" value="diamond"><span style="--sw:#2bb3c0"></span></label>
         <label title="Lapis"><input type="radio" name="accent" value="lapis"><span style="--sw:#3f6fd8"></span></label>
         <label title="Ametyst"><input type="radio" name="accent" value="amethyst"><span style="--sw:#9b59d0"></span></label>
@@ -431,14 +435,21 @@
       </div></div>
       <div class="group"><h3 class="group-title">Kanał aktualizacji</h3>
       <div class="group-body">
-        <p class="muted hint"><b>main</b> – wydania główne (domyślnie). <b>jasdeverp</b> – wersje testowe kolegi, mogą działać inaczej. Po zmianie kliknij „Zapisz” – aplikacja sama pobierze wersję z wybranego kanału.</p>
-        <label class="field"><em class="f-name">Kanał</em><select id="updateChannel"><option value="main">main</option><option value="jasdeverp">jasdeverp</option></select></label>
+        <p class="muted hint"><b>Stabilna</b> – dobrze przetestowana, polecana. <b>Nightly</b> – więcej funkcji i rozwiązań eksperymentalnych, za to mniej stabilna. Nowa wersja instaluje się przy następnym uruchomieniu aplikacji.</p>
+        <label class="field"><em class="f-name">Kanał</em><select id="updateChannel"><option value="main">Stabilna</option><option value="jasdeverp">Nightly</option></select></label>
         <div class="muted" id="channel-info">—</div>
       </div></div>
       <div class="group"><h3 class="group-title">Konto Minecraft bota</h3>
       <div class="group-body">
         <label class="field"><em class="f-name">Konto bota</em><select id="auth"><option value="offline">bez konta – serwer własny / w sieci domowej (online-mode=false)</option><option value="microsoft">konto Microsoft – serwery publiczne (bot potrzebuje własnego konta Minecraft)</option></select></label>
         <p class="muted hint" id="auth-note">Na publicznych serwerach boty bywają zakazane – sprawdź regulamin, żeby nie dostać bana.</p>
+      </div></div>
+      <div class="group"><h3 class="group-title">Skin bota</h3>
+      <div class="group-body">
+        <div class="skin-row"><canvas id="skin-preview" width="16" height="32" aria-label="Podgląd skina z przodu"></canvas>
+        <label class="field"><em class="f-name">Jak wygląda bot</em><select id="skin-mode"><option value="ai">Skin AI – robot Craftmate (domyślnie)</option><option value="plik">Mój plik skina (.png)</option><option value="brak">Nie zmieniaj skina konta</option></select></label></div>
+        <div class="row hidden" id="skin-file-row"><input type="file" id="skin-file" accept="image/png"><span class="muted" id="skin-file-note"></span></div>
+        <p class="muted hint">Działa tylko na koncie Microsoft bota (nie na koncie offline) i zmienia skin tego konta. Inni zobaczą go po następnym wejściu bota na serwer.</p>
       </div></div>
       <div class="group"><h3 class="group-title">Jądro 3.0</h3>
       <div class="group-body">
@@ -448,13 +459,41 @@
       <div class="group"><h3 class="group-title">Zgłoszenia na GitHubie (publiczne)</h3>
       <div class="group-body">
         <p class="muted hint">Każdy z kontem GitHub może zgłosić błąd, pomysł, podzielić się schematem budowli albo wtyczką i dołączyć pliki. Automat sprawdza przysłane pliki i odpisuje (niczego nie uruchamia). Nie wysyłaj kluczy API ani haseł.</p>
-        <div class="row"><button class="gh-form" data-form="1-blad.yml" type="button">🐞 Zgłoś błąd</button><button class="gh-form" data-form="2-pomysl.yml" type="button">💡 Pomysł</button><button class="gh-form" data-form="3-schemat.yml" type="button">🏠 Wyślij schemat</button><button class="gh-form" data-form="4-wtyczka.yml" type="button">🧩 Wtyczka</button></div>
+        <div class="row"><button class="gh-form" data-form="1-blad.yml" type="button">Zgłoś błąd</button><button class="gh-form" data-form="2-pomysl.yml" type="button">Pomysł</button><button class="gh-form" data-form="3-schemat.yml" type="button">Wyślij schemat</button><button class="gh-form" data-form="4-wtyczka.yml" type="button">Wtyczka</button></div>
         <div class="row"><button id="btn-gh-issues" type="button">Zobacz wszystkie zgłoszenia</button><button id="btn-bridge-files" type="button">Pokaż dziennik i schematy</button></div>
+      </div></div>
+      <div class="group"><h3 class="group-title">Strona Craftmate</h3>
+      <div class="group-body">
+        <p class="muted hint">Pobieranie (stabilna i nightly), droga do 4.0, regulamin i polityka prywatności.</p>
+        <div class="row"><button type="button" data-url="https://piotrekkulik2014-byte.github.io/craftmate/">Otwórz stronę</button></div>
+      </div></div>
+      <div class="group"><h3 class="group-title">Prywatność</h3>
+      <div class="group-body">
+        <label class="switch field tg-row"><input id="share-data" type="checkbox"/><span></span><em class="f-name">Udostępniaj dane o błędach, żeby ulepszać Craftmate (opcjonalne)</em></label>
+        <p class="muted hint">Domyślnie wyłączone i bez tego wszystko działa tak samo. Na razie aplikacja zapamiętuje tylko Twój wybór i niczego nie wysyła. Zanim wysyłanie ruszy (planujemy 3.8), opiszemy dokładnie, co i dokąd trafia, i zapytamy jeszcze raz.</p>
+        <p class="muted hint" id="legal-when"></p>
+        <div class="row"><button type="button" class="link" data-legal="regulamin">Regulamin</button><button type="button" class="link" data-legal="prywatnosc">Polityka prywatności</button></div>
       </div></div>
     </div>
 <div class="row savebar"><button class="primary" id="btn-save-app">Zapisz</button><span class="muted" id="app-result"></span></div>
 </section>
 </main>
+<!-- REGULAMIN I PRYWATNOŚĆ: akceptacja przy pierwszym uruchomieniu (i po zmianie dokumentów), potem do czytania -->
+<div id="legal" class="overlay">
+  <div class="wiz legal-box">
+    <div class="legal-head"><b id="legal-title">Zanim zaczniesz</b>
+      <div class="legal-tabs"><button type="button" class="on" data-doc="regulamin">Regulamin</button><button type="button" data-doc="prywatnosc">Polityka prywatności</button></div></div>
+    <p class="muted hint" id="legal-intro">Przeczytaj regulamin i politykę prywatności. Bez ich akceptacji aplikacja nie wystartuje.</p>
+    <div class="legal-doc" id="legal-doc" tabindex="0"></div>
+    <div class="legal-accept">
+      <label class="chk"><input id="legal-ok" type="checkbox"/> <span>Przeczytałem i akceptuję regulamin i politykę prywatności <b>(wymagane)</b></span></label>
+      <label class="chk"><input id="legal-share" type="checkbox"/> <span>Udostępniaj dane o błędach, żeby ulepszać Craftmate <b>(opcjonalne)</b></span></label>
+      <p class="muted hint">To drugie możesz zostawić wyłączone, wszystko działa tak samo. Na razie i tak nic nie jest wysyłane, a zmienisz to w Ustawieniach → Prywatność.</p>
+      <div class="row"><button type="button" id="legal-no">Nie akceptuję – zamknij</button><button type="button" class="primary" id="legal-yes" disabled>Akceptuję</button></div>
+    </div>
+    <div class="row legal-read"><button type="button" class="primary" id="legal-close">Zamknij</button></div>
+  </div>
+</div>
 <!-- KREATOR PIERWSZEGO URUCHOMIENIA -->
 <div id="wizard" class="overlay">
   <div class="wiz">
@@ -492,7 +531,7 @@
     </div>
 
     <div class="wiz-step" data-step="4">
-<div class="wiz-art"><svg class="ic"><use href="#i-flag"/></svg></div>      <h2>Gotowe! Jak zacząć</h2>
+<div class="wiz-art"><svg class="ic"><use href="#i-flag"/></svg></div>      <h2>Gotowe – jak zacząć</h2>
       <ol class="mini-steps"><li>Wejdź do gry – bot dołączy sam po kilku sekundach.</li><li>Napisz na czacie <code>chodź</code>, <code>zbierz drewno</code> albo <code>zbuduj dom</code>.</li><li>Lista poleceń: <code id="w-hint">pomoc</code>. Wszystko zmienisz potem w ustawieniach.</li></ol>
       <label class="switch"><input type="checkbox" id="w-auto" checked><span></span> Bot dołącza sam, gdy wejdę na serwer</label>
     </div>
@@ -516,6 +555,7 @@
   <button type="button" id="dl-cancel">Anuluj</button>
 </div>
 <script src="i18n.js"></script>
+<script src="prawo.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

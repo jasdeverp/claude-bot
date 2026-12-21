@@ -26,8 +26,8 @@ document.addEventListener('keydown', (e) => {
 })
 
 // ---------- WYGLĄD: motyw, akcent, animacje (zapis w ustawieniach aplikacji, widać od razu) ----------
-const ACCENTS = { copper: ['#d97757', '#c4643f'], grass: ['#4caf50', '#3b8f3f'], diamond: ['#2bb3c0', '#1f949f'], lapis: ['#3f6fd8', '#2f59b8'], amethyst: ['#9b59d0', '#7f43b3'], redstone: ['#e0443e', '#bf302b'], gold: ['#d9a520', '#b8890f'] }
-const LOOK_DEF = { lang: 'auto', theme: 'auto', accent: 'copper', accentColor: '#d97757', motion: true, scale: 'm', density: 'normal', corners: 'normal', surface: 'soft', slimSide: false, tintSide: false }
+const ACCENTS = { copper: ['#d97757', '#c4643f'], grass: ['#46822d', '#3a6d25'], diamond: ['#2bb3c0', '#1f949f'], lapis: ['#3f6fd8', '#2f59b8'], amethyst: ['#9b59d0', '#7f43b3'], redstone: ['#e0443e', '#bf302b'], gold: ['#d9a520', '#b8890f'] }
+const LOOK_DEF = { lang: 'auto', theme: 'auto', accent: 'grass', accentColor: '#46822d', motion: true, scale: 'm', density: 'normal', corners: 'normal', surface: 'soft', slimSide: false, tintSide: false }
 const SCALE = { s: 0.92, m: 1, l: 1.1, xl: 1.22 }
 const darker = (hex) => { const n = parseInt(hex.slice(1), 16); const f = (v) => Math.max(0, Math.round(v * 0.85)); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(v => f(v).toString(16).padStart(2, '0')).join('') }
 function applyLook (app) {
@@ -136,7 +136,10 @@ document.querySelectorAll('input[name=provider]').forEach(r => r.addEventListene
 // ---------- 3.5 DRUŻYNA BOTÓW ----------
 // EDIT = nick bota, którego AI i zachowanie teraz edytujesz ('' = główny). Przy „takich samych ustawieniach” zawsze główny.
 let EDIT = ''
-const teamOf = (x) => Object.assign({ sameSettings: true, greet: true, bots: [] }, x.team || {})
+const teamOf = (x) => Object.assign({ sameSettings: true, greet: false, swarm: false, joinDelay: 5, bots: [] }, x.team || {})
+// ile botów naraz (z rdzenia, zależy od pamięci Maca); bez danych: drużyna 5, rój 20
+let TEAM_MAX = { team: 11, swarm: 20 }
+const teamMax = (t) => t.swarm ? TEAM_MAX.swarm : TEAM_MAX.team
 const NICK_RE = /^[A-Za-z0-9_]{3,16}$/
 function view () {
   const t = teamOf(S); const b = EDIT && !t.sameSettings ? t.bots.find(x => x.username === EDIT) : null
@@ -150,18 +153,27 @@ function renderTeam () {
     const row = document.createElement('div'); row.className = 'team-row'; row.dataset.i = i
     const nick = document.createElement('input'); nick.type = 'text'; nick.className = 'tb-nick'; nick.maxLength = 16; nick.placeholder = 'nick bota'; nick.value = b.username || ''
     const mode = document.createElement('select'); mode.className = 'tb-mode'
-    for (const [v, l] of [['razem', 'Razem – pomaga głównemu'], ['osobno', 'Osobno – działa sam']]) { const o = document.createElement('option'); o.value = v; o.textContent = l; mode.append(o) }
+    for (const [v, l] of [['razem', 'Razem – pomaga głównemu'], ['zadanie', 'Na żądanie – wchodzi do dużej pracy'], ['osobno', 'Osobno – działa sam']]) { const o = document.createElement('option'); o.value = v; o.textContent = l; mode.append(o) }
     mode.value = b.mode || 'razem'
     const auth = document.createElement('select'); auth.className = 'tb-auth'
     for (const [v, l] of [['offline', 'Bez konta (offline)'], ['microsoft', 'Konto Microsoft']]) { const o = document.createElement('option'); o.value = v; o.textContent = l; auth.append(o) }
     auth.value = b.auth || 'offline'
+    // 3.6: AI tego bota (wspólne z głównym – jedno AI dla drużyny – albo brak) i dla „osobno”: trzyma się gracza czy chodzi swobodnie
+    const ai = document.createElement('select'); ai.className = 'tb-ai'
+    for (const [v, l] of [['brak', 'Bez AI'], ['wspolne', 'Wspólne AI']]) { const o = document.createElement('option'); o.value = v; o.textContent = l; ai.append(o) }
+    ai.value = b.ai || ((b.mode || 'razem') === 'osobno' ? 'wspolne' : 'brak')
+    const roam = document.createElement('select'); roam.className = 'tb-roam'
+    for (const [v, l] of [['gracz', 'Trzyma się gracza'], ['swobodnie', 'Chodzi swobodnie']]) { const o = document.createElement('option'); o.value = v; o.textContent = l; roam.append(o) }
+    roam.value = b.roam || 'gracz'; const roamVis = () => { roam.style.visibility = mode.value === 'osobno' ? '' : 'hidden' }; roamVis()
+    mode.onchange = roamVis
     const on = document.createElement('label'); on.className = 'switch'; const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'tb-on'; cb.checked = b.enabled !== false; on.append(cb, document.createElement('span'))
     const del = document.createElement('button'); del.type = 'button'; del.className = 'tb-del'; del.textContent = 'Usuń'
     del.onclick = () => { S = collect(); const tt = teamOf(S); tt.bots.splice(i, 1); S.team = tt; if (!tt.bots.some(x => x.username === EDIT)) EDIT = ''; renderTeam() }
-    row.append(nick, mode, auth, on, del); box.append(row)
+    row.append(nick, mode, ai, roam, auth, on, del); box.append(row)
   })
   if (!t.bots.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Na razie tylko jeden bot.'; box.append(p) }
-  $('team-same').checked = t.sameSettings !== false; $('team-greet').checked = t.greet !== false
+  $('team-same').checked = t.sameSettings !== false; $('team-greet').checked = t.greet === true
+  $('team-swarm').checked = t.swarm === true; $('team-delay').value = t.joinDelay || 5; $('team-swarm-row').classList.toggle('hidden', t.swarm !== true)
   const sel = $('team-edit'); sel.innerHTML = ''
   for (const n of ['', ...t.bots.map(b => b.username).filter(Boolean)]) { const o = document.createElement('option'); o.value = n; o.textContent = n || (S.bot.username + ' (główny)'); sel.append(o) }
   sel.value = EDIT; $('team-edit-row').classList.toggle('hidden', t.sameSettings !== false || !t.bots.length)
@@ -174,15 +186,28 @@ function readTeam () {
     const old = t.bots[Number(row.dataset.i)] || {}
     const nick = row.querySelector('.tb-nick').value.trim()
     if (nick && !NICK_RE.test(nick)) bad.push(nick)
-    out.push({ ...old, username: nick, mode: row.querySelector('.tb-mode').value, auth: row.querySelector('.tb-auth').value, enabled: row.querySelector('.tb-on').checked })
+    out.push({ ...old, username: nick, mode: row.querySelector('.tb-mode').value, ai: row.querySelector('.tb-ai').value, roam: row.querySelector('.tb-roam').value, auth: row.querySelector('.tb-auth').value, enabled: row.querySelector('.tb-on').checked })
   }
   $('team-note').textContent = bad.length ? 'Nick bota: 3–16 znaków, litery, cyfry i _ (' + bad.join(', ') + ')' : ''
-  return { ...t, sameSettings: chk('team-same'), greet: chk('team-greet'), bots: out }
+  return { ...t, sameSettings: chk('team-same'), greet: chk('team-greet'), swarm: chk('team-swarm'), joinDelay: Math.max(2, Math.min(60, Number($('team-delay').value) || 5)), bots: out }
 }
-$('team-add').onclick = () => { S = collect(); const t = teamOf(S); if (t.bots.length >= 4) { $('team-note').textContent = 'Najwyżej 5 botów naraz (główny + 4).'; return } t.bots.push({ username: '', mode: 'razem', auth: 'offline', enabled: true }); S.team = t; renderTeam() }
+const tooMany = (t) => { $('team-note').textContent = t.swarm ? `Najwyżej ${teamMax(t)} botów naraz na tym Macu (główny + ${teamMax(t) - 1}).` : 'Najwyżej 11 botów naraz (główny + 10). Więcej da się w roju.'; flash($('team-note')) }
+$('team-add').onclick = () => { S = collect(); const t = teamOf(S); if (t.bots.length >= teamMax(t) - 1) return tooMany(t); t.bots.push({ username: '', mode: 'razem', auth: 'offline', enabled: true }); S.team = t; renderTeam() }
+// rój: kilka botów naraz z nickami „<główny>_1”, „<główny>_2”… (nick najwyżej 16 znaków)
+$('team-add-many').onclick = () => {
+  S = collect(); const t = teamOf(S); const want = Math.max(1, Math.floor(Number($('team-many').value) || 1))
+  const base = String((S.bot && S.bot.username) || 'Craftmate').replace(/[^A-Za-z0-9_]/g, '').slice(0, 12) || 'Bot'
+  const taken = new Set([String(S.bot && S.bot.username).toLowerCase(), ...t.bots.map(b => String(b.username).toLowerCase())])
+  let n = 1; let added = 0
+  while (added < want && t.bots.length < teamMax(t) - 1) { const nick = base + '_' + n++; if (taken.has(nick.toLowerCase())) continue; t.bots.push({ username: nick, mode: 'razem', auth: 'offline', enabled: true }); taken.add(nick.toLowerCase()); added++ }
+  S.team = t; renderTeam(); if (added < want) tooMany(t)
+}
+$('team-swarm').onchange = () => { S = collect(); renderTeam() }
+const flash = (el) => { if (!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash') }
 $('team-same').onchange = () => { S = collect(); if (chk('team-same')) EDIT = ''; fill() }
 $('team-edit').onchange = () => { S = collect(); EDIT = $('team-edit').value; fill() }
 function renderTeamCard (t) {
+  if (t && t.limits) TEAM_MAX = { team: 11, swarm: t.limits.swarm ? t.limits.max : TEAM_MAX.swarm }
   const card = $('team-card'); const bots = (t && t.bots) || []; const fr = (t && t.friends) || []
   card.classList.toggle('hidden', !bots.length && !fr.length)
   const k = JSON.stringify(t || null); if (k === card.dataset.k) return; card.dataset.k = k
@@ -192,8 +217,8 @@ function renderTeamCard (t) {
   const part = (x, t) => { const sp = document.createElement('span'); sp.textContent = t; x.append(sp) }
   for (const b of bots) {
     const x = document.createElement('li'); x.append(document.createTextNode(b.nick + ' · '))
-    part(x, b.mode === 'osobno' ? 'osobno' : 'razem'); x.append(document.createTextNode(' · ')); part(x, ST[b.state] || b.state || '—')
-    if (b.state === 'online') { x.append(document.createTextNode(` · ❤ ${b.health ?? '?'} · 🍗 ${b.food ?? '?'} · `)); part(x, b.doing || '—') } else if (b.lastKick && b.lastKick.why) { x.append(document.createTextNode(' · ')); part(x, b.lastKick.why) }
+    part(x, b.mode === 'osobno' ? 'osobno' : b.mode === 'zadanie' ? 'na żądanie' : 'razem'); x.append(document.createTextNode(' · ')); part(x, b.mode === 'zadanie' && b.state === 'offline' ? 'czeka na pracę' : ST[b.state] || b.state || '—')
+    if (b.state === 'online') { x.append(document.createTextNode(` · zdrowie ${b.health ?? '?'} · jedzenie ${b.food ?? '?'} · `)); part(x, b.doing || '—') } else if (b.lastKick && b.lastKick.why) { x.append(document.createTextNode(' · ')); part(x, b.lastKick.why) }
     ul.append(x)
   }
   $('team-friends').textContent = fr.length ? 'Kumple (boty innych graczy): ' + fr.map(f => f.nick + (f.owner ? ' (' + f.owner + ')' : '')).join(', ') : ''
@@ -232,6 +257,7 @@ function fill () {
   $('statusMessages').checked = behavior.statusMessages !== false
   for (const k of ['replant', 'selfDefense', 'itemMessages']) $(k).checked = behavior[k] !== false
   $('idleWork').checked = behavior.idleWork !== false
+  $('antiIdle').checked = behavior.antiIdle === true
   $('leashFar').value = behavior.leashFar || 100
   $('checkpointEvery').value = behavior.checkpointEvery || 1
   $('auto-join').checked = !!app.autoJoin
@@ -276,6 +302,7 @@ function collectRaw () {
     ...S,
     server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan'), viewDistance: Number.isFinite(Number($('viewDistance').value)) ? Number($('viewDistance').value) : 12 },
     bot: { ...S.bot, username: val('username') || 'Craftmate', owner: val('owner'), obeyOthers: chk('obeyOthers'), auth: $('auth').value, aliases: list('aliases') },
+    skin: { ...(S.skin || {}), mode: $('skin-mode').value, data: SKIN_DATA !== undefined ? SKIN_DATA : (S.skin || {}).data },
     ai: {
       ...S.ai, provider: p, models, keys,
       model: p === 'claude-app' ? 'claude (aplikacja)' : models[p],
@@ -288,7 +315,7 @@ function collectRaw () {
     },
     behavior: {
       ...S.behavior, noPrefixOwner: chk('noPrefixOwner'), ignorePlayers: list('ignorePlayers'),
-      whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), replant: chk('replant'), selfDefense: chk('selfDefense'), itemMessages: chk('itemMessages'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
+      whisper: chk('whisper'), alertsPublic: chk('alertsPublic'), statusMessages: chk('statusMessages'), idleWork: chk('idleWork'), antiIdle: chk('antiIdle'), replant: chk('replant'), selfDefense: chk('selfDefense'), itemMessages: chk('itemMessages'), leashFar: num('leashFar') || 100, checkpointEvery: Math.max(1, Math.min(20, num('checkpointEvery') || 1))
     },
     app: { ...S.app, ...readLook(), updateChannel: val('updateChannel') || 'auto', autoJoin: chk('auto-join'), updateRepo: val('updateRepo'), autoUpdate: chk('autoUpdate'), devMode: chk('devMode'), webView: chk('webView'), viewPort: num('viewPort') || 3007, viewRefreshMs: num('viewRefreshMs') || 3000 }
   }
@@ -348,7 +375,7 @@ async function refreshModels (selected) {
   fillPick()
   showOllamaRecommendation('ollama-rec', r, url, refreshModels)
   if (selected != null && !$('ollamaModel').value) $('ollamaModel').value = selected
-  $('ollama-state').textContent = !r.ok ? '⚠️ ' + r.error : (r.started ? 'Ollama uruchomiona w tle · ' : 'Ollama działa · ') + (r.models.length ? 'zainstalowane modele: ' + r.models.length : 'brak pobranych modeli – wybierz albo wpisz nazwę i kliknij „Pobierz”')
+  $('ollama-state').textContent = !r.ok ? r.error : (r.started ? 'Ollama uruchomiona w tle · ' : 'Ollama działa · ') + (r.models.length ? 'zainstalowane modele: ' + r.models.length : 'brak pobranych modeli – wybierz albo wpisz nazwę i kliknij „Pobierz”')
   $('ollama-state').className = r.ok ? 'muted' : 'warn-text'
   showPullButton()
 }
@@ -492,7 +519,7 @@ function renderStatus (s) {
   $('bot-state').innerHTML = `<span class="dot ${cls}"></span>${label}`
   $('side-state').textContent = label + (s.dev ? ' · DEV' : '')
   $('bot-detail').textContent = s.state === 'online'
-    ? `❤ ${s.health}/20 · 🍗 ${s.food}/20 · ${s.pos}`
+    ? `zdrowie ${s.health}/20 · jedzenie ${s.food}/20 · ${s.pos}`
     : s.state === 'watching' ? (S && S.server.lan ? 'Dołączy, gdy otworzysz świat w sieci LAN' : `Dołączy, gdy ${S ? S.bot.owner : 'właściciel'} wejdzie na serwer`) : '—'
   // 3.5: powód ostatniego rozłączenia (i co bot z tym robi) – widać od razu, bez szukania w dzienniku
   const lk0 = s.lastKick
@@ -698,6 +725,7 @@ claude.on('update', (m) => {
   if (m.applied) addLog(`Zainstalowano: ${m.from ? releaseKind(m.from, m.applied).what : 'aktualizacja'} ${m.applied}.`)
   else if (m.progress) { addLog(m.progress); $('update-result').textContent = m.progress; $('update-banner-ver').textContent = m.progress }
   else if (m.error) addLog(m.error, 'ERROR')
+  else if (m.later) { addLog(`Jest nowa wersja ${m.version}. Zainstaluje się przy następnym uruchomieniu aplikacji (albo teraz: Aplikacja → Aktualizacje).`); $('update-result').textContent = `Jest ${m.version} – zainstaluje się przy następnym uruchomieniu` }
   else if (m.full) { needsReinstall(m); addLog(m.auto ? `Jest ${m.version} – pobieram i uruchamiam aplikację ponownie…` : `Jest ${m.version} – aktualizacja wymaga ponownego uruchomienia aplikacji (przycisk u góry).`, 'WARN') }
 })
 
@@ -794,10 +822,90 @@ function openWizard () {
   $('wizard').classList.add('show')
 }
 
+// ---------- SKIN BOTA (3.6.7) ----------
+let SKIN_DATA // undefined = bez zmian; base64 nowo wybranego pliku
+// postać z przodu z pliku skina (głowa, tułów, ręce, nogi), jak w grze; stary skin 64×32 ma lewą rękę/nogę jak prawą
+function drawSkin (src) {
+  const img = new Image()
+  img.onload = () => {
+    const c = $('skin-preview').getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, 16, 32)
+    const old = img.height === 32
+    const part = (sx, sy, w, h, dx, dy) => c.drawImage(img, sx, sy, w, h, dx, dy, w, h)
+    part(8, 8, 8, 8, 4, 0); part(20, 20, 8, 12, 4, 8); part(44, 20, 4, 12, 0, 8)
+    old ? part(44, 20, 4, 12, 12, 8) : part(36, 52, 4, 12, 12, 8)
+    part(4, 20, 4, 12, 4, 20); old ? part(4, 20, 4, 12, 8, 20) : part(20, 52, 4, 12, 8, 20)
+    if (!old) part(40, 8, 8, 8, 4, 0) // druga warstwa głowy (np. kask)
+  }
+  img.src = src
+}
+const skinShow = () => {
+  const sk = S.skin || {}; const mode = $('skin-mode').value
+  $('skin-file-row').classList.toggle('hidden', mode !== 'plik')
+  const data = SKIN_DATA !== undefined ? SKIN_DATA : sk.data
+  drawSkin(mode === 'plik' && data ? 'data:image/png;base64,' + data : '../core/assets/skin-ai.png')
+  $('skin-preview').classList.toggle('off', mode === 'brak')
+}
+function fillSkin () { $('skin-mode').value = (S.skin || {}).mode || 'ai'; SKIN_DATA = undefined; $('skin-file-note').textContent = (S.skin || {}).data ? 'Plik wgrany' : ''; skinShow() }
+$('skin-mode').onchange = skinShow
+$('skin-file').onchange = () => {
+  const f = $('skin-file').files[0]; if (!f) return
+  const rd = new FileReader()
+  rd.onload = () => {
+    const b = new Uint8Array(rd.result); const dv = new DataView(rd.result)
+    const w = b.length > 24 ? dv.getUint32(16) : 0; const h = b.length > 24 ? dv.getUint32(20) : 0
+    if (dv.getUint32(0) !== 0x89504e47 || w !== 64 || (h !== 64 && h !== 32) || b.length > 24 * 1024) { $('skin-file-note').textContent = 'To nie jest skin: potrzebny PNG 64×64 (do 24 KB)'; return }
+    let bin = ''; b.forEach(x => { bin += String.fromCharCode(x) }); SKIN_DATA = btoa(bin)
+    $('skin-file-note').textContent = 'Plik gotowy – kliknij Zapisz'; skinShow()
+  }
+  rd.readAsArrayBuffer(f)
+}
+
+// ---------- REGULAMIN I PRYWATNOŚĆ (3.6.4) ----------
+// Przy pierwszym uruchomieniu (i gdy zmieni się wersja dokumentów) trzeba je zaakceptować, zanim cokolwiek ruszy.
+// Udostępnianie danych jest osobno i jest opcjonalne – domyślnie wyłączone; na razie zapisujemy tylko wybór.
+const PR = window.PRAWO || null
+const legalOk = () => !PR || ((S.legal || {}).accepted === PR.wersja)
+const docLang = () => { const a = (S.app || {}).lang; const sys = (navigator.language || 'pl').slice(0, 2); return ((!a || a === 'auto') ? sys : a) === 'pl' ? 'pl' : 'en' }
+let legalDone = null
+function showDoc (which) {
+  if (!PR) return
+  document.querySelectorAll('#legal .legal-tabs button').forEach(b => b.classList.toggle('on', b.dataset.doc === which))
+  const box = $('legal-doc'); box.innerHTML = PR[which][docLang()] || PR[which].en; box.scrollTop = 0
+}
+function openLegal (read, which = 'regulamin') {
+  $('legal').classList.toggle('read', !!read)
+  $('legal-title').textContent = read ? 'Regulamin i prywatność' : ((S.legal || {}).accepted ? 'Regulamin się zmienił' : 'Zanim zaczniesz')
+  $('legal-intro').classList.toggle('hidden', !!read)
+  $('legal-ok').checked = false; $('legal-yes').disabled = true
+  $('legal-share').checked = (S.privacy || {}).share === true
+  showDoc(which)
+  $('legal').classList.add('show')
+  return new Promise((resolve) => { legalDone = resolve })
+}
+function fillPrivacy () {
+  if (!$('share-data')) return
+  $('share-data').checked = (S.privacy || {}).share === true
+  const L = S.legal || {}
+  $('legal-when').textContent = L.at ? `Zaakceptowane: ${new Date(L.at).toLocaleDateString()} (wersja dokumentów ${L.accepted})` : ''
+}
+document.querySelectorAll('#legal .legal-tabs button').forEach(b => { b.onclick = () => showDoc(b.dataset.doc) })
+document.querySelectorAll('[data-legal]').forEach(b => { b.onclick = () => openLegal(true, b.dataset.legal) })
+$('legal-doc').addEventListener('click', (e) => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); if (/^https:\/\//.test(a.href)) claude.openUrl(a.href) })
+$('legal-ok').onchange = () => { $('legal-yes').disabled = !$('legal-ok').checked }
+$('legal-yes').onclick = async () => {
+  S = { ...S, legal: { accepted: PR.wersja, at: new Date().toISOString() }, privacy: { ...(S.privacy || {}), share: $('legal-share').checked } }
+  await claude.saveSettings(S); S = await claude.getSettings(); fillPrivacy()
+  $('legal').classList.remove('show'); if (legalDone) legalDone(true)
+}
+$('legal-no').onclick = () => { claude.invoke('app:quit').catch(() => window.close()) }
+$('legal-close').onclick = () => { $('legal').classList.remove('show'); if (legalDone) legalDone(false) }
+$('share-data').onchange = async () => { S = { ...S, privacy: { ...(S.privacy || {}), share: $('share-data').checked } }; await claude.saveSettings(S); S = await claude.getSettings(); fillPrivacy() }
+
 // ---------- start ----------
 ;(async () => {
   S = await claude.getSettings()
-  fill()
+  fill(); fillPrivacy(); fillSkin()
+  if (!legalOk()) await openLegal(false) // najpierw regulamin; bez akceptacji dalej nie idziemy
   if (!S.app.configured || !S.bot.owner || (!S.server.host && !S.server.lan)) openWizard() // przy pierwszym uruchomieniu trzeba skonfigurować
   else ping()
 })()

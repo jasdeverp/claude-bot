@@ -23,6 +23,10 @@ const MANMADE_RE = /(_planks$|glass|_door$|_trapdoor$|_fence$|_fence_gate$|_stai
 const NOISE_RE = /^(air|cave_air|void_air|water|lava|fire|soul_fire|short_grass|tall_grass|fern|large_fern|snow|.*_leaves|wheat|carrots|potatoes|beetroots|melon_stem|pumpkin_stem|sugar_cane|kelp|kelp_plant|seagrass|tall_seagrass|bubble_column|vine|cave_vines|cave_vines_plant|.*_sapling|moving_piston|piston_head|farmland|frosted_ice|redstone_wire|tripwire)$/
 const AIR_RE = /^(air|cave_air|void_air)$/
 
+// 3.6 WSPÓLNA WIEDZA DRUŻYNY: pomocnicy z tej samej aplikacji używają pamięci głównego bota (opts.shared) dla
+// terenu (zdjęcia chunków, znane bloki, lasy, rudy, struktury), budowli, szlaków, skrzyń, pieców i nazwanych miejsc.
+// Własne zostają: baza, łóżko, lista zmian bloków. Zdjęcie chunka robi wtedy tylko jeden bot (dotąd każdy osobno).
+const SHARED_COLS = new Map() // folder chunków → { colIndex, colCache } wspólne dla botów z tą samą pamięcią
 function createWorld (bot, store, opts) {
   opts = opts || {}
   const W = {}
@@ -48,15 +52,18 @@ function createWorld (bot, store, opts) {
   // ============================================================
   //  1. PAMIĘĆ CHUNKÓW (bloki bez patrzenia)
   // ============================================================
-  const CDIR = path.join(store.dir, 'chunki')
-  const colIndex = new Set() // dim/cx,cz
-  const colCache = new Map() // klucz -> {seen, minY, height, data}
+  const SH = opts && opts.shared && opts.shared.dir !== store.dir ? opts.shared : store
+  const CDIR = path.join(SH.dir, 'chunki')
+  const sharedCols = SHARED_COLS.get(CDIR) || { colIndex: new Set(), colCache: new Map(), users: 0 }
+  SHARED_COLS.set(CDIR, sharedCols); sharedCols.users++
+  const colIndex = sharedCols.colIndex // dim/cx,cz
+  const colCache = sharedCols.colCache // klucz -> {seen, minY, height, data}
   const dirtyCols = new Set()
   const snapQueue = new Map()
   let snapTimer, closed = false
   function enqueue (cx, cz, delay) {
     const dim = dimName()
-    snapQueue.set(ck(dim, cx, cz), { cx, cz, dim, ready: Date.now() + delay })
+    snapQueue.set(ck(dim, cx, cz), { cx, cz, dim, ready: Date.now() + delay, t: Date.now() })
     if (!snapTimer && !closed) snapTimer = setTimeout(drain, 250)
   }
   const ck = (dim, cx, cz) => `${dim}/${cx},${cz}`
@@ -66,7 +73,7 @@ function createWorld (bot, store, opts) {
       colIndex.add(ck(dim, +m[1], +m[2]))
     }
   } catch (e) {}
-  const known = store.get('znane', () => ({ cols: {} })) // klucz kolumny -> {seen, n:{nazwa:[[x,y,z]]}, trees:{gatunek:n}}
+  const known = SH.get('znane', () => ({ cols: {} })) // klucz kolumny -> {seen, n:{nazwa:[[x,y,z]]}, trees:{gatunek:n}}
 
   // 3.4: kompresja migawki w tle (wątek zlib, nie wątek bota) i szybszy poziom 1 – plik trochę większy, CPU kilka razy mniej
   function encode (seen, minY, height, data, done) {
@@ -150,7 +157,7 @@ function createWorld (bot, store, opts) {
   }
   // spis znanych kolumn rośnie z każdym odkrytym chunkiem – zapis całości na dysk najwyżej co 30 s, nie co 3 s
   let knownTimer = null
-  const markKnown = () => { if (!knownTimer) knownTimer = setTimeout(() => { knownTimer = null; store.mark('znane') }, 30000); knownTimer.unref?.() }
+  const markKnown = () => { if (!knownTimer) knownTimer = setTimeout(() => { knownTimer = null; SH.mark('znane') }, 30000); knownTimer.unref?.() }
   function trimCache () { while (colCache.size > 32) colCache.delete(colCache.keys().next().value) }
   function memColumn (dim, cx, cz) {
     const k = ck(dim, cx, cz)
@@ -205,6 +212,8 @@ function createWorld (bot, store, opts) {
         if (item.ready > now) continue
         snapQueue.delete(k)
         if (item.dim !== dimName()) continue
+        // 3.6: w międzyczasie zdjęcie zrobił inny bot z drużyny (wspólna pamięć) – drugi raz nie trzeba
+        const kc = known.cols[k]; if (kc && kc.seen >= item.t && colIndex.has(k)) continue
         const work = () => snapshot(item.cx, item.cz)
         if (store.prof) store.prof.measure('Migawki', work)
         else work()
@@ -328,7 +337,7 @@ function createWorld (bot, store, opts) {
   // ============================================================
   //  3. BUDOWLE, DRZWI, POKOJE
   // ============================================================
-  const B = store.get('budowle', () => ({ list: [] }))
+  const B = SH.get('budowle', () => ({ list: [] }))
   const inBox = (b, p, m) => p.x >= b.min[0] - m && p.x <= b.max[0] + m && p.y >= b.min[1] - m && p.y <= b.max[1] + m && p.z >= b.min[2] - m && p.z <= b.max[2] + m
   W.buildings = () => B.list
   // tylko budowle z zakazem wchodzenia (pathfinder pyta o to przy każdym kroku trasy – bez kopiowania pozycji)
@@ -342,13 +351,13 @@ function createWorld (bot, store, opts) {
   W.addBuilding = (spec) => {
     const b = Object.assign({ id: 'b' + Date.now().toString(36), name: 'budowla', owner: '?', made: '?', doors: [], t: Date.now() }, spec)
     const same = B.list.find(q => q.min.join() === b.min.join() && q.max.join() === b.max.join())
-    if (same) { Object.assign(same, spec); store.mark('budowle'); return same }
-    B.list.push(b); store.mark('budowle')
+    if (same) { Object.assign(same, spec); SH.mark('budowle'); return same }
+    B.list.push(b); SH.mark('budowle')
     U.emit('building', { id: b.id, name: b.name, owner: b.owner, min: b.min, max: b.max, doors: b.doors })
     return b
   }
-  W.updateBuilding = (id, patch) => { const b = W.building(id); if (b) { Object.assign(b, patch); store.mark('budowle') } return b }
-  W.removeBuilding = (id) => { const i = B.list.findIndex(b => b.id === id); if (i >= 0) { B.list.splice(i, 1); store.mark('budowle'); return true } return false }
+  W.updateBuilding = (id, patch) => { const b = W.building(id); if (b) { Object.assign(b, patch); SH.mark('budowle') } return b }
+  W.removeBuilding = (id) => { const i = B.list.findIndex(b => b.id === id); if (i >= 0) { B.list.splice(i, 1); SH.mark('budowle'); return true } return false }
 
   W.isDoor = (name) => DOOR_RE.test(name || '')
   W.isOpenableDoor = (name) => OPENABLE_DOOR_RE.test(name || '')
@@ -480,7 +489,7 @@ function createWorld (bot, store, opts) {
     rooms.sort((a, c) => a.floorY - c.floorY || c.area - a.area)
     rooms.forEach((r, i) => { r.name = 'pokój ' + (i + 1) + (r.items.bed ? ' (sypialnia)' : '') })
     b.rooms = rooms.map(r => ({ name: r.name, min: r.min, max: r.max, area: r.area, doors: r.doors, items: r.items }))
-    b.roomsT = Date.now(); store.mark('budowle')
+    b.roomsT = Date.now(); SH.mark('budowle')
     return { ok: true, rooms, stale }
   }
 
@@ -489,24 +498,32 @@ function createWorld (bot, store, opts) {
   // ============================================================
   const P = store.get('miejsca', () => ({ base: null, beds: { mine: null, owner: null }, named: {}, chests: {}, furnaces: {} }))
   P.beds = P.beds || { mine: null, owner: null }; P.named = P.named || {}; P.chests = P.chests || {}; P.furnaces = P.furnaces || {}
+  // 3.6: skrzynie, piece, nazwane miejsca, miasta i punkty – wspólne z głównym botem (baza i łóżko własne)
+  if (SH !== store) {
+    const SP = SH.get('miejsca', () => ({ base: null, beds: { mine: null, owner: null }, named: {}, chests: {}, furnaces: {} }))
+    // samodzielny bot („osobno”): skrzynie i piece własne – nie bierze rzeczy z cudzych
+    for (const f of opts.ownChests ? ['named', 'towns', 'dims'] : ['named', 'chests', 'furnaces', 'towns', 'dims']) { SP[f] = SP[f] || {}; P[f] = SP[f] }
+    SP.spots = SP.spots || P.spots || []; P.spots = SP.spots
+  }
   // 3.4.1 (#49): baza, łóżka i miejsca pamiętają wymiar – w Netherze/Endzie nie ma bazy ani łóżka z Overworldu
   // (wcześniej bot kasował łóżko, bo pod tymi współrzędnymi w Netherze go nie było, i szedł do „bazy” w Netherze).
   // Stare wpisy bez wymiaru: baza i łóżka = Overworld, nazwane miejsca = każdy wymiar (jak dotąd).
   P.dims = P.dims || {}
+  const markP = () => { store.mark('miejsca'); if (SH !== store) SH.mark('miejsca') }
   const here = (k, def) => { const d = P.dims[k] || def; return !d || d === W.dim() }
   const tag = (k, pos) => { if (pos) P.dims[k] = W.dim(); else delete P.dims[k] }
   W.places = () => P
   W.base = () => P.base && here('base', 'overworld') ? U.v(P.base) : null
-  W.setBase = (pos, why) => { P.base = U.arr(pos); tag('base', pos); P.baseWhy = why || ''; store.mark('miejsca'); U.emit('base_set', { pos: P.base, why }) }
+  W.setBase = (pos, why) => { P.base = U.arr(pos); tag('base', pos); P.baseWhy = why || ''; markP(); U.emit('base_set', { pos: P.base, why }) }
   W.bed = (who) => { const k = who === 'owner' ? 'owner' : 'mine'; return P.beds[k] && here('bed:' + k, 'overworld') ? U.v(P.beds[k]) : null }
   W.isOwnerBed = (pos) => !!(P.beds.owner && here('bed:owner', 'overworld') && U.d3(P.beds.owner, U.arr(pos)) < 2.5)
   W.setBed = (who, pos) => {
     const k = who === 'owner' ? 'owner' : 'mine'
     P.beds[k] = pos ? U.arr(pos) : null; tag('bed:' + k, pos)
     if (k === 'owner' && pos && P.beds.mine && U.d3(P.beds.mine, P.beds.owner) < 2.5) P.beds.mine = null
-    store.mark('miejsca')
+    markP()
   }
-  W.setPlace = (name, pos) => { const k = String(name).toLowerCase(); P.named[k] = U.arr(pos); tag('p:' + k, pos); store.mark('miejsca') }
+  W.setPlace = (name, pos) => { const k = String(name).toLowerCase(); P.named[k] = U.arr(pos); tag('p:' + k, pos); markP() }
 
   // ---------- STREFY: miasta / wsie (rogi A–D od właściciela) ----------
   // Strefa = wielokąt z rogów (A→B→C→D); 2 rogi = prostokąt. W strefie i przy domach okolica ma zostać ładna:
@@ -515,10 +532,10 @@ function createWorld (bot, store, opts) {
   W.towns = () => Object.entries(P.towns).map(([name, t]) => ({ name, corners: t.corners, kind: t.kind || 'miasto' }))
   W.setTownCorner = (name, corner, pos, kind) => {
     const k = String(name).trim().toLowerCase(); const t = P.towns[k] = P.towns[k] || { corners: {}, kind: kind || 'miasto', t: Date.now() }
-    t.corners[String(corner).toUpperCase()] = U.arr(U.v(pos).floored()); if (kind) t.kind = kind; store.mark('miejsca')
+    t.corners[String(corner).toUpperCase()] = U.arr(U.v(pos).floored()); if (kind) t.kind = kind; markP()
     return Object.keys(t.corners).sort()
   }
-  W.removeTown = (name) => { const k = String(name).trim().toLowerCase(); const had = !!P.towns[k]; delete P.towns[k]; store.mark('miejsca'); return had }
+  W.removeTown = (name) => { const k = String(name).trim().toLowerCase(); const had = !!P.towns[k]; delete P.towns[k]; markP(); return had }
   const polyOf = (t) => {
     const c = ['A', 'B', 'C', 'D'].map(k => t.corners[k]).filter(Boolean)
     if (c.length === 2) { const [a, b] = c; return [[a[0], a[2]], [b[0], a[2]], [b[0], b[2]], [a[0], b[2]]] }
@@ -545,7 +562,7 @@ function createWorld (bot, store, opts) {
     const old = P.spots.find(x => stem(x.label) === s && U.v(x.pos).distanceTo(p) < 12)
     if (old) { old.pos = U.arr(p); old.town = t; old.t = Date.now() } else P.spots.push({ label: String(label).trim(), pos: U.arr(p), town: t, t: Date.now() })
     const b = W.buildingAt(p, 2); if (b && (b.made === 'wykryta' || /^budowla przy|^dom w wiosce/.test(b.name))) W.updateBuilding(b.id, { name: String(label).trim(), owner: /^dom (\S+)$/i.test(label) ? label.split(/\s+/)[1] : b.owner })
-    store.mark('miejsca')
+    markP()
     return { label: String(label).trim(), town: t }
   }
   W.spots = () => P.spots
@@ -573,8 +590,8 @@ function createWorld (bot, store, opts) {
     for (const [k, v] of Object.entries(P.named)) if (here('p:' + k) && k.slice(0, Math.max(4, k.length - 2)) === s.slice(0, Math.max(4, k.length - 2))) return { name: k, pos: v }
     return null
   }
-  W.forgetPlace = (name) => { const p = W.place(name); if (p) { delete P.named[p.name]; delete P.dims['p:' + p.name]; store.mark('miejsca') } return !!p }
-  W.setChest = (pos, items) => { P.chests[U.key(pos)] = { items, seen: Date.now() }; store.mark('miejsca') }
+  W.forgetPlace = (name) => { const p = W.place(name); if (p) { delete P.named[p.name]; delete P.dims['p:' + p.name]; markP() } return !!p }
+  W.setChest = (pos, items) => { P.chests[U.key(pos)] = { items, seen: Date.now() }; markP() }
   W.chests = () => P.chests
   /** Gdzie leży przedmiot (wg zapamiętanych zawartości skrzyń). */
   W.findInChests = (re) => {
@@ -583,7 +600,7 @@ function createWorld (bot, store, opts) {
     for (const [k, c] of Object.entries(P.chests)) for (const [it, n] of Object.entries(c.items || {})) if (r.test(it)) out.push({ chest: k.split(',').map(Number), item: it, count: n, seen: c.seen })
     return out
   }
-  W.setFurnace = (pos, info) => { if (info) P.furnaces[U.key(pos)] = Object.assign({ seen: Date.now() }, info); else delete P.furnaces[U.key(pos)]; store.mark('miejsca') }
+  W.setFurnace = (pos, info) => { if (info) P.furnaces[U.key(pos)] = Object.assign({ seen: Date.now() }, info); else delete P.furnaces[U.key(pos)]; markP() }
 
   // ============================================================
   //  5. ZNANE BLOKI w całym widzianym świecie
@@ -669,7 +686,7 @@ function createWorld (bot, store, opts) {
   // ============================================================
   //  6. SZLAKI + OKRUSZKI
   // ============================================================
-  const T = store.get('szlaki', () => ({ list: [] }))
+  const T = SH.get('szlaki', () => ({ list: [] }))
   let rec = null // nagrywana trasa
   let crumbs = [] // pozycje od ostatniego miejsca pod gołym niebem
   W.openSky = (pos) => {
@@ -688,10 +705,10 @@ function createWorld (bot, store, opts) {
     const a = r.pts[0], b = r.pts[r.pts.length - 1]
     if (U.d3(a, b) < 20) return null
     const sim = T.list.find(t => (U.d3(t.pts[0], a) < 6 && U.d3(t.pts[t.pts.length - 1], b) < 6) || (U.d3(t.pts[0], b) < 6 && U.d3(t.pts[t.pts.length - 1], a) < 6))
-    if (sim) { sim.uses++; sim.t = Date.now(); if (r.pts.length < sim.pts.length * 0.85) sim.pts = r.pts; store.mark('szlaki'); return sim }
+    if (sim) { sim.uses++; sim.t = Date.now(); if (r.pts.length < sim.pts.length * 0.85) sim.pts = r.pts; SH.mark('szlaki'); return sim }
     const tr = { id: 's' + Date.now().toString(36), pts: r.pts, uses: 1, t: Date.now() }
     T.list.push(tr); if (T.list.length > 200) T.list.sort((x, y) => y.uses - x.uses).splice(200)
-    store.mark('szlaki'); return tr
+    SH.mark('szlaki'); return tr
   }
   /** Szlak z okolicy `from` do okolicy `to` (w dowolnym kierunku), jako lista punktów od from do to. */
   W.findTrail = (from, to) => {
@@ -768,7 +785,9 @@ function createWorld (bot, store, opts) {
   }
 
   W.stop = () => {
-    closed = true; if (knownTimer) { clearTimeout(knownTimer); knownTimer = null; store.mark('znane') } clearTimeout(snapTimer); clearInterval(dirtyTimer); snapQueue.clear(); clearInterval(trailTimer)
+    closed = true; if (knownTimer) { clearTimeout(knownTimer); knownTimer = null; SH.mark('znane') }
+    if (--sharedCols.users <= 0) SHARED_COLS.delete(CDIR)
+    clearTimeout(snapTimer); clearInterval(dirtyTimer); snapQueue.clear(); clearInterval(trailTimer)
     blockListeners.clear()
     bot.removeListener('chunkColumnLoad', onColLoad); bot.removeListener('blockUpdate', onBlockUpdate); bot.removeListener('entitySwingArm', onSwing)
     CH.ownerPlaced = [...ownerPlaced].slice(-20000); store.mark('zmiany')

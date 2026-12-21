@@ -4,10 +4,38 @@
 #   duza          → np. 2.5.2 → 3.0.0   (nowe jądro)
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
-rodzaj: poprawka
-wersja: 3.5.2
+rodzaj: aktualizacja
+wersja: 3.6.0
 
-# Co nowego – Craftmate 3.5.2 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.6.0 „multibot test 1” (kanał jasdeverp, autor: Jaś)
+- Pomocnicy na żądanie: w Drużynie botów wybierz „Na żądanie”. Taki bot nie siedzi w grze. Gdy główny dostaje dużą
+  pracę (np. „zbierz 64 drewna”, „zdobądź 32 żelaza”, budowa domu), wchodzi tylu pomocników, ilu ma sens (do 10).
+  Każdy robi swoją część, oddaje ją i po minucie bez pracy wychodzi. Nowy nie wchodzi, gdy aplikacja jest obciążona
+- Nowe polecenie: „zdobądź / wykop / nazbieraj [ile] [czego]” – kamień, węgiel, żelazo, miedź, złoto, diamenty,
+  piasek, ziemia, żwir, glina, lapis, redstone, kwarc…
+- Jedno AI dla całej drużyny: przy każdym bocie wybierasz „Wspólne AI” albo „Bez AI”. Wspólne AI myśli o jednej
+  sprawie naraz (pytanie gracza najpierw), widzi całą drużynę i może dać pracę innemu botowi. Claude z aplikacji
+  dostaje zdarzenia wszystkich botów ze wspólnym AI (cb.py bot … --bot NICK)
+- Samodzielne boty („Osobno”) grają same, także bez AI: narzędzia, łóżko, własny dom (z dala od cudzych), kamień,
+  żelazo, diamenty. Krótko mówią o postępach („Mam swój dom.”), najwyżej raz na 3 minuty. Biorą tylko ze swoich
+  skrzyń. Do wyboru: „Trzyma się gracza” albo „Chodzi swobodnie”
+- Lżej przy kilku botach: boty w tym samym miejscu dzielą jeden teren (chunk wczytany raz) i wiedzę o świecie
+  (skrzynie, budowle, szlaki); pomocnik widzi 6 chunków; dwa boty nie kopią tej samej rudy. Z 4 botami w jednym
+  miejscu: CPU ok. 42% → 36%, zacięcia (p99) 22 → 13 ms, pamięć 308 → 270 MB
+- Drużyna w jednym wątku: do 11 botów (główny + 10); rój Piotrka (osobne wątki) dalej do 20
+- Poprawki z próby na serwerze: „zbierz 48 drewna” (liczba przed słowem) działa jako polecenie (#93); pomocnik po
+  wejściu do gry bierze swoją część pracy i przychodzi do Ciebie (#94); nieudane oddanie rzeczy ponawia i nie wychodzi
+  z nimi z gry (#95); „zdobądź żelazo” kopie rudę zamiast kręcić się w kółko przy przepisie z bloku (#96)
+
+# Z głównej wersji (main 3.6.0–3.6.9, autor: Piotrek)
+- Rój: do 20 botów, każdy w osobnym wątku, wchodzą po kolei; „Dodaj tyle botów”
+- Skin AI (robot Craftmate) dla bota z kontem Microsoft albo Twój plik .png
+- Regulamin i polityka prywatności w aplikacji (zgoda przy pierwszym uruchomieniu), udostępnianie danych o błędach
+  tylko po włączeniu
+- Aktualizacje instalują się przy następnym uruchomieniu; kanały „Stabilna” i „Nightly”; spokojniejszy wygląd
+- „zrób kopalnię”, „dawaj drewno” znowu są poleceniami, a nie „tak”
+
+# Wcześniej – Craftmate 3.5.2 (kanał jasdeverp, autor: Jaś)
 - Pomocnicy z drużyny („razem”) po wejściu do gry najpierw przychodzą do Ciebie, a gdy żaden bot Cię nie widzi –
   do głównego bota. Potem trzymają się blisko, zamiast pracować setki bloków dalej (mniej obciąża to grę)
 - Nawyki (łóżko, drewno na zapas, powrót do bazy) i komunikaty na czacie („Dzień 6, a nie mamy…”, „+5 kłód”)

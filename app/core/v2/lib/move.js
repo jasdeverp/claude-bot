@@ -45,6 +45,22 @@ function createMove (bot, world, sharedTick) {
     if (col.minY != null && (y < col.minY || y >= col.minY + col.worldHeight)) return 0 // poza światem = powietrze (tak samo jak w bibliotece)
     return col.getBlockStateId({ x: x & 15, y, z: z & 15 })
   }
+  // 3.6: czy w sekcji 16×16×16 z tym blokiem może być lawa – po palecie sekcji (zapamiętane dla danej palety)
+  const lavaPal = new WeakMap()
+  const lavaInSection = (x, y, z) => {
+    if (!lavaStates) return false
+    const col = bot.world.getColumn?.(Math.floor(x / 16), Math.floor(z / 16))
+    if (!col || !col.sections || col.minY == null) return true
+    const sec = col.sections[(y - col.minY) >> 4]; const d = sec && sec.data
+    if (!d) return false
+    if (d.value !== undefined && !d.palette) return lavaStates.has(d.value) // jeden rodzaj bloku w całej sekcji
+    if (!d.palette) return true // paleta pełna (bardzo różnorodna sekcja) – sprawdzamy dokładnie
+    const c = lavaPal.get(d)
+    if (c && c.n === d.palette.length) return c.has
+    let has = false; for (const v of d.palette) if (lavaStates.has(v)) { has = true; break }
+    lavaPal.set(d, { n: d.palette.length, has })
+    return has
+  }
   // klucz pola dla istot: x i z względem bota (±2048), y świata (±2048) – mieści się w zwykłej liczbie
   const entKey = (x, y, z) => (x < -2048 || x >= 2048 || z < -2048 || z >= 2048 || y < -2048 || y >= 2048) ? null : ((x + 2048) * 4096 + (z + 2048)) * 4096 + (y + 2048)
   const noBlock = (dy) => ({ replaceable: false, canFall: false, safe: false, physical: false, liquid: false, climbable: false, height: dy, openable: false })
@@ -146,6 +162,10 @@ function createMove (bot, world, sharedTick) {
     if (lavaStates) m.exclusionAreasStep.push((b) => {
       if (!b || !b.position) return 0
       const { x, y, z } = b.position
+      // 3.6 (wydajność, wiele botów): w środku chunka, gdy w sekcjach na wysokości stóp i głowy w ogóle nie ma lawy
+      // (sama paleta sekcji, bez czytania bloków), od razu 0 – to był ~10% czasu pracy przy 4 botach
+      const lx = x & 15, lz = z & 15
+      if (lx > 0 && lx < 15 && lz > 0 && lz < 15 && !lavaInSection(x, y, z) && !lavaInSection(x, y + 1, z)) return 0
       for (const [dx, dz] of SIDES) for (let dy = 0; dy <= 1; dy++) if (lavaStates.has(stateAt(x + dx, y + dy, z + dz))) return 25
       return 0
     })
@@ -186,7 +206,14 @@ function createMove (bot, world, sharedTick) {
   // ---------- pływanie: sprint w wodzie, bezczynnie utrzymuj się na powierzchni ----------
   // 3.5.1: kilka botów w jednej aplikacji dzieli 15 ms szukania drogi na tick (najmniej 5 ms na bota) – inaczej
   // 4 boty liczące trasę naraz zajmowały do 60 ms z każdych 50 ms i spóźniały odpowiedzi do serwera (ping)
-  const pathBudget = () => { const n = KU.local.size; return n > 1 ? Math.max(5, Math.round(15 / n)) : 15 }
+  // 3.6: dzielą się tylko te, które właśnie idą (mają cel trasy), i razem najwyżej ~20 ms (min. 2 ms na bota) –
+  // przy 11 botach stare „min. 5 ms” dawało 55 ms, czyli więcej niż cały tick gry (50 ms)
+  const pathBudget = () => {
+    if (KU.local.size <= 1) return 15
+    if (bot.pathfinder.goal) KU.pathing.add(bot.username); else KU.pathing.delete(bot.username)
+    const n = KU.pathing.size
+    return n <= 1 ? 15 : Math.max(2, Math.floor(20 / n))
+  }
   const onTick = (headName) => {
     const budget = pathBudget(); if (bot.pathfinder.tickTimeout !== budget) bot.pathfinder.tickTimeout = budget
     const e = bot.entity; if (!e) return
@@ -698,7 +725,7 @@ function createMove (bot, world, sharedTick) {
   }
 
   M.stop = () => { try { bot.pathfinder.setGoal(null) } catch (e) {} bot.clearControlStates() }
-  M.dispose = () => { clearTimeout(afterOpen); clearInterval(doorTimer); forgetDoors?.(); bot.off('chunkColumnLoad', invalidateDoors); bot.off('chunkColumnLoad', dropCol); bot.off('chunkColumnUnload', dropCol); bot.removeListener('physicsTick', onTick) }
+  M.dispose = () => { KU.pathing.delete(bot.username); clearTimeout(afterOpen); clearInterval(doorTimer); forgetDoors?.(); bot.off('chunkColumnLoad', invalidateDoors); bot.off('chunkColumnLoad', dropCol); bot.off('chunkColumnUnload', dropCol); bot.removeListener('physicsTick', onTick) }
   M.goals = goals
   return M
 }

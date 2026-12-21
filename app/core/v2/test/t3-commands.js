@@ -12,7 +12,7 @@ const ctx = { bot, chat: { say: (s) => said.push(s) }, flags: {},
   isNight: () => false, combat: { pickTarget: () => ({ id: 5, name: 'zombie' }) } }
 const C = createCommands(ctx)
 const cases = [
-  ['chodź', 'follow'], ['czekaj tu', 'wait'], ['stop', null], ['zbierz drewno 32 ze świerku', 'collect'], ['zetnij drzewa', 'collect'],
+  ['chodź', 'follow'], ['czekaj tu', 'wait'], ['stop', null], ['zbierz drewno 32 ze świerku', 'collect'], ['zetnij drzewa', 'collect'], ['zbierz 48 drewna', 'collect'], ['kop mi 5 diamentów', 'gather'],
   ['wracaj do bazy', 'goto'], ['idź do kopalni', 'goto'], ['zrób kopalnię', 'stairs'], ['kop schody w dół 20', 'stairs'], ['zejdź do jaskini', 'stairs'],
   ['zniszcz mój dom', 'demolish'], ['zaatakuj', 'prim'], ['zaatakuj mnie', 'prim'], ['usuń bloki robocze', 'cleanup'], ['co robisz', null], ['przyjdź', 'come']
 ]
