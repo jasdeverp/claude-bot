@@ -155,15 +155,7 @@ J.teamGoal = {
       }
       if (missing - raw <= 0) { brain.step('czekam, aż piec skończy'); await U.wait(sig, 2000); continue }
       if (ctx.magazyn.count('raw_iron') || ctx.magazyn.count('iron_ingot')) { const n = await ctx.magazyn.fetch(sig, 'iron_ingot', missing, job); const k = n < missing ? await ctx.magazyn.fetch(sig, 'raw_iron', missing - n, job) : 0; if (n + k) continue }
-      // z drużyną: swoją część żelaza kopie też główny (wcześniej stał i czekał), dopiero potem czeka na resztę
-      if (job.args.helpers > 0) {
-        if (cp.own == null) cp.own = Math.ceil(ironOf(job.args.goal) / (job.args.helpers + 1))
-        if (cp.own > 0 && fails < 2) {
-          const k = Math.min(4, cp.own, missing - raw); const r = await act.obtain(sig, { item: 'raw_iron', count: raw + k }, job)
-          const got = Math.max(0, act.count('raw_iron') - raw); cp.own -= got; if (!r.ok && !got && ++fails >= 2) { cp.own = 0; fails = 0 }
-          continue
-        }
-      }
+      // główny nie schodzi pod ziemię: pomocnicy muszą go znaleźć, żeby oddać żelazo (na próbie gonili go 80 bloków w dół)
       if (job.args.helpers > 0 && Date.now() - cp.t < 1500000) { brain.step(`czekam na żelazo od drużyny (${ingots + raw + (need - ingots - missing)}/${need})`); await U.wait(sig, 2000); continue }
       // sam albo drużyna już skończyła, a dalej brakuje
       const r = await act.obtain(sig, { item: 'raw_iron', count: raw + Math.min(6, missing - raw) }, job)

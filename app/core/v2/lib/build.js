@@ -277,21 +277,30 @@ async function askMate (ctx, sig, mate, need) {
   const { bot, act, move, brain } = ctx; const me = bot.username
   brain.step('biorę materiały od ' + mate)
   const had = Object.fromEntries(Object.keys(need).map(it => [it, act.count(it)]))
-  KU.want(me, mate, need, 40000)
+  KU.want(me, mate, need, 40000); const turn = 'odbior:' + mate.toLowerCase()
   try {
-    const t0 = Date.now()
+    let t0 = Date.now(); const start = t0; let gone = 0
     while (Date.now() - t0 < 30000) {
       U.check(sig)
       const e = bot.players[mate] && bot.players[mate].entity
       const at = e ? e.position : KU.leaderPos()
       if (!at) break
+      // kolejka: gdy główny oddaje komuś przede mną, czekam z boku – stojąc obok, podnosilibyśmy sobie nawzajem rzeczy
+      // (jeden miał same kłody, drugi same deski i szedł do lasu)
+      const q = KU.wantsFor(mate); const first = q.length ? q[0].from.toLowerCase() : null
+      if (((first && first !== me.toLowerCase()) || KU.claimedByOther(turn, me)) && Date.now() - start < 60000) {
+        t0 = Date.now(); KU.want(me, mate, need, 40000)
+        if (at.distanceTo(bot.entity.position) < 6) { const d = bot.entity.position.minus(at); const l = Math.hypot(d.x, d.z) || 1; await move.goto(sig, [Math.floor(at.x + (d.x / l || 1) * 8), Math.floor(at.y), Math.floor(at.z + d.z / l * 8)], 2, { noCrumbs: true, maxMs: 6000 }).catch(err => { U.check(sig); return err }) }
+        await U.wait(sig, 500); continue
+      }
+      KU.claim(turn, me, 8000) // moja kolej, aż podniosę wszystko z ziemi
       if (at.distanceTo(bot.entity.position) > 3) { await move.goto(sig, U.arr(at), 2, { noCrumbs: true, maxMs: 15000 }).catch(err => { U.check(sig); return err }) }
       await act.pickup(sig, { radius: 5, maxMs: 3000, near: U.arr(bot.entity.position), accept: (i) => !!need[i.name] })
       if (Object.keys(need).every(it => act.count(it) - had[it] >= need[it])) break
-      if (!KU.wants.has(mate.toLowerCase() + '|' + me.toLowerCase()) && Date.now() - t0 > 4000) break // oddał, co miał
+      if (!KU.wants.has(mate.toLowerCase() + '|' + me.toLowerCase())) { if (!gone) gone = Date.now(); else if (Date.now() - gone > 3000) break } // oddał, co miał (3 s na podniesienie)
       await U.wait(sig, 400)
     }
-  } finally { KU.unwant(me, mate) }
+  } finally { KU.unwant(me, mate); KU.release(turn, me) }
   const got = Object.keys(need).filter(it => act.count(it) > had[it]).map(it => (act.count(it) - had[it]) + '× ' + it)
   U.log(got.length ? 'Dostałem od ' + mate + ': ' + got.join(', ') + '.' : mate + ' nic mi nie dał – zbieram sam.')
 }
@@ -301,14 +310,18 @@ async function handOver (ctx, sig, left) {
   for (const w of KU.wantsFor(bot.username)) {
     const e = bot.players[w.from] && bot.players[w.from].entity
     if (!e || e.position.distanceTo(bot.entity.position) > 5) continue
-    KU.unwant(w.from, w.to)
-    for (const [it, n] of Object.entries(w.items)) {
+    try { for (const [it, n] of Object.entries(w.items)) {
       U.check(sig)
-      const have = act.count(it); if (!have) continue
       const own = Math.max(0, left(it) - n) // moja część domu
+      // desek za mało, a w plecaku leżą kłody ponad to, czego wymaga dom → najpierw deski z nadwyżki
+      if (/_planks$/.test(it)) {
+        const log = logName(woodOf(it)); const spare = act.count(log) - left(log); const short = n + own - act.count(it)
+        if (short > 0 && spare > 0) await act.craft(sig, { item: it, count: Math.min(spare * 4, Math.ceil(short / 4) * 4) }).catch(err => { U.check(sig); return err })
+      }
+      const have = act.count(it); if (!have) continue
       const k = Math.min(n, Math.max(have - own, Math.floor(have * n / Math.max(1, left(it))))) // za mało na wszystko → po równo
       if (k > 0) await act.drop(sig, { item: it, count: k, toEntity: e })
-    }
+    } } finally { KU.unwant(w.from, w.to) } // prośba znika dopiero PO oddaniu – inaczej pomocnik uznaje, że nic nie dostanie, i idzie do lasu
   }
 }
 function createBuildJob () {

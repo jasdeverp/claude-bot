@@ -33,6 +33,7 @@ function createCombat (bot, ctx) {
 
   /** Wybór celu: creeper blisko > moby blisko gracza > najbliższy wróg. */
   C.MAX_CHASE = 24
+  C.skip = new Map(); C.chase = null // wróg, do którego nie da się dojść → do kiedy go pomijam
   C.pickTarget = (owner, radius) => {
     let best = null, bestScore = 1e9
     // 3.7: strażnik patrzy szerzej i osłania też rannych z drużyny; cała drużyna bije najpierw wspólny cel
@@ -51,6 +52,7 @@ function createCombat (bot, ctx) {
       if (d > radius && dOwner > radius) continue
       if (d > C.MAX_CHASE) continue // 3.4.1 (#48): walka i tak kończy się dalej niż 24 bloki – taki cel tylko co sekundę przerywał pracę
       if (Math.abs(e.position.y - me.y) > 6) continue // nie gonić w górę/dół po jaskiniach
+      if ((C.skip.get(e.id) || 0) > Date.now() && d > 3.5 && dOwner > 3.5) continue // nie da się do niego dojść
       let score = Math.min(d, dOwner + 2)
       if (e.name === 'creeper' && d < 6) score -= 8
       if (dOwner < 5) score -= 4
@@ -63,6 +65,14 @@ function createCombat (bot, ctx) {
         if (e.health != null && e.health <= 6) score -= 2 // dobij słabego
       }
       if (score < bestScore) { bestScore = score; best = e }
+    }
+    // 3.7: strażnik minutę stał na urwisku nad zombie, do których nie mógł zejść. Ten sam wróg przez 12 s ani razu
+    // w zasięgu ciosu → 20 s przerwy (chyba że podejdzie do mnie albo do gracza). Łucznicy ranią z daleka – bez przerwy.
+    const now = Date.now(); const w = C.chase
+    if (best && !K.RANGED.has(best.name)) {
+      const hp = best.health; const close = best.position.distanceTo(me) <= 3.5
+      if (!w || w.id !== best.id || now - w.t > 3000 || close || w.hp !== hp) C.chase = { id: best.id, t0: now, t: now, hp }
+      else { w.t = now; if (now - w.t0 > 12000) { C.skip.set(best.id, now + 20000); if (C.skip.size > 50) C.skip.clear(); C.chase = null; return C.pickTarget(owner, radius) } }
     }
     return best
   }

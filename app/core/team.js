@@ -314,11 +314,11 @@ function createTeam ({ S, main, makeRunner, send, mainExtra = MAIN_EXTRA, stagge
     }
     // 3.7 wspólny cel: jeden po węgiel do pieca, reszta po żelazo; wszystko do głównego, on przetapia i robi
     if (ev.kind === 'teamGoal' && GOALS[a.goal]) {
-      // żelazo po równo między pomocników i głównego; ostatni pomocnik najpierw przynosi węgiel do pieca
+      // żelazo po równo między pomocników (główny czeka na nie przy piecu); ostatni najpierw przynosi węgiel
       const iron = ironOf(a.goal); const coal = { item: 'coal', count: 4, what: 'węgiel' }
       const job = (args) => ({ kind: 'gather', args, deliver: { item: args.item, what: args.what, to: mainNick() } })
       return { want: iron > 12 ? 4 : 2, count: null, goal: true, make: (i, n) => {
-        const ore = job({ item: 'raw_iron', count: Math.ceil(iron / (n + 1)), what: 'żelazo' })
+        const ore = job({ item: 'raw_iron', count: Math.ceil(iron / n), what: 'żelazo' })
         return i === n - 1 ? [job(coal), ore] : ore
       } }
     }

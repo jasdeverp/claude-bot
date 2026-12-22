@@ -125,7 +125,7 @@ function kit (opt = {}) {
     U.emit('job_added', { id: 9, kind: 'teamGoal', by: 'bot-local', for: 'Piotrek', args: { goal: 'zbroja' } })
     const parts = all().flatMap(m => m.raw.jobs); const iron = parts.filter(j => j.args.item === 'raw_iron')
     assert.deepStrictEqual(parts.map(j => j.args.item).sort(), ['coal', 'raw_iron', 'raw_iron', 'raw_iron'], 'każdy kopie żelazo, jeden najpierw przynosi węgiel')
-    assert.deepStrictEqual(iron.map(j => j.args.count), [6, 6, 6], 'po równo – resztę kopie główny'); assert.strictEqual(parts.findIndex(j => j.args.item === 'coal') < parts.length - 1, true)
+    assert.deepStrictEqual(iron.map(j => j.args.count), [8, 8, 8], 'po równo'); assert.strictEqual(parts.findIndex(j => j.args.item === 'coal') < parts.length - 1, true)
     assert([...team.member('Gornik').jobs.values()][0].deliver.to === 'Claude'); assert.strictEqual(main.jobs[0].args.helpers, 3)
     for (const j of R('Zwykly').jobs) j.done = true; team.member('Zwykly').gaveT = 0; team.tick(); assert.strictEqual(main.jobs[0].args.helpers, 2); reset(); team.tick()
   })

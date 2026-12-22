@@ -67,6 +67,17 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     assert.strictEqual(c.combat.pickTarget(null, 12), sk)
     delete bot.entities[901]; delete bot.entities[902]
   })
+  await T('3.7: wróg, do którego nie da się dojść – po 12 s przerwa na 20 s; gdy podejdzie do gracza, znowu cel', () => {
+    bot.entity.position = new Vec3(0.5, 64, 0.5); const z = zombie(905, 9, 0); z.health = 20
+    const now = Date.now; let t = now(); Date.now = () => t; const pick = (o) => c.combat.pickTarget(o || null, 12)
+    try {
+      c.combat.chase = null; c.combat.skip.clear()
+      for (let i = 0; i < 12; i++) { assert.strictEqual(pick(), z, 'sekunda ' + i); t += 1000 }
+      t += 1000; assert.strictEqual(pick(), null, 'po 12 s bez zbliżenia – dość')
+      assert.strictEqual(pick({ position: new Vec3(8.5, 64, 2) }), z, 'przy graczu bronię zawsze')
+      t += 21000; assert.strictEqual(pick(), z, 'po przerwie próbuje znowu'); z.health = 12; t += 1000; for (let i = 0; i < 10; i++) { assert.strictEqual(pick(), z, 'trafiam go – walczę dalej'); z.health -= 1; t += 2000 }
+    } finally { Date.now = now; delete bot.entities[905]; c.combat.skip.clear(); c.combat.chase = null }
+  })
   await T('nowe PvP: creeper z daleka – łuk (bierze łuk, naciąga, strzela z wyprzedzeniem), nie podchodzi', async () => {
     inv.clear(); give('bow', 1); give('arrow', 16); give('iron_sword', 1)
     let active = 0; let released = 0

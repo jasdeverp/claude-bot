@@ -44,6 +44,23 @@ const drop = (id, p) => { const e = { id, name: 'item', type: 'object', position
     for (const p of [deep, top]) bot.setBlock(p, 'iron_ore'); for (let y = 53; y < 63; y++) bot.setBlock(new Vec3(0, y, 0), 'stone')
     try { assert.deepStrictEqual(c.act.byEffort([deep, top]).map(String), [String(top), String(deep)]); assert.deepStrictEqual(c.act.byEffort([far, near]).map(String), [String(near), String(far)]) } finally { bot.setBlock(top, 'air') }
   })
+  await T('3.7: surowe żelazo, węgiel, diamenty – prosto z rudy, nie przez szukanie bloku surowca; blok z plecaka rozkłada', async () => {
+    const craft0 = c.act.craft; const dig0 = c.act.dig; const items0 = bot._items; const made = []; const dug = []; const ra = bot.recipesAll; bot.recipesAll = () => [{}] // przepis istnieje (9 z bloku)
+    bot.entity.position = new Vec3(0.5, 64, 0.5); bot.setBlock(new Vec3(3, 64, 3), 'iron_ore'); bot.setBlock(new Vec3(-5, 64, 3), 'raw_iron_block')
+    c.act.craft = async (s, a) => { made.push(a.item); return { ok: false, why: 'test' } }
+    c.act.dig = async (s, a) => { dug.push(bot.blockAt(new Vec3(...a.pos)).name); return { ok: false, why: 'test', needTool: ['x'] } }
+    try {
+      const r1 = await c.act.obtain(U.signal(), { item: 'raw_iron', count: 2 }, job()); assert.deepStrictEqual(made, [], JSON.stringify(r1)); assert.strictEqual(dug.length, 1, JSON.stringify(r1)); assert.deepStrictEqual(dug, ['iron_ore'])
+      const bl = bot.registry.itemsByName.raw_iron_block; bot._items = items0.concat([{ name: 'raw_iron_block', count: 1, type: bl.id, slot: 37, stackSize: 64 }])
+      await c.act.obtain(U.signal(), { item: 'raw_iron', count: 2 }, job()); assert.deepStrictEqual(made, ['raw_iron'])
+    } finally { c.act.craft = craft0; c.act.dig = dig0; bot._items = items0; bot.recipesAll = ra; bot.setBlock(new Vec3(3, 64, 3), 'air'); bot.setBlock(new Vec3(-5, 64, 3), 'air') }
+  })
+  await T('3.7: piec obok stołu – gdy pierwsze miejsce (na stole) się nie nadaje, próbuje następnego zamiast porzucać pracę', async () => {
+    const place0 = c.act.place; const items0 = bot._items; const tried = []; const fu = bot.registry.itemsByName.furnace
+    bot._items = items0.concat([{ name: 'furnace', count: 1, type: fu.id, slot: 38, stackSize: 64 }]); bot.entity.position = new Vec3(0.5, 64, 0.5)
+    c.act.place = async (s, a) => { tried.push(a.pos.join(' ')); return tried.length < 3 ? { ok: false, why: 'nie ma się czego zaczepić' } : { ok: true } }
+    try { const r = await c.act.placeNear(U.signal(), 'furnace', 'piec', job()); assert(r.ok); assert.strictEqual(new Set(tried).size, 3, tried.join(' | ')); assert.strictEqual(U.arr(r.spot).join(' '), tried[2]) } finally { c.act.place = place0; bot._items = items0 }
+  })
   await T('#83: bez zgody (dig: false) – nie kopie po przedmiot, jak dotąd', async () => {
     c.act.unreach.clear(); bot.entity.position = new Vec3(0.5, 64, 0.5)
     drop(701, new Vec3(3.5, 64.2, 3.5))
