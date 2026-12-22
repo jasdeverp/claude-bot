@@ -449,7 +449,7 @@ function createMove (bot, world, sharedTick) {
     let way = false; const seen = (r) => { if (r.path.length || r.status !== 'partial') way = true }; bot.on?.('path_update', seen)
     const watch = setInterval(() => {
       if (sig && sig.aborted) { why = 'abort'; bot.pathfinder.setGoal(null); return }
-      if (!way && !why && Date.now() - t0 > (o.thinkMs || 6000) && bot.entity.position.distanceTo(last) <= 0.4) { why = 'nie wymyśliłem drogi na czas'; bot.pathfinder.setGoal(null); return }
+      if (!way && !why && Date.now() - t0 > (o.thinkMs || 10500) && bot.entity.position.distanceTo(last) <= 0.4) { why = 'nie wymyśliłem drogi na czas'; bot.pathfinder.setGoal(null); return }
       const p = bot.entity.position
       if (p.distanceTo(last) > 0.4) { last = p.clone(); lastMove = Date.now() } else if (Date.now() - lastMove > (o.stuckMs || 9000)) {
         why = 'utknąłem'; bot.pathfinder.setGoal(null)

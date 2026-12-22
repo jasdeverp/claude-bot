@@ -21,6 +21,11 @@ wersja: 3.7.0
 - Panel drużyny: mapka z botami, praca i życie każdego, zawartość magazynu, przyciski „do mnie”, „stop” i zadanie
 - „daj mi 4 deski” (patyki, pochodnie, skrzynię, węgiel…) działa bez AI: bot bierze z plecaka albo magazynu, robi
   albo zdobywa i przynosi
+- Szukanie bloków (stół, rośliny) nie zacina już wszystkich botów – wcześniej nawet ponad sekunda (#116)
+- Bot nie rezygnuje z drogi, zanim skończy ją liczyć (#117), i nie zastanawia się nad bliskim miejscem całą minutę
+- Po zrobieniu narzędzia przy dalekim stole wraca do bloku, zamiast kopać z daleka (#118)
+- Duży dom w gęstym lesie: szybsze czyszczenie działki, bez utykania na liściach (#119)
+- Przy wielu botach aplikacja oddaje zużytą pamięć (#120)
 - Dużo mniej zacięć przy wielu botach (#113): szukanie bloków, ruch i zmiany bloków liczą się lżej – w próbie z 20
   pracującymi botami zwykłe zacięcie to kilkanaście ms, a procesor pracuje o ok. 40% mniej
 - Duży dom w trzy boty na płaskim terenie: ok. 105 s razem ze sprzątaniem (wcześniej ok. 250 s)
