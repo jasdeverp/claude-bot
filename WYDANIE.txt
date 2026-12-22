@@ -5,9 +5,9 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: aktualizacja
-wersja: 3.7.0
+wersja: 3.7.1
 
-# Co nowego – Craftmate 3.7.0 „multibot 2” (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.7.1 „multibot 2” (kanał jasdeverp, autor: Jaś)
 - Do 20 botów naraz: aplikacja sama rozkłada boty na osobne wątki (przełącznik „rój” zniknął). Teren jest w pamięci
   tylko raz, wspólny dla wszystkich botów także między wątkami – 20 botów zajmuje ok. 1,1–1,4 GB zamiast 3 GB
 - Dynamiczny zasięg widzenia: bot przy zwykłej pracy widzi tyle, ile potrzebuje, a dalej patrzy, gdy szuka lub idzie
