@@ -84,7 +84,7 @@ function kit (opt = {}) {
   })
   await T('rusztowanie: rozbiera kolejno blisko siebie, od góry, a nie po całym domu', () => {
     const list = []; for (const x of [0, 10, 20]) for (let y = 64; y < 68; y++) list.push([x, y, 0])
-    const o = cleanupOrder(list.map(p => p), new Vec3(21, 64, 0)); const xs = o.map(p => (p.pos || p)[0]); const ys = o.map(p => (p.pos || p)[1])
+    const o = cleanupOrder(list.map(p => ({ p })), new Vec3(21, 64, 0)); const xs = o.map(e => e.p[0]); const ys = o.map(e => e.p[1])
     assert.deepStrictEqual([...new Set(xs)], [20, 10, 0]); assert.strictEqual(xs.filter((x, i) => i && x !== xs[i - 1]).length, 2); assert.deepStrictEqual(ys.slice(0, 4), [67, 66, 65, 64])
   })
 
@@ -93,7 +93,7 @@ function kit (opt = {}) {
   class FakeRunner extends EventEmitter {
     constructor (getCfg, nick) {
       super(); this.nick = nick; this.state = 'offline'; const jobs = this.jobs = []; const cmds = this.cmds = []
-      this.c = { bot: { entity: { position: new Vec3(3, 64, 3) } }, ownerPos: () => ({ pos: new Vec3(0, 64, 0) }), ownerName: () => 'Piotrek', brain: { jobs: () => jobs.filter(j => !j.done), has: (f) => jobs.some(j => !j.done && f(j)), get: (id) => jobs.find(j => j.id === id), add: (kind, args, meta) => { const j = { id: 100 + jobs.length, kind, args, label: kind, by: meta && meta.by, ctx: U.botId() }; jobs.push(j); return j } }, commands: { handle: (t) => { cmds.push([U.botId(), t]) } } }
+      this.c = { bot: { health: 20, entity: { position: new Vec3(3, 64, 3) } }, ownerPos: () => ({ pos: new Vec3(0, 64, 0) }), ownerName: () => 'Piotrek', brain: { jobs: () => jobs.filter(j => !j.done), has: (f) => jobs.some(j => !j.done && f(j)), get: (id) => jobs.find(j => j.id === id), add: (kind, args, meta) => { const j = { id: 100 + jobs.length, kind, args, label: kind, by: meta && meta.by, ctx: U.botId() }; jobs.push(j); return j } }, commands: { handle: (t) => { cmds.push([U.botId(), t]) } } }
     }
     start () { this.wanted = true; this.state = 'online'; this.bot = {}; this.beat() }
     beat () { const w = this.c.brain.jobs(); this.emit('status', { state: this.state, pos: this.at || '3 64 3', health: this.hp || 20, doing: 'nic', queue: w.map(j => ({ by: j.by })) }) }

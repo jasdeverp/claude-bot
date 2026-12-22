@@ -53,6 +53,28 @@ const refill = (x, z) => { for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz
       assert(bot.entity.position.y > p.y)
     } finally { refill(5, 5); c.instinct.last = {}; c.instinct.pitAt = null }
   })
+  // 3.7: na serwerze pomocnik miał 712 takich odruchów w jednym miejscu przez 17 minut i nie ściął ani jednej kłody
+  await T('odruch „zamknięcie” się nie udaje: czeka 5 s, 15 s, 60 s, zamiast przerywać pracę co chwilę', async () => {
+    pit(5, 5); const esc = c.act.escapeEnclosure; c.act.escapeEnclosure = async () => ({ ok: false, why: 'test' }); const now = Date.now; let t = now()
+    Date.now = () => t
+    try {
+      const again = () => { c.instinct.last = {}; c.instinct.pitT = t - 5000; if (!c.instinct.pitAt) { c.instinct.check(null); c.instinct.last = {}; c.instinct.pitT = t - 5000 } return c.instinct.check(null) }
+      for (const wait of [5000, 15000, 60000]) {
+        const r = again(); assert(r && r.kind === 'zamknięcie', 'odruch przed przerwą ' + wait); await r.run(U.signal())
+        t += wait - 500; assert.notStrictEqual(again()?.kind, 'zamknięcie', 'za wcześnie, przerwa ' + wait); t += 600
+      }
+      assert.strictEqual(again()?.kind, 'zamknięcie')
+    } finally { Date.now = now; c.act.escapeEnclosure = esc; refill(5, 5); c.instinct.last = {}; c.instinct.pitAt = null; c.instinct.trap = null }
+  })
+  await T('zamknięty między liśćmi i kłodami: wychodzi przez liście', async () => {
+    const x = -10; const z = -10
+    for (let y = 64; y <= 66; y++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) bot.setBlock(new Vec3(x + dx, y, z + dz), dx || dz || y === 66 ? 'oak_leaves' : 'air')
+    bot.entity.position = new Vec3(x + 0.5, 64, z + 0.5)
+    try { const plan = c.act.enclosureExit(); assert(plan, 'jest wyjście'); const r = await c.act.escapeEnclosure(U.signal(), plan); assert(r.ok, JSON.stringify(r)) } finally {
+      for (let y = 64; y <= 66; y++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) bot.setBlock(new Vec3(x + dx, y, z + dz), 'air')
+      c.instinct.last = {}; c.instinct.pitAt = null
+    }
+  })
   await T('dół z wodą przy nogach (głowa w powietrzu): też wychodzi po schodach', async () => {
     pit(-6, 6, true)
     try {
