@@ -123,9 +123,16 @@ function kit (opt = {}) {
   await T('wspólny cel: trzech po żelazo i węgiel, wszystko do głównego; główny wie, kto jeszcze kopie', () => {
     main.jobs.push({ id: 9, kind: 'teamGoal', args: { goal: 'zbroja' }, by: 'bot-local' })
     U.emit('job_added', { id: 9, kind: 'teamGoal', by: 'bot-local', for: 'Piotrek', args: { goal: 'zbroja' } })
-    const parts = all().flatMap(m => m.raw.jobs); assert.strictEqual(parts.length, 3); assert.deepStrictEqual(parts.map(j => j.args.item).sort(), ['coal', 'raw_iron', 'raw_iron']); assert.strictEqual(parts.filter(j => j.args.item === 'raw_iron').reduce((a, j) => a + j.args.count, 0), 24)
+    const parts = all().flatMap(m => m.raw.jobs); const iron = parts.filter(j => j.args.item === 'raw_iron')
+    assert.deepStrictEqual(parts.map(j => j.args.item).sort(), ['coal', 'raw_iron', 'raw_iron', 'raw_iron'], 'każdy kopie żelazo, jeden najpierw przynosi węgiel')
+    assert.deepStrictEqual(iron.map(j => j.args.count), [6, 6, 6], 'po równo – resztę kopie główny'); assert.strictEqual(parts.findIndex(j => j.args.item === 'coal') < parts.length - 1, true)
     assert([...team.member('Gornik').jobs.values()][0].deliver.to === 'Claude'); assert.strictEqual(main.jobs[0].args.helpers, 3)
-    R('Zwykly').jobs[0].done = true; team.member('Zwykly').gaveT = 0; team.tick(); assert.strictEqual(main.jobs[0].args.helpers, 2); reset(); team.tick()
+    for (const j of R('Zwykly').jobs) j.done = true; team.member('Zwykly').gaveT = 0; team.tick(); assert.strictEqual(main.jobs[0].args.helpers, 2); reset(); team.tick()
+  })
+  await T('budowa: główny ma cały materiał → nikt nie idzie do lasu; ma za mało → pomocnicy zbierają drewno domu', () => {
+    let have = { oak_planks: 256, oak_log: 64 }; main.c.act = Object.assign({}, main.c.act, { count: (n) => have[n] || 0 })
+    const ask = (id) => { main.jobs.push({ id, kind: 'build', args: { plan: 'duzy', wood: 'oak' }, by: 'bot-local' }); U.emit('job_added', { id, kind: 'build', by: 'bot-local', for: 'Piotrek', args: { plan: 'duzy', wood: 'oak' } }); const n = all().flatMap(m => m.raw.jobs).filter(j => j.kind === 'collect'); reset(); return n }
+    assert.strictEqual(ask(21).length, 0); have = { oak_planks: 20 }; const j = ask(22); assert(j.length > 0 && j.every(x => x.args.species === 'oak'), JSON.stringify(j))
   })
   await T('śmierć bota: po rzeczy idzie najbliższy zdrowy; drobiazgi, lawa i daleko – nikt', () => {
     R('Zwykly').at = '20 64 20'; R('Gornik').at = '25 64 20'; R('Gornik').hp = 5; R('Straz').at = '60 64 20'; reset(); team.tick()

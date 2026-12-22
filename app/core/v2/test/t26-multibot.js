@@ -51,7 +51,8 @@ function fakeBot (srv, dim) {
     const out = r.fn(src)
     assert(out.includes('TEREN.take(bot, args.x, args.z, Chunk)'), 'take')
     assert(out.includes('TEREN.put(bot, args.x, args.z, column)'), 'put')
-    assert((out.match(/teren\.js"\)\.drop\(bot, chunkX, chunkZ\)/g) || []).length === 1, 'drop')
+    assert((out.match(/__cmTeren\.drop\(bot, chunkX, chunkZ\)/g) || []).length === 1, 'drop')
+    assert(/^var __cmTeren = require\(.*teren\.js"\)$/m.test(out), 'moduł wczytany raz')
     assert(out.includes('.dropAll(bot)'), 'dropAll')
   })
 
@@ -142,6 +143,8 @@ function fakeBot (srv, dim) {
     // stałe zacięcia przez całe okno pomiaru (10 s): pętla zajęta po 100 ms co chwilę
     const hog = setInterval(() => { const t = Date.now(); while (Date.now() - t < 100) {} }, 110)
     await sleep(10500); clearInterval(hog)
+    assert(team.load() < 80, '3.7: jedno zacięcie (np. przy wchodzeniu botów) jeszcze nie blokuje pomocników')
+    team.noteLag(100) // drugi pomiar z rzędu też wysoki; pierwszy (prawdziwy) musiał wyjść ≥80
     assert(team.load() >= 80, 'zmierzone zacięcie: ' + team.load())
     const started = (n) => R(n).calls.filter(c => c[0] === 'start').length
     const s6 = started('Pom6')

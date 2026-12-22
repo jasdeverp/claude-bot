@@ -270,6 +270,8 @@ function findCaveSite (blockAt, near, dims, opts) {
   return { none: true, why: reason ? 'najbliższe zbocze odpada: ' + reason : 'nie widzę w pobliżu zbocza ze skały, w które zmieści się pokój' }
 }
 
+/** Ile desek pójdzie na schody (6 desek → 4) i półbloki (3 deski → 6). */
+const cutPlanks = (n) => Math.ceil(Math.max(0, n.STAIR || 0) / 4) * 6 + Math.ceil(Math.max(0, n.SLAB || 0) / 6) * 3
 /** 3.7: podejdź do bota z drużyny i poproś o rzeczy; czekaj, aż odda (najwyżej 30 s). Czego nie dostanie, zdobędzie sam. */
 async function askMate (ctx, sig, mate, need) {
   const { bot, act, move, brain } = ctx; const me = bot.username
@@ -405,7 +407,10 @@ function createBuildJob () {
       // 3.7: pomocnik najpierw prosi głównego o materiały na swoją część – główny ma je policzone na cały dom
       if (a.part && a.from && !cp.asked) {
         cp.asked = true
-        const need = {}; for (const b of todo()) { const it = want(b.m); if (it) need[it] = (need[it] || 0) + 1 }
+        // schody i półbloki robi się z desek – główny ma deski, nie gotowe schody (pomocnik prosił o schody i szedł do lasu)
+        const need = {}; let extra = 2; const cut = {}
+        for (const b of todo()) { const it = want(b.m); if (!it) continue; if (b.m === 'STAIR' || b.m === 'SLAB') cut[b.m] = (cut[b.m] || 0) + 1; else need[it] = (need[it] || 0) + 1 }
+        extra += cutPlanks(cut); if (extra > 2) need[W + '_planks'] = (need[W + '_planks'] || 0) + extra + 4 // + stół
         for (const it of Object.keys(need)) { need[it] -= act.count(it); if (need[it] <= 0) delete need[it] }
         if (Object.keys(need).length) await askMate(ctx, sig, a.from, need)
       }
@@ -422,7 +427,7 @@ function createBuildJob () {
         let planks = need.PLANKS + (cp.found === 'planks' ? need.FOUND : 0) + Math.ceil(stairsMiss / 4) * 6 + Math.ceil(slabsMiss / 6) * 3
         if (!a.part && !act.count(/_door$/) && !doorPlaced(ctx, O, plan)) planks += 6 // drzwi robi główny
         if (!act.count('crafting_table') && !cp.table) planks += 4
-        if (!act.count('chest') && !cp.chest) planks += 8
+        if (!a.part && !act.count('chest') && !cp.chest) planks += 8 // skrzynię stawia główny
         planks += 2 // patyki na pochodnie
         const logsNeed = need.LOG + Math.max(0, Math.ceil((planks - act.count(W + '_planks')) / 4))
         let logsHave = act.count(logName(W))
@@ -565,7 +570,7 @@ function createBuildJob () {
             for (const m of b.check.filter(q => !isDone(O.offset(...q.p), want(q.m), q.s) && act.count(want(q.m)))) { U.check(sig); await act.place(sig, { pos: U.arr(O.offset(...m.p)), item: want(m.m), state: m.s, tag: 'dom' }, job).catch(() => {}) }
             continue
           }
-          if (!a.part && !free) await handOver(ctx, sig, (it) => todo().filter(q => want(q.m) === it).length)
+          if (!a.part && !free) await handOver(ctx, sig, (it) => { const l = todo(); const n = l.filter(q => want(q.m) === it).length; return it === W + '_planks' ? n + cutPlanks({ STAIR: l.filter(q => q.m === 'STAIR').length - act.count(pal.STAIR), SLAB: l.filter(q => q.m === 'SLAB').length - act.count(pal.SLAB) }) : n })
           const item = want(b.m)
           if (!act.count(item)) { if (!failed['brak ' + item]) U.log('budowa: brak ' + item); failed['brak ' + item] = (failed['brak ' + item] || 0) + 1; continue }
           const p = O.offset(...b.p)

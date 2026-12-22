@@ -38,6 +38,12 @@ const drop = (id, p) => { const e = { id, name: 'item', type: 'object', position
       assert.strictEqual(r.picked, 1, JSON.stringify(r)); assert.deepStrictEqual(calls, [true])
     } finally { c.move.pf = pf0; c.move.goto = g0; delete bot.entities[700] }
   })
+  await T('3.7: ruda na wierzchu 15 bloków dalej wygrywa z zakopaną 12 bloków pod nogami; przy podobnej głębokości – bliższa', async () => {
+    bot.entity.position = new Vec3(0.5, 64, 0.5)
+    const deep = new Vec3(0, 52, 0); const top = new Vec3(15, 64, 0); const near = new Vec3(4, 63, 0); const far = new Vec3(9, 63, 0)
+    for (const p of [deep, top]) bot.setBlock(p, 'iron_ore'); for (let y = 53; y < 63; y++) bot.setBlock(new Vec3(0, y, 0), 'stone')
+    try { assert.deepStrictEqual(c.act.byEffort([deep, top]).map(String), [String(top), String(deep)]); assert.deepStrictEqual(c.act.byEffort([far, near]).map(String), [String(near), String(far)]) } finally { bot.setBlock(top, 'air') }
+  })
   await T('#83: bez zgody (dig: false) – nie kopie po przedmiot, jak dotąd', async () => {
     c.act.unreach.clear(); bot.entity.position = new Vec3(0.5, 64, 0.5)
     drop(701, new Vec3(3.5, 64.2, 3.5))

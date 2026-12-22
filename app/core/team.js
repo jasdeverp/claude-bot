@@ -49,6 +49,7 @@ const ROLE_WORK = { // co uzupełnia sam: { ile ma być w magazynie, zadanie }
   gornik: [{ item: 'coal', upTo: 64, what: 'węgiel', kind: 'gather', args: { item: 'coal', count: 12, what: 'węgiel' } }, { item: 'raw_iron', upTo: 64, what: 'żelazo', kind: 'gather', args: { item: 'raw_iron', count: 8, what: 'żelazo' } }, { item: 'cobblestone', upTo: 128, what: 'kamień', kind: 'gather', args: { item: 'cobblestone', count: 32, what: 'kamień' } }],
   farmer: [{ item: 'wheat', upTo: 64, what: 'pszenicę', kind: 'farm', args: {} }]
 }
+const HOUSE_WOOD = { dom: 220, duzy: 380, wielki: 560 } // drewno na dom w deskach (z zapasem)
 const SECTIONS = ['ai', 'behavior']
 // polecenia, które pomocnik „razem” powtarza za głównym (ruch i postój – nie budowa, żeby nie było dwóch domów)
 const MIRROR = /^(chod[źz]|za mn[ąa]|przyjd[źz]|do mnie|czekaj|st[óo]j|stop|zosta[ńn]|id[źz] spa[ćc]|[śs]pij|r[óo]b swoje|wr[óo][ćc])(?![\p{L}\d])/iu
@@ -292,8 +293,11 @@ function createTeam ({ S, main, makeRunner, send, mainExtra = MAIN_EXTRA, stagge
 
   // BEZPIECZNIK: zacięcia pętli zdarzeń (wspólnej dla wszystkich botów) – gdy już są duże, nie dokładamy botów
   const lagH = monitorEventLoopDelay({ resolution: 20 }); lagH.enable()
-  let lag = 0
-  const lagTimer = setInterval(() => { lag = lagH.percentile(99) / 1e6; lagH.reset() }, 10000); lagTimer.unref?.()
+  // 3.7: liczy się obciążenie, które TRWA (mniejsze z dwóch ostatnich pomiarów) – jedno zacięcie przy wchodzeniu botów
+  // na serwer blokowało wołanie pomocników do całej pracy zleconej zaraz potem
+  let lag = 0; let lagLast = 0
+  T.noteLag = (ms) => { lag = Math.min(lagLast, ms); lagLast = ms }
+  const lagTimer = setInterval(() => { T.noteLag(lagH.percentile(99) / 1e6); lagH.reset() }, 10000); lagTimer.unref?.()
   T.load = () => Math.round(lag)
   T.lagMax = LAG_MAX
 
@@ -310,17 +314,21 @@ function createTeam ({ S, main, makeRunner, send, mainExtra = MAIN_EXTRA, stagge
     }
     // 3.7 wspólny cel: jeden po węgiel do pieca, reszta po żelazo; wszystko do głównego, on przetapia i robi
     if (ev.kind === 'teamGoal' && GOALS[a.goal]) {
-      const iron = ironOf(a.goal)
+      // żelazo po równo między pomocników i głównego; ostatni pomocnik najpierw przynosi węgiel do pieca
+      const iron = ironOf(a.goal); const coal = { item: 'coal', count: 4, what: 'węgiel' }
+      const job = (args) => ({ kind: 'gather', args, deliver: { item: args.item, what: args.what, to: mainNick() } })
       return { want: iron > 12 ? 4 : 2, count: null, goal: true, make: (i, n) => {
-        const coal = n > 1 && i === n - 1
-        const args = coal ? { item: 'coal', count: 6, what: 'węgiel' } : { item: 'raw_iron', count: Math.ceil(iron / Math.max(1, n > 1 ? n - 1 : 2)), what: 'żelazo' }
-        return { kind: 'gather', args, deliver: { item: args.item, what: args.what, to: mainNick() } }
+        const ore = job({ item: 'raw_iron', count: Math.ceil(iron / (n + 1)), what: 'żelazo' })
+        return i === n - 1 ? [job(coal), ore] : ore
       } }
     }
     if (ev.kind === 'build' && !a.fix && !a.part) {
       // budowa: główny buduje, dwóch pomocników donosi mu drewno (a gdy fundament gotowy – jeden stawia drugą połowę)
       // 3.6.1: drewno z tego gatunku, z którego jest dom (ciemny dąb na dębowy dom był bezużyteczny)
       const sp = /^[a-z_]+$/.test(a.wood || '') ? a.wood : undefined
+      // 3.7: główny ma już materiał na cały dom → nikt nie idzie do lasu, wszyscy czekają na wspólne stawianie
+      const inv = main.c && main.c.act && main.c.act.count; const w = sp || 'oak'
+      if (inv && inv(w + '_planks') + 4 * inv(w + '_log') >= (HOUSE_WOOD[a.plan] || HOUSE_WOOD.dom)) return null
       return { want: 2, count: null, make: () => ({ kind: 'collect', args: { count: 24, species: sp }, deliver: { item: 'LOG', what: 'drewno', to: mainNick() } }) }
     }
     // 3.6.1: farma – pomocnik zbiera nasiona (z trawy) i daje je głównemu, który zakłada pole
@@ -412,11 +420,14 @@ function createTeam ({ S, main, makeRunner, send, mainExtra = MAIN_EXTRA, stagge
   // ---------- 3.7 co 2 s: gdzie kto jest (dla ratowania i strażnika), kto pracuje dla wspólnego celu; co 15 s role ----------
   const xyz = (s) => { const p = String(s || '').trim().split(/\s+/).map(Number); return p.length === 3 && p.every(Number.isFinite) ? p : null }
   const FIGHT = /^(walcz|uciekam|odskakuj|szukam wyjścia)/
+  // kto właśnie traci życie (ostatnie 6 s) – sam opis czynności nie wystarcza: bot bity w trakcie kopania ma dalej „kopię …”
+  const hpLog = new Map()
+  const hurtNow = (nick, hp) => { const k = lc(nick); const h = hpLog.get(k) || { hp, t: 0 }; if (Number(hp) < Number(h.hp)) h.t = Date.now(); h.hp = hp; hpLog.set(k, h); return Date.now() - h.t < 6000 }
   T.tick = () => {
     const out = []
     const e = main.state === 'online' && main.c && main.c.bot && main.c.bot.entity
-    if (e) { const cur = main.c.brain.cur; out.push({ nick: mainNick(), pos: [e.position.x, e.position.y, e.position.z], hp: main.c.bot.health, fight: !!(cur && cur.type === 'reflex' && FIGHT.test(cur.label || '')) }) }
-    for (const m of T.members.values()) { const s = T.status[lc(m.nick)]; const p = s && s.state === 'online' && xyz(s.pos); if (p) out.push({ nick: m.nick, pos: p, hp: s.health, fight: FIGHT.test(s.doing || '') }) }
+    if (e) { const cur = main.c.brain.cur; out.push({ nick: mainNick(), pos: [e.position.x, e.position.y, e.position.z], hp: main.c.bot.health, fight: !!(cur && cur.type === 'reflex' && FIGHT.test(cur.label || '')) || hurtNow(mainNick(), main.c.bot.health) }) }
+    for (const m of T.members.values()) { const s = T.status[lc(m.nick)]; const p = s && s.state === 'online' && xyz(s.pos); if (p) out.push({ nick: m.nick, pos: p, hp: s.health, fight: FIGHT.test(s.doing || '') || hurtNow(m.nick, s.health) }) }
     K.setMates(out); toGroups({ t: 'k', m: { op: 'mates', list: out } })
     for (const [id, team] of crews) {
       const j = main.c && main.c.brain.get(id); const n = team.filter(m => T.members.has(lc(m.nick)) && (online(m) || m.calling || m.pending.length) && busy(m)).length
@@ -469,7 +480,7 @@ function createTeam ({ S, main, makeRunner, send, mainExtra = MAIN_EXTRA, stagge
           const j = main.c && main.c.brain.get(ev.id)
           if (j && j.args) { j.args.count = share; j.label = j.label.replace(/\(\d+/, '(' + share) + ` + pomocnicy: ${team.length}` }
           for (const m of team) give(m, sp.make(share), ev.for)
-        } else team.forEach((m, i) => give(m, sp.make(i, team.length), ev.for))
+        } else team.forEach((m, i) => { for (const w of [].concat(sp.make(i, team.length))) give(m, w, ev.for) })
         if (sp.goal) { const j = main.c && main.c.brain.get(ev.id); if (j) { j.args.helpers = team.length; crews.set(ev.id, team); U.log(`Wspólny cel: ${team.map(m => m.nick).join(', ')} kopią, ja przetapiam i robię.`) } }
         return
       }

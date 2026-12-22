@@ -76,7 +76,7 @@ K.mates = new Map()
 K.setMates = (list) => { const t = Date.now(); K.mates = new Map(list.map(m => [lc(m.nick), { nick: m.nick, pos: new Vec3(...m.pos), hp: m.hp, fight: !!m.fight, t }])) }
 K.mate = (nick) => { const m = K.mates.get(lc(nick)); return m && Date.now() - m.t < 10000 ? m : null }
 /** Ranni, którzy właśnie walczą albo uciekają – strażnik ich osłania. */
-K.hurtMates = (me) => [...K.mates.values()].filter(m => m.fight && m.hp <= 10 && lc(m.nick) !== lc(me) && Date.now() - m.t < 6000)
+K.hurtMates = (me) => [...K.mates.values()].filter(m => m.fight && m.hp <= 14 && lc(m.nick) !== lc(me) && Date.now() - m.t < 6000)
 // wspólny cel: mob, którego ktoś z drużyny już bije (id moba jest to samo dla wszystkich botów na serwerze)
 let goal = null
 K.focus = (id, by) => { if (goal && goal.id !== id && goal.by !== lc(by) && goal.until > Date.now()) return; goal = { id, by: lc(by), until: Date.now() + 6000 }; share({ op: 'focus', g: goal }) }

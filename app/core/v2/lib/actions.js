@@ -2,6 +2,7 @@
 // Każda: async (sig, args, job) -> {ok, why?, ...}. Każda SPRAWDZA efekt w świecie (nie ma „zrobione” na słowo).
 // Każde kopanie/stawianie/atak przechodzi przez policy (zabezpieczenia + zgody z polecenia).
 'use strict'
+const LIGHT = require('./fizyka')
 const U = require('./util')
 const KU = require('./kumple')
 const { Vec3 } = U
@@ -818,7 +819,7 @@ function createActions (ctx) {
       for (const distance of [48, 96, 160]) {
         U.check(sig)
         if (distance > 48) step(`szukam ${a.item} do ${distance} bloków`)
-        b = bot.findBlocks({ matching: sources, maxDistance: distance, count: 64 }).map(p => bot.blockAt(p))
+        b = A.byEffort(bot.findBlocks({ matching: sources, maxDistance: distance, count: 64 })).map(p => bot.blockAt(p))
           .find(x => x && !failed.has(U.key(x.position)) && !KU.claimedByOther(U.key(x.position), bot.username) && policy.canBreak(x.position, job, x.name).ok && !world.isProtected(x.position, x.name) && (fast || !world.keepPretty || !world.keepPretty(x.position, x.name)))
         if (b) break
       }
@@ -830,6 +831,15 @@ function createActions (ctx) {
       if (!r.ok) { failed.add(U.key(b.position)); if (failed.size >= 3) return fail(`nie dochodzę do ${a.item} (3 miejsca) – ` + r.why) }
     }
     return A.count(a.item) >= want ? { ok: true } : fail(`zdobyłem tylko ${A.count(a.item)}/${want}× ${a.item}`)
+  }
+
+  /** 3.7: kolejność bloków do zdobycia według pracy, nie samej odległości. Ruda 14 bloków pod nogami była „bliżej” niż ta sama
+   *  na wierzchu 15 bloków dalej, więc bot kopał studnię. Zakopany blok i różnica wysokości kosztują dodatkowo. */
+  A.byEffort = (list) => {
+    const me = bot.entity.position
+    const open = (p) => [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some(d => { const n = LIGHT.block(bot, p.offset(...d)); return !!n && n.boundingBox === 'empty' && n.name !== 'lava' })
+    const cost = new Map(list.map(p => [p, p.distanceTo(me) + 1.5 * Math.max(0, Math.abs(p.y - me.y) - 3) + (open(p) ? 0 : 6)]))
+    return [...list].sort((a, b) => cost.get(a) - cost.get(b))
   }
 
   const TIERS = ['netherite', 'diamond', 'iron', 'copper', 'stone', 'golden', 'wooden']
