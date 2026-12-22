@@ -147,6 +147,10 @@ function kit (opt = {}) {
     assert([...team.member('Gornik').jobs.values()][0].deliver.to === 'Claude'); assert.strictEqual(main.jobs[0].args.helpers, 3)
     for (const j of R('Zwykly').jobs) j.done = true; team.member('Zwykly').gaveT = 0; team.tick(); assert.strictEqual(main.jobs[0].args.helpers, 2); reset(); team.tick()
   })
+  await T('deski dla pomocnika: tyle samo przy prośbie i przy liczeniu braków (bez stołu i patyków, gdy nie ma schodów)', () => {
+    const { helperPlanks } = require('../lib/build')
+    assert.strictEqual(helperPlanks({ PLANKS: 45 }), 45); assert.strictEqual(helperPlanks({ PLANKS: 46, STAIR: 18 }), 46 + 30 + 4); assert.strictEqual(helperPlanks({ PLANKS: 37, STAIR: 17, SLAB: 1 }, true), 37 + 30 + 3)
+  })
   await T('budowa: główny ma cały materiał → nikt nie idzie do lasu; ma za mało → pomocnicy zbierają drewno domu', () => {
     let have = { oak_planks: 256, oak_log: 64 }; main.c.act = Object.assign({}, main.c.act, { count: (n) => have[n] || 0 })
     const ask = (id) => { main.jobs.push({ id, kind: 'build', args: { plan: 'duzy', wood: 'oak' }, by: 'bot-local' }); U.emit('job_added', { id, kind: 'build', by: 'bot-local', for: 'Piotrek', args: { plan: 'duzy', wood: 'oak' } }); const n = all().flatMap(m => m.raw.jobs).filter(j => j.kind === 'collect'); reset(); return n }

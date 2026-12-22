@@ -272,6 +272,9 @@ function findCaveSite (blockAt, near, dims, opts) {
 
 /** Ile desek pójdzie na schody (6 desek → 4) i półbloki (3 deski → 6). */
 const cutPlanks = (n) => Math.ceil(Math.max(0, n.STAIR || 0) / 4) * 6 + Math.ceil(Math.max(0, n.SLAB || 0) / 6) * 3
+/** Deski na część pomocnika: same deski + na schody i półbloki (wtedy też stół). TEN SAM wzór przy prośbie do głównego i przy
+ *  liczeniu braków – gdy się różniły o 6 desek, pomocnik zawsze szedł do lasu po 2 kłody. */
+const helperPlanks = (n, table) => (n.PLANKS || 0) + cutPlanks(n) + ((n.STAIR || n.SLAB) && !table ? 4 : 0)
 /** 3.7: podejdź do bota z drużyny i poproś o rzeczy; czekaj, aż odda (najwyżej 30 s). Czego nie dostanie, zdobędzie sam. */
 async function askMate (ctx, sig, mate, need) {
   const { bot, act, move, brain } = ctx; const me = bot.username
@@ -424,9 +427,9 @@ function createBuildJob () {
       if (a.part && a.from && !cp.asked) {
         cp.asked = true
         // schody i półbloki robi się z desek – główny ma deski, nie gotowe schody (pomocnik prosił o schody i szedł do lasu)
-        const need = {}; let extra = 2; const cut = {}
+        const need = {}; const cut = {}
         for (const b of todo()) { const it = want(b.m); if (!it) continue; if (b.m === 'STAIR' || b.m === 'SLAB') cut[b.m] = (cut[b.m] || 0) + 1; else need[it] = (need[it] || 0) + 1 }
-        extra += cutPlanks(cut); if (extra > 2) need[W + '_planks'] = (need[W + '_planks'] || 0) + extra + 4 // + stół
+        if (cut.STAIR || cut.SLAB) need[W + '_planks'] = helperPlanks({ PLANKS: need[W + '_planks'], STAIR: cut.STAIR, SLAB: cut.SLAB }, act.count('crafting_table') || cp.table)
         for (const it of Object.keys(need)) { need[it] -= act.count(it); if (need[it] <= 0) delete need[it] }
         if (Object.keys(need).length) await askMate(ctx, sig, a.from, need)
       }
@@ -442,9 +445,10 @@ function createBuildJob () {
         const stairsMiss = Math.max(0, need.STAIR - act.count(pal.STAIR)), slabsMiss = Math.max(0, need.SLAB - act.count(pal.SLAB))
         let planks = need.PLANKS + (cp.found === 'planks' ? need.FOUND : 0) + Math.ceil(stairsMiss / 4) * 6 + Math.ceil(slabsMiss / 6) * 3
         if (!a.part && !act.count(/_door$/) && !doorPlaced(ctx, O, plan)) planks += 6 // drzwi robi główny
-        if (!act.count('crafting_table') && !cp.table) planks += 4
+        if (!a.part && !act.count('crafting_table') && !cp.table) planks += 4
         if (!a.part && !act.count('chest') && !cp.chest) planks += 8 // skrzynię stawia główny
-        planks += 2 // patyki na pochodnie
+        if (!a.part) planks += 2 // patyki na pochodnie
+        else planks = helperPlanks({ PLANKS: need.PLANKS, STAIR: stairsMiss, SLAB: slabsMiss }, act.count('crafting_table') || cp.table)
         const logsNeed = need.LOG + Math.max(0, Math.ceil((planks - act.count(W + '_planks')) / 4))
         let logsHave = act.count(logName(W))
         // 3.7: drewno z wspólnego magazynu, zanim pójdzie do lasu
@@ -973,4 +977,4 @@ function createBuildJob () {
   return J
 }
 
-module.exports = { createBuildJob, houseBlueprint, styledBlueprint, PLANS, STYLES, PALETTES, paletteFor, withState, findCaveSite, caveFrame, CAVE_SIZES }
+module.exports = { createBuildJob, helperPlanks, houseBlueprint, styledBlueprint, PLANS, STYLES, PALETTES, paletteFor, withState, findCaveSite, caveFrame, CAVE_SIZES }
