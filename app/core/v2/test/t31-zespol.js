@@ -52,6 +52,16 @@ function kit (opt = {}) {
     const r = await Z.JOBS.give.run(ctx, { args: { item: 'PLANKS', count: 4, what: 'deski' }, cp: {} }, U.signal()); assert(r.ok, r.why)
     assert(log.includes('obtain dark_oak_planks 4'), log.join(' | ')); assert.deepStrictEqual(given, [{ item: 'dark_oak_planks', count: 4, what: 'deski' }]); assert(bot)
   })
+  await T('podniosłem rzeczy rzucone dla innego → oddaję mu; swoich, nieproszonych i tego, o co sam proszę – nie', async () => {
+    const { ctx, bot, log } = kit(); bot.username = 'Bud3'; K.wants.clear(); K.claims.clear()
+    assert.strictEqual(Z.notMine(ctx, { name: 'oak_planks', count: 41 }), false); K.want('Bud1', 'Glowny', { oak_planks: 41 })
+    assert.strictEqual(Z.notMine(ctx, { name: 'dirt', count: 1 }), false)
+    assert.strictEqual(Z.notMine(ctx, { name: 'oak_planks', count: 30 }), true); assert.strictEqual(Z.notMine(ctx, { name: 'oak_planks', count: 11 }), true)
+    assert(K.claimedByOther('zwrot:bud1', 'Bud1'), 'adresat czeka na zwrot'); await sleep(1300)
+    assert.deepStrictEqual(log, ['add deliver {"item":"oak_planks","count":41,"to":"Bud1","what":"rzeczy"}'])
+    bot.username = 'Glowny'; assert.strictEqual(Z.notMine(ctx, { name: 'oak_planks', count: 5 }), false, 'główny – to jego rzeczy')
+    bot.username = 'Bud1'; assert.strictEqual(Z.notMine(ctx, { name: 'oak_planks', count: 5 }), false, 'adresat'); K.wants.clear(); K.claims.clear()
+  })
   await T('bezczynny bot obok oddającego odsuwa się; zajęty, odbierający i daleki – nie', () => {
     const { ctx, bot, log } = kit(); bot.username = 'Bud3'; bot.entity.position = new Vec3(2.5, 64, 0.5); bot.players = { Glowny: { entity: { position: new Vec3(0.5, 64, 0.5) } } }
     let busy = null; ctx.brain.top = () => busy; K.wants.clear()

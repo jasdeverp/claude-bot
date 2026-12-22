@@ -300,7 +300,7 @@ async function askMate (ctx, sig, mate, need) {
       if (at.distanceTo(bot.entity.position) > 3) { await move.goto(sig, U.arr(at), 2, { noCrumbs: true, maxMs: 15000 }).catch(err => { U.check(sig); return err }) }
       await act.pickup(sig, { radius: 5, maxMs: 3000, near: U.arr(bot.entity.position), accept: (i) => !!need[i.name] })
       if (Object.keys(need).every(it => act.count(it) - had[it] >= need[it])) break
-      if (!KU.wants.has(mate.toLowerCase() + '|' + me.toLowerCase())) { if (!gone) gone = Date.now(); else if (Date.now() - gone > 3000) break } // oddał, co miał (3 s na podniesienie)
+      if (!KU.wants.has(mate.toLowerCase() + '|' + me.toLowerCase())) { if (!gone || KU.claimedByOther('zwrot:' + me.toLowerCase(), me)) gone = Date.now(); else if (Date.now() - gone > 3000) break } // oddał, co miał (3 s na podniesienie)
       await U.wait(sig, 400)
     }
   } finally { KU.unwant(me, mate); KU.release(turn, me) }
@@ -316,6 +316,7 @@ async function handOver (ctx, sig, left) {
     // ktoś inny z drużyny stoi tuż obok → chwilę czekam, aż się odsunie (inaczej to on podniesie deski)
     const crowd = () => [...KU.mates.values()].some(m => { const o = bot.players[m.nick] && bot.players[m.nick].entity; return o && o !== e && o !== bot.entity && o.position.distanceTo(e.position) < 3.5 })
     for (let i = 0; i < 12 && crowd(); i++) await U.wait(sig, 400)
+    const ids = []
     try { for (const [it, n] of Object.entries(w.items)) {
       U.check(sig)
       const own = Math.max(0, left(it) - n) // moja część domu
@@ -326,8 +327,11 @@ async function handOver (ctx, sig, left) {
       }
       const have = act.count(it); if (!have) continue
       const k = Math.min(n, Math.max(have - own, Math.floor(have * n / Math.max(1, left(it))))) // za mało na wszystko → po równo
-      if (k > 0) await act.drop(sig, { item: it, count: k, toEntity: e })
-    } } finally { KU.unwant(w.from, w.to) } // prośba znika dopiero PO oddaniu – inaczej pomocnik uznaje, że nic nie dostanie, i idzie do lasu
+      if (k > 0) { const r = await act.drop(sig, { item: it, count: k, toEntity: e }); if (r && r.ids) ids.push(...r.ids) }
+    }
+    // stoję, aż podniesie – inaczej sam wchodziłem w swoje deski przy następnym bloku
+    for (let i = 0; i < 16 && ids.some(id => bot.entities[id]); i++) await U.wait(sig, 250)
+    } finally { KU.unwant(w.from, w.to) } // prośba znika dopiero PO oddaniu – inaczej pomocnik uznaje, że nic nie dostanie, i idzie do lasu
   }
 }
 function createBuildJob () {

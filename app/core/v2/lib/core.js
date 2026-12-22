@@ -186,8 +186,9 @@ function createCore (bot, store, o) {
   }
   const onCollect = (collector, collected) => {
     if (collector !== bot.entity || !collected || collected.name !== 'item') return
-    if ((c.settings().behavior || {}).itemMessages === false || c.creative()) return
     const it = collected.getDroppedItem && collected.getDroppedItem(); if (!it) return
+    ZESPOL.notMine(c, it)
+    if ((c.settings().behavior || {}).itemMessages === false || c.creative()) return
     picked.items[it.name] = (picked.items[it.name] || 0) + it.count
     const who = fromPlayer.get(collected.id); if (who) picked.from = who
     if (!picked.timer) picked.timer = setTimeout(flushPicked, 2500)

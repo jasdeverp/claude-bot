@@ -129,6 +129,19 @@ J.aside = {
   }
 }
 const lc = (x) => String(x || '').toLowerCase()
+/** Podniosłem coś, co ktoś z drużyny rzucił dla innego bota (jest o to prośba) → oddaję temu, kto prosił. */
+function notMine (ctx, it) {
+  const me = lc(ctx.bot.username)
+  const w = [...KU.wants.values()].find(x => x.until > Date.now() && x.items[it.name] && lc(x.from) !== me && lc(x.to) !== me); if (!w) return false
+  const own = [...KU.wants.values()].some(x => x.until > Date.now() && lc(x.from) === me && x.items[it.name]); if (own) return false // też o to proszę
+  const o = ctx._notMine = ctx._notMine || { to: w.from, items: {} }; o.items[it.name] = (o.items[it.name] || 0) + it.count
+  KU.claim('zwrot:' + lc(o.to), ctx.bot.username, 20000)
+  clearTimeout(o.timer); o.timer = setTimeout(() => {
+    ctx._notMine = null; if (ctx.dead) return
+    for (const [item, count] of Object.entries(o.items)) ctx.brain.add('deliver', { item, count, to: o.to, what: 'rzeczy' }, { by: 'bot-local', why: 'to było dla ' + o.to })
+  }, 1200)
+  return true
+}
 function aside (ctx) {
   const { bot, brain } = ctx; const me = bot.username; if (!bot.entity || brain.top() || !KU.wants.size) return false
   for (const w of KU.wants.values()) {
@@ -259,4 +272,4 @@ function commands (on, ctx, L) {
   })
 }
 
-module.exports = { createStorage, aside, JOBS: J, GOALS, ironOf, commands }
+module.exports = { createStorage, aside, notMine, JOBS: J, GOALS, ironOf, commands }
