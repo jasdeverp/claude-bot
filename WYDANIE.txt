@@ -21,7 +21,9 @@ wersja: 3.7.0
 - Panel drużyny: mapka z botami, praca i życie każdego, zawartość magazynu, przyciski „do mnie”, „stop” i zadanie
 - „daj mi 4 deski” (patyki, pochodnie, skrzynię, węgiel…) działa bez AI: bot bierze z plecaka albo magazynu, robi
   albo zdobywa i przynosi
-- Lżejsze liczenie ruchu i zmian bloków – krótsze zacięcia przy wielu botach (#113)
+- Dużo mniej zacięć przy wielu botach (#113): szukanie bloków, ruch i zmiany bloków liczą się lżej – w próbie z 20
+  pracującymi botami zwykłe zacięcie to kilkanaście ms, a procesor pracuje o ok. 40% mniej
+- Duży dom w trzy boty na płaskim terenie: ok. 105 s razem ze sprzątaniem (wcześniej ok. 250 s)
 - Poprawka (#104): pomocnik nie stoi już przy jednej kłodzie z odruchem „zamknięcie” powtarzanym setki razy
 - Poprawka (#105): szybsze sprzątanie rusztowania – bloki zbierane po drodze, nie w kolejności stawiania
 - Poprawka (#106): pomocnik z osobnego wątku nie wygląda już zawsze na zajętego i dostaje pracę
