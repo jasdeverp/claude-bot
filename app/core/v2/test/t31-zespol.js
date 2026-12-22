@@ -132,6 +132,7 @@ function kit (opt = {}) {
   const main = new FakeRunner(null, null); let stock = {}
   main.c.magazyn = { list: () => stock ? [{}] : [], count: (i) => stock[i] || 0 }
   const team = createTeam({ S: () => settings, main, send () {}, makeRunner: (g, n) => new FakeRunner(g, n), mainExtra: 19, stagger: 5, retryMs: 50 })
+  team.noteLag = () => {} // zacięcia wolnej maszyny (Mac GitHuba) nie decydują o wyniku
   const R = (n) => team.member(n).raw; const all = () => [...team.members.values()]
   const reset = () => { for (const m of all()) { m.raw.jobs.length = 0; m.gaveT = 0; m.pending = []; m.holdUntil = 0; m.owed = 0; m.jobs.clear(); m.raw.beat() } main.jobs.length = 0 }
   main.start(); for (let i = 0; i < 60 && !all().every(m => m.raw.state === 'online'); i++) await sleep(50)

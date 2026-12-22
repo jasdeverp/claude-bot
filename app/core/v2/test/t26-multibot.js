@@ -85,8 +85,10 @@ function fakeBot (srv, dim) {
   const main = new EventEmitter(); main.state = 'offline'; main.status = () => ({ state: main.state })
   const mainJobs = new Map()
   main.c = { brain: { get: (id) => mainJobs.get(id) || null }, bot: { entity: { position: new Vec3(0, 64, 0) } } }
+  os.totalmem = () => 16 * 1073741824 // liczba botów zależy od pamięci Maca (GitHub ma 7 GB → najwyżej 10) – to sprawdza t27
   const team = createTeam({ S, main, send: () => {}, makeRunner: (g, n) => new FakeRunner(g, n), mainExtra: 19, stagger: 10, retryMs: 50 }) // udawane boty: wszystkie w jednym wątku (wątki sprawdza t27)
   for (const m of team.members.values()) m.raw.ctxOf = () => m.ctx
+  const noteLag = team.noteLag; team.noteLag = () => {} // prawdziwe zacięcia wolnej maszyny (Mac GitHuba) nie decydują o wyniku – bezpiecznik ma swój test niżej
   const R = (n) => team.member(n).raw
   await T('na żądanie: 12 dodatkowych botów (limit 19); w grze tylko „razem”; bez dopasowania zasięgu pomocnik widzi 6 chunków', async () => {
     assert.strictEqual(team.members.size, 12)
@@ -141,17 +143,20 @@ function fakeBot (srv, dim) {
   })
   await T('na żądanie: bezpiecznik – przy dużych zacięciach nie woła nowych', async () => {
     // stałe zacięcia przez całe okno pomiaru (10 s): pętla zajęta po 100 ms co chwilę
+    const seen = []; team.noteLag = (ms) => seen.push(ms) // prawdziwy pomiar aplikacji
     const hog = setInterval(() => { const t = Date.now(); while (Date.now() - t < 100) {} }, 110)
     await sleep(10500); clearInterval(hog)
+    team.noteLag = () => {}; assert(Math.max(...seen) >= 80, 'zmierzone zacięcie: ' + seen); noteLag(Math.max(...seen))
     assert(team.load() < 80, '3.7: jedno zacięcie (np. przy wchodzeniu botów) jeszcze nie blokuje pomocników')
-    team.noteLag(100) // drugi pomiar z rzędu też wysoki; pierwszy (prawdziwy) musiał wyjść ≥80
-    assert(team.load() >= 80, 'zmierzone zacięcie: ' + team.load())
+    noteLag(100) // drugi pomiar z rzędu też wysoki
+    assert(team.load() >= 80, 'obciążenie: ' + team.load())
     const started = (n) => R(n).calls.filter(c => c[0] === 'start').length
     const s6 = started('Pom6')
     mainJobs.set(70, { id: 70, args: { count: 160 }, label: 'zbieram drewno (160)' })
     U.emit('job_added', { id: 70, kind: 'collect', by: 'bot-local', for: 'Piotrek', args: { count: 160 } })
     await sleep(2000)
     assert.strictEqual(started('Pom6'), s6, 'nikt nowy nie wszedł')
+    noteLag(0)
   })
   await T('zdobądź N surowca: podział jak drewno (rudy dla pomocników)', async () => {
     for (const m of team.members.values()) { m.raw.open.clear(); m.pending = [] } // pomocnicy w grze są wolni
