@@ -26,6 +26,7 @@ K.link((m) => post({ t: 'k', m })) // zajęte drzewa i rudy, prośby o rzeczy, z
 // jedno AI dla całej aplikacji – wspólna blokada myślenia i polecenia dla botów z innych wątków
 const TH = require('./thinker')
 TH.setShared(workerData.aiLock || null)
+require('./v2/lib/pamiec').start(workerData.thread || 1) // 3.7: każdy wątek sprząta swoją pamięć, w innej chwili niż pozostałe
 TH.team.remoteTell = (to, text, asker) => { post({ t: 'tell', nick: to, text, asker }); return true }
 // wołanie pomocnika idzie do aplikacji (tam jest lista drużyny); ustawienie czytane z bieżącej konfiguracji
 TH.team.canCallHelper = () => [...bots.values()].some(b => b.cfg && b.cfg.team && b.cfg.team.aiCall)

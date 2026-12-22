@@ -158,7 +158,12 @@ function kit (opt = {}) {
     for (const j of R('Zwykly').jobs) j.done = true; team.member('Zwykly').gaveT = 0; team.tick(); assert.strictEqual(main.jobs[0].args.helpers, 2); reset(); team.tick()
   })
   await T('deski dla pomocnika: tyle samo przy prośbie i przy liczeniu braków (bez stołu i patyków, gdy nie ma schodów)', () => {
-    const { helperPlanks } = require('../lib/build')
+    const { helperPlanks, nextToClear } = require('../lib/build')
+    { // czyszczenie działki: z miejsca wszystko w zasięgu od góry, blok pod nogami na końcu, potem najbliższy – nie warstwami przez całą działkę
+      const { Vec3 } = require('vec3'); const v = (x, y, z) => new Vec3(x, y, z); const me = v(0.5, 64, 0.5); const all = () => true
+      assert.strictEqual(nextToClear([v(9, 70, 0), v(0, 63, 0), v(2, 64, 0), v(1, 66, 0)], me, all), 3); assert.strictEqual(nextToClear([v(9, 70, 0), v(0, 63, 0)], me, all), 1); assert.strictEqual(nextToClear([v(0, 63, 0), v(2, 64, 0)], me, all), 1)
+      assert.strictEqual(nextToClear([v(9, 70, 0), v(6, 64, 0)], me, all), 1); assert.strictEqual(nextToClear([v(1, 66, 0), v(2, 64, 0)], me, (p) => p.y < 66), 1); assert.strictEqual(nextToClear([v(0, 63, 0)], me, all), 0)
+    }
     assert.strictEqual(helperPlanks({ PLANKS: 45 }), 45); assert.strictEqual(helperPlanks({ PLANKS: 46, STAIR: 18 }), 46 + 30 + 4); assert.strictEqual(helperPlanks({ PLANKS: 37, STAIR: 17, SLAB: 1 }, true), 37 + 30 + 3)
   })
   await T('budowa: główny ma cały materiał → nikt nie idzie do lasu; ma za mało → pomocnicy zbierają drewno domu', () => {

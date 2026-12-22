@@ -17,6 +17,9 @@ const RULES = [
   // pathfinder: po otwarciu furtki zostawał placing=true bez bloku → błąd co tick i bot stał w miejscu
   { end: 'mineflayer-pathfinder/index.js', fn: (s) => rep('      // Open gates or doors', '      if (placing && !placingBlock) { placing = false; return }\n\n      // Open gates or doors')(s)
     .replace('if (astarContext && astartTimedout) {', 'if (astarContext && astartTimedout && !bot._catchup) {') },
+  // 3.7: szukanie drogi liczy się porcjami; pierwsza porcja bez ani jednego kroku („partial”, pusta droga) znaczyła dla goto „koniec”.
+  // Przy kilku botach porcje są małe, więc bot rezygnował po chwili („nie doszedłem”), choć droga była. Teraz czeka na wynik.
+  { end: 'mineflayer-pathfinder/lib/goto.js', fn: rep('if (results.path.length === 0) {', "if (results.path.length === 0 && results.status === 'partial') return\n      if (results.path.length === 0) {") },
   // mineflayer nie wie, że 26.x używa nazw akcji → wysyłał stare numery (sprint, wstawanie z łóżka)
   // 3.7: fizyka dostaje lekkie bloki (fizyka.js); po zacięciu nadrabia do 4 ticków naraz, ale szuka drogi tylko w pierwszym
   // (wcześniej przy 4 botach jedno zacięcie dokładało 16 porcji szukania drogi i robiło następne)

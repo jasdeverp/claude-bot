@@ -93,7 +93,7 @@ function createActions (ctx) {
       spots.sort((a, b) => a.d - b.d)
       for (const s of spots.slice(0, 4)) {
         U.check(sig)
-        const r0 = await move.goto(sig, s.q, 0, { noCrumbs: true, maxMs: 20000 })
+        const r0 = await move.goto(sig, s.q, 0, { noCrumbs: true, maxMs: 12000, thinkMs: 1500 })
         if (r0.ok && bot.blockAt(p) && A.reachOk(p)) return { ok: true }
       }
     }
@@ -391,7 +391,10 @@ function createActions (ctx) {
     // narzędzie: problem „nie mam właściwego” → rozwiązanie „zrób je” (z materiałów, które też zdobędzie)
     const tr = U.flag('tools') ? await A.ensureTool(sig, bl, job, a._chain) : oldToolCheck(bl)
     if (!tr.ok) return tr
+    // 3.7: narzędzie robił przy stole kilkanaście bloków dalej i kopał STAMTĄD – serwer odrzucał, a bot czekał do 20 s. Wraca do bloku.
+    if (!A.reachOk(p)) { const back = await A.goNear(sig, p, null, job); if (!back.ok) return back }
     bl = bot.blockAt(p) || bl
+    if (AIR_RE.test(bl.name)) return { ok: true, already: true }
     const tool = bot.pathfinder.bestHarvestTool(bl)
     if (tool) await bot.equip(tool, 'hand').catch(() => {})
     else if (bot.heldItem && /_(sword|pickaxe|axe|shovel|hoe)$/.test(bot.heldItem.name) === false) await bot.unequip('hand').catch(() => {})

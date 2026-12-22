@@ -96,4 +96,17 @@ T('szukanie bloków: ten sam wynik i kolejność co w bibliotece (numery, lista,
   const t = (f) => { const s = process.hrtime.bigint(); for (let i = 0; i < 3; i++) f(cases[3]); return Number(process.hrtime.bigint() - s) / 3e6 }
   const fast = t(b2.findBlocks); const old = t(slow); console.log(`  brak bloku w promieniu 32: ${old.toFixed(1)} → ${fast.toFixed(1)} ms`); assert(fast * 5 < old, fast + ' ' + old)
 })
-console.log(`\n${ok} testów OK`)
+{ // sprzątanie pamięci: dopiero powyżej limitu, najwyżej co 10 min, dwa naraz nie; bez wsparcia w silniku – nic
+  const P = require('../lib/pamiec'); let n = 0; const gc = async () => { n++ }; const st = {}; const big = P.LIMIT + 1; const t0 = 1e12
+  Promise.all([]).then(async () => {
+    const r = [await P.trim(st, { gc, rss: P.LIMIT - 1, now: t0 }), await P.trim(st, { gc, rss: big, now: t0 }), await P.trim(st, { gc, rss: big, now: t0 + 60000 }), await P.trim(st, { gc, rss: big, now: t0 + P.EVERY }), await P.trim({}, { gc: async () => { throw new Error('x') }, rss: big, now: t0 })]
+    T('sprzątanie pamięci: powyżej limitu, co 10 minut, błąd silnika nie przeszkadza', () => { assert.deepStrictEqual(r, [false, true, false, true, true]); assert.strictEqual(n, 2); assert.strictEqual(typeof P.collector(), 'function') })
+  })
+}
+{ // goto: pusta droga z porcji „jeszcze liczę” to nie koniec trasy
+  const EventEmitter = require('events'); const goto = require('mineflayer-pathfinder/lib/goto')
+  const run = async (events) => { const b = Object.assign(new EventEmitter(), { pathfinder: { setGoal () {} } }); let end = null; goto(b, {}).then(() => { end = 'koniec' }, e => { end = e.name }); const out = []; for (const e of events) { b.emit(...e); await new Promise(r => setTimeout(r, 5)); out.push(end) } return out }
+  const up = (status, n) => ['path_update', { status, path: Array(n).fill({}) }]
+  Promise.all([run([up('partial', 0), up('partial', 2), up('success', 3), ['goal_reached', {}]]), run([up('partial', 0), up('noPath', 2)]), run([up('success', 0)]), run([up('partial', 0), up('timeout', 0)])]).then(r => T('droga liczona porcjami: pusta porcja nie kończy trasy; koniec, brak drogi i za długo – jak dawniej', () =>
+    assert.deepStrictEqual(r, [[null, null, null, 'koniec'], [null, 'NoPath'], ['koniec'], [null, 'koniec']]))).then(() => console.log(`\n${ok} testów OK`))
+}

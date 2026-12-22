@@ -297,6 +297,7 @@ function createTeam ({ S, main, makeRunner, send, mainExtra = MAIN_EXTRA, stagge
   // na serwer blokowało wołanie pomocników do całej pracy zleconej zaraz potem
   let lag = 0; let lagLast = 0
   T.noteLag = (ms) => { lag = Math.min(lagLast, ms); lagLast = ms }
+  const stopTrim = require('./v2/lib/pamiec').start(0) // 3.7: sprzątanie pamięci przy wielu botach
   const lagTimer = setInterval(() => { T.noteLag(lagH.percentile(99) / 1e6); lagH.reset() }, 10000); lagTimer.unref?.()
   T.load = () => Math.round(lag)
   T.lagMax = LAG_MAX
@@ -534,7 +535,7 @@ function createTeam ({ S, main, makeRunner, send, mainExtra = MAIN_EXTRA, stagge
   }
   T.onSuspend = () => { for (const m of T.members.values()) m.call('onSuspend') }
   T.onResume = () => { for (const m of T.members.values()) m.call('onResume') }
-  T.dispose = () => { clearInterval(leadTimer); clearInterval(matesTimer); clearInterval(roleTimer); if (mem) mem.sync.stop(); clearInterval(idleTimer); clearInterval(lagTimer); lagH.disable(); for (const k of [...T.members.keys()]) remove(k); K.setLocal([]); K.link(null); require('./thinker').team.remoteTell = null; require('./thinker').team.callHelper = null; require('./thinker').team.canCallHelper = () => false; K.seen.clear(); K.leaderPos = () => null }
+  T.dispose = () => { clearInterval(leadTimer); clearInterval(matesTimer); clearInterval(roleTimer); if (mem) mem.sync.stop(); clearInterval(idleTimer); clearInterval(lagTimer); stopTrim(); lagH.disable(); for (const k of [...T.members.keys()]) remove(k); K.setLocal([]); K.link(null); require('./thinker').team.remoteTell = null; require('./thinker').team.callHelper = null; require('./thinker').team.canCallHelper = () => false; K.seen.clear(); K.leaderPos = () => null }
   T.sync()
   return T
 }

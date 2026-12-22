@@ -274,6 +274,15 @@ function findCaveSite (blockAt, near, dims, opts) {
 const cutPlanks = (n) => Math.ceil(Math.max(0, n.STAIR || 0) / 4) * 6 + Math.ceil(Math.max(0, n.SLAB || 0) / 6) * 3
 /** Deski na część pomocnika: same deski + na schody i półbloki (wtedy też stół). TEN SAM wzór przy prośbie do głównego i przy
  *  liczeniu braków – gdy się różniły o 6 desek, pomocnik zawsze szedł do lasu po 2 kłody. */
+// 3.7: który blok z listy zdjąć teraz: w zasięgu ręki – najwyższy, potem spod nóg, a dopiero potem dalsze – od najbliższego
+function nextToClear (list, me, reach) {
+  const f = me.floored(); const eye = me.offset(0, 1.62, 0)
+  const near = list.map((p, i) => ({ p, i, d: p.offset(0.5, 0.5, 0.5).distanceTo(eye), under: p.x === f.x && p.z === f.z && p.y < f.y }))
+  const hit = near.filter(e => e.d <= 5 && !e.under).sort((a, b) => b.p.y - a.p.y || a.d - b.d).find(e => reach(e.p))
+  if (hit) return hit.i
+  const step = near.find(e => e.under && e.p.y === f.y - 1); if (step) return step.i // z wysepki liści schodzi blok po bloku – drogi w dół by nie znalazł
+  return near.sort((a, b) => a.under - b.under || a.d - b.d)[0].i
+}
 const helperPlanks = (n, table) => (n.PLANKS || 0) + cutPlanks(n) + ((n.STAIR || n.SLAB) && !table ? 4 : 0)
 /** 3.7: podejdź do bota z drużyny i poproś o rzeczy; czekaj, aż odda (najwyżej 30 s). Czego nie dostanie, zdobędzie sam. */
 async function askMate (ctx, sig, mate, need, again = 1) {
@@ -571,7 +580,20 @@ function createBuildJob () {
         }
         // najpierw ocena, ile tego jest (drewno/kamień/ziemia) → odpowiednie narzędzie, potem kopanie
         act.planWork(rm.map(([p]) => U.arr(p)), job)
-        for (const [p, collect] of rm) { U.check(sig); await act.dig(sig, { pos: U.arr(p), collect }, job) }
+        const solid = rm.some(([, collect]) => collect)
+        // 3.7: rzeczy zbierane RAZ, na końcu – w lesie po każdej kłodzie z korony szedł po nią 7–9 s, choć nie było dojścia
+        // Kolejność jak człowiek: najpierw wszystko, czego sięga z miejsca, w którym stoi (od góry, spod nóg na końcu), potem najbliższe –
+        // wcześniej szedł warstwami przez całą działkę i w lesie do każdego liścia szukał osobnej drogi po koronach
+        const again = new Set()
+        while (rm.length) {
+          U.check(sig)
+          const i = nextToClear(rm.map(r => r[0]), bot.entity.position, (p) => act.reachOk(p))
+          const [p, collect] = rm.splice(i, 1)[0]
+          const f = bot.entity.position.floored(); const under = p.x === f.x && p.z === f.z && p.y === f.y - 1 && (act.safeUnder(p) || !act.fallRisk(p).bad)
+          const r = await act.dig(sig, { pos: U.arr(p), collect: false }, under ? Object.assign({}, job, { grants: Object.assign({}, job.grants, { digDown: true }) }) : job)
+          if (r && !r.ok && !r.protected && !again.has(U.key(p))) { again.add(U.key(p)); rm.push([p, collect]) }
+        }
+        if (solid) await act.pickup(sig, { near: [O.x + Math.floor(plan.W / 2), O.y, O.z + Math.floor(plan.D / 2)], radius: Math.max(plan.W, plan.D), maxMs: 20000, strictTime: true, retry: true })
         cp.cleared = true
       }
 
@@ -1018,4 +1040,4 @@ function createBuildJob () {
   return J
 }
 
-module.exports = { createBuildJob, helperPlanks, houseBlueprint, styledBlueprint, PLANS, STYLES, PALETTES, paletteFor, withState, findCaveSite, caveFrame, CAVE_SIZES }
+module.exports = { createBuildJob, helperPlanks, nextToClear, houseBlueprint, styledBlueprint, PLANS, STYLES, PALETTES, paletteFor, withState, findCaveSite, caveFrame, CAVE_SIZES }
