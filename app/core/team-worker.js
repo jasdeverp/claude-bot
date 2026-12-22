@@ -21,6 +21,9 @@ K.link((m) => post({ t: 'k', m })) // zajęcia drzew i rud idą do reszty roju
 const TH = require('./thinker')
 TH.setShared(workerData.aiLock || null)
 TH.team.remoteTell = (to, text, asker) => { post({ t: 'tell', nick: to, text, asker }); return true }
+// 3.6.2: wołanie pomocnika idzie do aplikacji (tam jest lista drużyny); ustawienie czytane z bieżącej konfiguracji
+TH.team.canCallHelper = () => !!(cfg && cfg.team && cfg.team.aiCall)
+TH.team.callHelper = (text, asker) => { post({ t: 'helper', text, asker }); return { ok: true, result: 'wysłane do aplikacji' } }
 
 const runner = U.runAs(ctx, () => new BotRunner(() => cfg, { dataDir, devMode: false, codeInfo, extra: nick }))
 for (const ev of ['log', 'chat', 'msa', 'status']) runner.on(ev, (d) => post({ t: 'ev', ev, d }))

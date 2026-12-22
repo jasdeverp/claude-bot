@@ -136,7 +136,7 @@ document.querySelectorAll('input[name=provider]').forEach(r => r.addEventListene
 // ---------- 3.5 DRUŻYNA BOTÓW ----------
 // EDIT = nick bota, którego AI i zachowanie teraz edytujesz ('' = główny). Przy „takich samych ustawieniach” zawsze główny.
 let EDIT = ''
-const teamOf = (x) => Object.assign({ sameSettings: true, greet: false, swarm: false, joinDelay: 5, bots: [] }, x.team || {})
+const teamOf = (x) => Object.assign({ sameSettings: true, greet: false, swarm: false, joinDelay: 5, aiCall: false, bots: [] }, x.team || {})
 // ile botów naraz (z rdzenia, zależy od pamięci Maca); bez danych: drużyna 5, rój 20
 let TEAM_MAX = { team: 11, swarm: 20 }
 const teamMax = (t) => t.swarm ? TEAM_MAX.swarm : TEAM_MAX.team
@@ -172,7 +172,7 @@ function renderTeam () {
     row.append(nick, mode, ai, roam, auth, on, del); box.append(row)
   })
   if (!t.bots.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Na razie tylko jeden bot.'; box.append(p) }
-  $('team-same').checked = t.sameSettings !== false; $('team-greet').checked = t.greet === true
+  $('team-same').checked = t.sameSettings !== false; $('team-greet').checked = t.greet === true; $('team-aicall').checked = t.aiCall === true
   $('team-swarm').checked = t.swarm === true; $('team-delay').value = t.joinDelay || 5; $('team-swarm-row').classList.toggle('hidden', t.swarm !== true)
   const sel = $('team-edit'); sel.innerHTML = ''
   for (const n of ['', ...t.bots.map(b => b.username).filter(Boolean)]) { const o = document.createElement('option'); o.value = n; o.textContent = n || (S.bot.username + ' (główny)'); sel.append(o) }
@@ -189,7 +189,7 @@ function readTeam () {
     out.push({ ...old, username: nick, mode: row.querySelector('.tb-mode').value, ai: row.querySelector('.tb-ai').value, roam: row.querySelector('.tb-roam').value, auth: row.querySelector('.tb-auth').value, enabled: row.querySelector('.tb-on').checked })
   }
   $('team-note').textContent = bad.length ? 'Nick bota: 3–16 znaków, litery, cyfry i _ (' + bad.join(', ') + ')' : ''
-  return { ...t, sameSettings: chk('team-same'), greet: chk('team-greet'), swarm: chk('team-swarm'), joinDelay: Math.max(2, Math.min(60, Number($('team-delay').value) || 5)), bots: out }
+  return { ...t, sameSettings: chk('team-same'), greet: chk('team-greet'), aiCall: chk('team-aicall'), swarm: chk('team-swarm'), joinDelay: Math.max(2, Math.min(60, Number($('team-delay').value) || 5)), bots: out }
 }
 const tooMany = (t) => { $('team-note').textContent = t.swarm ? `Najwyżej ${teamMax(t)} botów naraz na tym Macu (główny + ${teamMax(t) - 1}).` : 'Najwyżej 11 botów naraz (główny + 10). Więcej da się w roju.'; flash($('team-note')) }
 $('team-add').onclick = () => { S = collect(); const t = teamOf(S); if (t.bots.length >= teamMax(t) - 1) return tooMany(t); t.bots.push({ username: '', mode: 'razem', auth: 'offline', enabled: true }); S.team = t; renderTeam() }

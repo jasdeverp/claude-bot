@@ -77,6 +77,7 @@ function workerRunner ({ nick, getCfg, dataDir, codeInfo }) {
     else if (m.t === 'k') { K.apply(m.m); r.emit('k', m.m) }
     else if (m.t === 'ready') r.botDir = m.botDir
     else if (m.t === 'tell') r.emit('tell', m) // AI tego wątku daje pracę innemu botowi
+    else if (m.t === 'helper') r.emit('helper', m) // AI tego wątku woła pomocnika
     else if (m.t === 'res') { const f = waits.get(m.id); waits.delete(m.id); if (f) f(m) }
   })
   w.on('error', (e) => r.emit('log', 'wątek bota: ' + e.message))
@@ -127,6 +128,7 @@ function createTeam ({ S, main, makeRunner, send, stagger = 5000, dataDir = '', 
       // zajęcie od jednego wątku → do pozostałych (główny już je przyjął w workerRunner)
       m.raw.on('k', (msg) => { for (const o of T.members.values()) if (o !== m && o.raw.remote) o.raw.k(msg) })
       m.raw.on('tell', (x) => tellBot(x.nick, x.text, x.asker))
+      m.raw.on('helper', (x) => callHelper(x.text, x.asker))
     } else {
       m.raw = U.runAs(ctx, () => makeRunner(getCfg, nick))
       // 3.6: wspólna wiedza – ten sam świat co główny → pamięć świata głównego (teren, budowle, skrzynie, szlaki)
@@ -242,6 +244,7 @@ function createTeam ({ S, main, makeRunner, send, stagger = 5000, dataDir = '', 
   function give (m, part, forWho) {
     if (!online(m)) { m.pending.push(Object.assign({ for: forWho }, part)); return }
     m.idleSince = null
+    if (part.text) { m.command(part.text, forWho); return } // 3.6.2: polecenie od AI („zawołaj pomocnika do …”)
     m.addJob(part.kind, part.args, { by: 'bot-local', for: forWho, why: 'pomagam ' + mainNick() }, part.deliver)
   }
   const flush = (m) => { for (const p of m.pending.splice(0)) give(m, p, p.for) }
@@ -266,6 +269,21 @@ function createTeam ({ S, main, makeRunner, send, stagger = 5000, dataDir = '', 
     const m = T.member(nick); if (!m || !online(m)) return false
     m.command(text, asker); return true
   }
+  // 3.6.2: AI woła pomocnika „na żądanie” do jednego zadania – wolny z tych w grze albo nowy (limit i bezpiecznik
+  // przy obciążeniu jak przy podziale pracy); tylko gdy w ustawieniach włączone „AI może wołać pomocników”
+  const aiCall = () => !!((S().team || {}).aiCall) && [...T.members.values()].some(m => modeOf(conf(m.nick)) === 'zadanie')
+  function callHelper (text, asker) {
+    if (!aiCall()) return { ok: false, error: 'wołanie pomocników jest wyłączone w ustawieniach (Bot → Drużyna botów)' }
+    if (/^(st[óo]j|stop|wyjd[źz]|roz[łl][ąa]cz)/i.test(text)) return { ok: false, error: 'to nie jest zadanie dla pomocnika' }
+    let m = [...T.members.values()].find(x => modeOf(conf(x.nick)) === 'zadanie' && online(x) && !busy(x))
+    if (!m) m = callIn()
+    if (!m) return { ok: false, error: lag > LAG_MAX ? 'aplikacja jest teraz obciążona – spróbuj za chwilę albo zrób to sam' : 'wszyscy pomocnicy są zajęci (najwyżej ' + MAX_EXTRA + ')' }
+    give(m, { text }, asker || U.owner())
+    U.log(`${m.nick}: ${text} (zawołany przez AI).`)
+    return { ok: true, bot: m.nick, result: online(m) ? 'przyjął' : 'wchodzi do gry' }
+  }
+  const TH = require('./thinker')
+  TH.team.callHelper = callHelper; TH.team.canCallHelper = aiCall
   require('./thinker').team.remoteTell = (nick, text, asker) => { const m = T.member(nick); return lc(nick) === lc(mainNick()) || (m && m.raw.remote) ? tellBot(nick, text, asker) : false }
   // 3.6.1 WSPÓLNA BUDOWA: główny skończył fundament – jeden pomocnik (w tym samym wątku: zna tę budowę) stawia drugą
   // połowę ścian i dachu. Rój (osobne wątki, osobna pamięć) dalej tylko donosi drewno.
@@ -386,7 +404,7 @@ function createTeam ({ S, main, makeRunner, send, stagger = 5000, dataDir = '', 
   T.summary = () => ({ bots: [...T.members.values()].map(m => T.status[lc(m.nick)] || { nick: m.nick, state: m.raw.state }), friends: K.friendList(), limits: T.limits() })
   T.onSuspend = () => { for (const m of T.members.values()) m.call('onSuspend') }
   T.onResume = () => { for (const m of T.members.values()) m.call('onResume') }
-  T.dispose = () => { clearInterval(idleTimer); clearInterval(lagTimer); lagH.disable(); for (const k of [...T.members.keys()]) remove(k); K.setLocal([]); K.link(null); require('./thinker').team.remoteTell = null; K.seen.clear(); K.leaderPos = () => null }
+  T.dispose = () => { clearInterval(idleTimer); clearInterval(lagTimer); lagH.disable(); for (const k of [...T.members.keys()]) remove(k); K.setLocal([]); K.link(null); require('./thinker').team.remoteTell = null; require('./thinker').team.callHelper = null; require('./thinker').team.canCallHelper = () => false; K.seen.clear(); K.leaderPos = () => null }
   // przełączenie drużyna ↔ rój: boty muszą powstać od nowa (w tym samym wątku albo w osobnych)
   let wasSwarm = swarm()
   const resync = T.sync

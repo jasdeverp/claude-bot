@@ -178,6 +178,22 @@ function fakeBot (srv, dim) {
     U.emit('build_ready', { id: 8, plan: 'dom', wood: 'oak', left: 10, for: 'Piotrek' }); await sleep(50)
     assert.strictEqual(n0('build').length, b1, 'mały dom (10 bloków) – bez pomocnika')
   })
+  await T('3.6.2 AI woła pomocnika: wyłączone w ustawieniach → odmowa; włączone → jeden pomocnik dostaje polecenie', async () => {
+    const TH = require('../../thinker')
+    const me = { c: { ownerName: () => 'Piotrek' }, U }
+    assert.strictEqual(TH.Thinker.prototype.helper.call(me, { text: 'zbierz 32 drewna' }).ok, false, 'domyślnie wyłączone')
+    settings.team.aiCall = true
+    try {
+      for (const m of team.members.values()) { m.raw.open.clear(); m.pending = []; m.owed = 0 }
+      const r = TH.Thinker.prototype.helper.call(me, { text: 'zbierz 32 drewna' })
+      assert(r.ok && r.bot, JSON.stringify(r))
+      const got = () => [...team.members.values()].filter(m => m.raw.calls.some(c => c[0] === 'cmd' && c[1] === 'zbierz 32 drewna'))
+      for (let i = 0; i < 40 && !got().length; i++) await sleep(100)
+      assert.deepStrictEqual(got().map(m => m.nick), [r.bot])
+      assert.strictEqual(TH.Thinker.prototype.helper.call(me, { text: 'stop' }).ok, false, 'stop to nie zadanie')
+      assert.strictEqual(TH.Thinker.prototype.helper.call(me, { text: '' }).ok, false)
+    } finally { settings.team.aiCall = false }
+  })
   team.dispose()
 
   // ---------- 3.6.1: miejsca budowy i zagrożenia (wspólne także między wątkami roju) ----------

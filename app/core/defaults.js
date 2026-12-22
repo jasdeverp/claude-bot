@@ -7,7 +7,7 @@ module.exports = () => ({
   skin: { mode: 'ai', variant: 'classic' }, // 3.6.7: skin bota z kontem Microsoft: 'ai' (robot Craftmate), 'plik' (data: base64 PNG), 'brak'
   legal: {}, // 3.6.4: { accepted: wersja dokumentów, at } – ustawia okno po akceptacji regulaminu i polityki prywatności
   privacy: { share: false }, // 3.6.4: udostępnianie danych o błędach – opcjonalne, domyślnie wyłączone (na razie nic nie wysyła)
-  team: { sameSettings: true, greet: false, swarm: false, joinDelay: 5, bots: [] }, // 3.6.3: rój (do 20 botów w osobnych wątkach) tylko po włączeniu; // 3.5: powitanie na czacie publicznym tylko na życzenie (na cudzych serwerach wygląda jak spam)
+  team: { sameSettings: true, greet: false, swarm: false, joinDelay: 5, aiCall: false, bots: [] }, // 3.6.2: aiCall – AI może wołać pomocników na żądanie; // 3.6.3: rój (do 20 botów w osobnych wątkach) tylko po włączeniu; // 3.5: powitanie na czacie publicznym tylko na życzenie (na cudzych serwerach wygląda jak spam)
   ai: {
     enabled: true,
     provider: 'ollama',          // ollama | openai | anthropic | claude-app (Claude w czacie przez folder-most)
