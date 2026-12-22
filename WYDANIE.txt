@@ -12,16 +12,28 @@ wersja: 3.7.0
   tylko raz, wspólny dla wszystkich botów także między wątkami – 20 botów zajmuje ok. 1,1–1,4 GB zamiast 3 GB
 - Dynamiczny zasięg widzenia: bot przy zwykłej pracy widzi tyle, ile potrzebuje, a dalej patrzy, gdy szuka lub idzie
   (przełącznik w ustawieniach)
-- Wspólny magazyn drużyny: stań przy skrzyni i napisz „wspólny magazyn”, potem, „co jest w magazynie”. Boty odkładają tam nadwyżki
-  i biorą stamtąd, zanim pójdą kopać
+- Wspólny magazyn drużyny: stań przy skrzyni i napisz „wspólny magazyn”; stan pokazuje „co jest
+  w magazynie”. Boty odkładają tam rzeczy i biorą stamtąd, zanim pójdą kopać
 - Ratowanie rzeczy: gdy bot zginie, najbliższy wolny z drużyny zbiera jego rzeczy i mu je oddaje
-- Role botów: drwal, górnik, rolnik, strażnik, budowniczy – wybór przy każdym bocie w Drużynie botów
+- Role botów: drwal, górnik, farmer, strażnik, budowniczy – wybór przy każdym bocie w Drużynie botów
 - Wspólny cel: „zróbcie mi żelazną zbroję” – pomocnicy kopią żelazo i węgiel, główny przetapia i robi
 - Większe domy stawia 2–4 budowniczych, a główny najpierw rozdaje im drewno, które już ma
 - Panel drużyny: mapka z botami, praca i życie każdego, zawartość magazynu, przyciski „do mnie”, „stop” i zadanie
-- Bot wybiera rudę, do której jest najmniej kopania, a nie najbliższą w linii prostej (zakopaną pod nogami)
-- Lżejsze liczenie ruchu i zmian bloków – krótsze zacięcia przy wielu botach
-- Poprawki: BLEDY
+- „daj mi 4 deski” (patyki, pochodnie, skrzynię, węgiel…) działa bez AI: bot bierze z plecaka albo magazynu, robi
+  albo zdobywa i przynosi
+- Lżejsze liczenie ruchu i zmian bloków – krótsze zacięcia przy wielu botach (#113)
+- Poprawka (#104): pomocnik nie stoi już przy jednej kłodzie z odruchem „zamknięcie” powtarzanym setki razy
+- Poprawka (#105): szybsze sprzątanie rusztowania – bloki zbierane po drodze, nie w kolejności stawiania
+- Poprawka (#106): pomocnik z osobnego wątku nie wygląda już zawsze na zajętego i dostaje pracę
+- Poprawka (#107): gdy jeden bot zmieni blok, pozostałe od razu to widzą i poprawiają drogę
+- Poprawka (#108): jedno zacięcie przy wejściu botów nie blokuje już wołania pomocników
+- Poprawka (#109): pomocnicy przy budowie nie idą do lasu, gdy główny ma całe drewno; rzeczy trafiają do tego bota,
+  który o nie prosił
+- Poprawka (#110): bot wybiera rudę, do której jest najmniej kopania, i nie szuka bloków surowca daleko pod ziemią
+- Poprawka (#111): gdy stół albo piec nie pasuje w jednym miejscu, bot próbuje obok zamiast porzucać pracę
+- Poprawka (#112): bot nie stoi już nad mobem, do którego nie da się dojść
+- Poprawka (#114): w walce bot nie cofa się i nie krąży w przepaść
+- Poprawka (#115): pomocnik nie zabiera wsadu z cudzego pieca, a piec nie gaśnie w połowie
 
 # Wcześniej – Craftmate 3.6.2 (kanał jasdeverp, autor: Jaś)
 - AI może wołać pomocników: nowy przełącznik w Bot → Drużyna botów – „AI może wołać pomocników na żądanie do zadań”

@@ -276,7 +276,7 @@ const cutPlanks = (n) => Math.ceil(Math.max(0, n.STAIR || 0) / 4) * 6 + Math.cei
  *  liczeniu braków – gdy się różniły o 6 desek, pomocnik zawsze szedł do lasu po 2 kłody. */
 const helperPlanks = (n, table) => (n.PLANKS || 0) + cutPlanks(n) + ((n.STAIR || n.SLAB) && !table ? 4 : 0)
 /** 3.7: podejdź do bota z drużyny i poproś o rzeczy; czekaj, aż odda (najwyżej 30 s). Czego nie dostanie, zdobędzie sam. */
-async function askMate (ctx, sig, mate, need) {
+async function askMate (ctx, sig, mate, need, again = 1) {
   const { bot, act, move, brain } = ctx; const me = bot.username
   brain.step('biorę materiały od ' + mate)
   const had = Object.fromEntries(Object.keys(need).map(it => [it, act.count(it)]))
@@ -304,6 +304,14 @@ async function askMate (ctx, sig, mate, need) {
       await U.wait(sig, 400)
     }
   } finally { KU.unwant(me, mate); KU.release(turn, me) }
+  for (const it of Object.keys(need)) {
+    const extra = act.count(it) - had[it] - need[it]; if (extra <= 0) continue
+    const o = KU.wantsFor(mate).find(w => w.from.toLowerCase() !== me.toLowerCase() && w.items[it]); const oe = o && bot.players[o.from] && bot.players[o.from].entity; if (!oe) continue
+    await move.goto(sig, U.arr(oe.position), 2, { noCrumbs: true, maxMs: 8000 }).catch(err => { U.check(sig); return err })
+    await act.drop(sig, { item: it, count: extra, toEntity: oe }).catch(err => { U.check(sig); return err })
+  }
+  const short = Object.fromEntries(Object.entries(need).map(([it, n]) => [it, n - (act.count(it) - had[it])]).filter(([, n]) => n > 0))
+  if (Object.keys(short).length && again > 0) return askMate(ctx, sig, mate, short, again - 1)
   const got = Object.keys(need).filter(it => act.count(it) > had[it]).map(it => (act.count(it) - had[it]) + '× ' + it)
   U.log(got.length ? 'Dostałem od ' + mate + ': ' + got.join(', ') + '.' : mate + ' nic mi nie dał – zbieram sam.')
 }
@@ -314,8 +322,9 @@ async function handOver (ctx, sig, left) {
     const e = bot.players[w.from] && bot.players[w.from].entity
     if (!e || e.position.distanceTo(bot.entity.position) > 5) continue
     // ktoś inny z drużyny stoi tuż obok → chwilę czekam, aż się odsunie (inaczej to on podniesie deski)
-    const crowd = () => [...KU.mates.values()].some(m => { const o = bot.players[m.nick] && bot.players[m.nick].entity; return o && o !== e && o !== bot.entity && o.position.distanceTo(e.position) < 3.5 })
+    const crowd = () => [...KU.mates.values()].some(m => { const o = bot.players[m.nick] && bot.players[m.nick].entity; return o && o !== e && o !== bot.entity && o.position.distanceTo(e.position) < 4.5 })
     for (let i = 0; i < 12 && crowd(); i++) await U.wait(sig, 400)
+    if (crowd() && (w.skips = (w.skips || 0) + 1) < 4) continue // spróbuję po następnym bloku
     const ids = []
     try { for (const [it, n] of Object.entries(w.items)) {
       U.check(sig)
@@ -328,6 +337,11 @@ async function handOver (ctx, sig, left) {
       const have = act.count(it); if (!have) continue
       const k = Math.min(n, Math.max(have - own, Math.floor(have * n / Math.max(1, left(it))))) // za mało na wszystko → po równo
       if (k > 0) { const r = await act.drop(sig, { item: it, count: k, toEntity: e }); if (r && r.ids) ids.push(...r.ids) }
+    }
+    // krok w tył (rzuconą rzecz da się podnieść dopiero po 2 s, a wtedy bierze ją ten, kto stoi najbliżej)
+    if (ids.length) {
+      const me = bot.entity.position; const x = me.x - e.position.x; const z = me.z - e.position.z; const l = Math.hypot(x, z) || 1
+      await ctx.move.goto(sig, [Math.floor(me.x + (x / l || 1) * 4), Math.floor(me.y), Math.floor(me.z + z / l * 4)], 1, { noCrumbs: true, maxMs: 2500 }).catch(err => { U.check(sig); return err })
     }
     // stoję, aż podniesie – inaczej sam wchodziłem w swoje deski przy następnym bloku
     for (let i = 0; i < 16 && ids.some(id => bot.entities[id]); i++) await U.wait(sig, 250)
@@ -436,6 +450,15 @@ function createBuildJob () {
         if (cut.STAIR || cut.SLAB) need[W + '_planks'] = helperPlanks({ PLANKS: need[W + '_planks'], STAIR: cut.STAIR, SLAB: cut.SLAB }, act.count('crafting_table') || cp.table)
         for (const it of Object.keys(need)) { need[it] -= act.count(it); if (need[it] <= 0) delete need[it] }
         if (Object.keys(need).length) await askMate(ctx, sig, a.from, need)
+      }
+      // 3.7: ściany stawia się na podłodze głównego – gdy pomocnik dostał deski szybciej, niż stanął fundament, kończył od razu
+      // z „nie ma się czego zaczepić”. Czeka, aż pod jego częścią coś jest (do 2 min).
+      if (a.part && !cp.floor) {
+        const low = new Map(); for (const b of todo()) { const k = b.p[0] + ',' + b.p[2]; if (!low.has(k) || low.get(k).p[1] > b.p[1]) low.set(k, b) }
+        const base = [...low.values()].filter(b => b.p[1] <= 1)
+        const bare = () => base.some(b => { const x = bot.blockAt(O.offset(b.p[0], b.p[1] - 1, b.p[2])); return !x || x.boundingBox !== 'block' })
+        for (let i = 0; i < 120 && bare(); i++) { brain.step('czekam na fundament głównego'); await U.wait(sig, 1000) }
+        cp.floor = true
       }
       // --- materiały (liczone tylko na BRAKI) ---
       for (let round = 0; round < 3; round++) {
