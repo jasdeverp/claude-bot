@@ -16,6 +16,7 @@ const { JOBS, PRIM } = require('./jobs')
 const { createOps } = require('./ops')
 const { createHot } = require('./hot')
 const { createBuildJob } = require('./build')
+const ZESPOL = require('./zespol')
 const { createTeach } = require('./teach')
 const fs = require('fs')
 const { address } = require('./address')
@@ -101,6 +102,7 @@ function createCore (bot, store, o) {
   // twórczego, a z eksperymentem „komendy” (i OP) budowa /fill i podróż /tp. Jedno miejsce prawdy dla całego bota.
   c.creative = () => !!(bot.game && /creative|spectator/.test(bot.game.gameMode))
   c.act = createActions(c)
+  c.magazyn = ZESPOL.createStorage(c) // 3.7: wspólny magazyn drużyny
   const actionLanes = {
     look: ['head'],
     equip: ['hands'],
@@ -146,7 +148,7 @@ function createCore (bot, store, o) {
     const t = Date.now(); while (Date.now() - t < 2500) { await U.sleep(150); if (bot.entity.position.distanceTo(p0) > 4) { c._cmdPerm = true; return true } }
     c._cmdPerm = false; c._cmdPermT = Date.now(); return false
   }
-  c.JOBS = Object.assign({}, JOBS, createBuildJob()) // ten sam obiekt dostają mózg i wtyczki
+  c.JOBS = Object.assign({}, JOBS, ZESPOL.JOBS, createBuildJob()) // ten sam obiekt dostają mózg i wtyczki
   c.brain = createBrain(c)
   c.teach = createTeach(c)
   Object.assign(c.JOBS, c.teach.jobs)
@@ -157,6 +159,7 @@ function createCore (bot, store, o) {
   const VALUE = { diamond: 10, emerald: 8, ancient_debris: 10, netherite_scrap: 10, netherite_ingot: 10, totem_of_undying: 10, enchanted_golden_apple: 10, enchanted_book: 6, golden_apple: 5, raw_gold: 4, gold_ingot: 4, raw_iron: 2, iron_ingot: 2, lapis_lazuli: 2, redstone: 1, saddle: 5, name_tag: 5, music_disc: 6, heart_of_the_sea: 10, trident: 10, elytra: 10, nautilus_shell: 4, echo_shard: 8, ender_pearl: 4, blaze_rod: 4, nether_star: 10 }
   let lastInv = c.act.inventory(); const firstSeen = c.store.get('zdobycze', () => ({}))
   c.gainTimer = setInterval(() => {
+    try { ZESPOL.aside(c) } catch (e) { U.log('robię miejsce: ' + e.message) } // 3.7: kolega odbiera rzeczy – nie stoję mu na drodze
     if (!bot.entity) return
     const inv = c.act.inventory()
     for (const [n, v] of Object.entries(inv)) {
@@ -183,8 +186,9 @@ function createCore (bot, store, o) {
   }
   const onCollect = (collector, collected) => {
     if (collector !== bot.entity || !collected || collected.name !== 'item') return
-    if ((c.settings().behavior || {}).itemMessages === false || c.creative()) return
     const it = collected.getDroppedItem && collected.getDroppedItem(); if (!it) return
+    ZESPOL.notMine(c, it)
+    if ((c.settings().behavior || {}).itemMessages === false || c.creative()) return
     picked.items[it.name] = (picked.items[it.name] || 0) + it.count
     const who = fromPlayer.get(collected.id); if (who) picked.from = who
     if (!picked.timer) picked.timer = setTimeout(flushPicked, 2500)
@@ -404,9 +408,9 @@ function onChat (c, username, message, direct) {
   if (!a.forMe) { U.emit('chat_other', { player: username, text }); return }
   c.chat.replyTo = { name: username, t: Date.now() }
   if (a.how !== 'wszyscy') c.chat.addressed(username) // do mnie po imieniu / szeptem (nie „wszyscy …”)
-  c._asker = username
+  c._asker = username; c._how = a.how
   let r
-  try { r = c.commands.handle(a.text || 'co robisz') } finally { c._asker = null }
+  try { r = c.commands.handle(a.text || 'co robisz') } finally { c._asker = null; c._how = null }
   // 3.5: „tak/nie” na pytanie AI (nie zadania) – AI dostaje też swoje pytanie, inaczej samo „tak” nic dla niego nie znaczy
   const lq = c.chat.lastQuestion
   const answerTo = !r.handled && U.yesNo(a.text) && lq && Date.now() - lq.t < 300000 && (!lq.to || lq.to === username) ? lq.text : null
@@ -524,7 +528,7 @@ async function routineStep (c, sig, setText) {
   }
   const base = together ? null : c.world.base()
   if (base && base.distanceTo(me) > 10) { setText('wracam do bazy'); const r = await c.move.goto(sig, base, 3); if (!r.ok) await U.wait(sig, 10000); return true }
-  const fur = Object.entries(c.world.places().furnaces || {}).map(([k, v]) => ({ pos: k.split(',').map(Number), v })).find(x => x.v.ready && Date.now() > x.v.ready && U.v(x.pos).distanceTo(me) < 48)
+  const fur = Object.entries(c.world.places().furnaces || {}).map(([k, v]) => ({ pos: k.split(',').map(Number), v })).find(x => x.v.ready && Date.now() > x.v.ready && (!x.v.by || x.v.by === bot.username || Date.now() - x.v.ready > 600000) && U.v(x.pos).distanceTo(me) < 48) // 3.7: cudzy wsad (innego bota) – nie ruszam; pomocnik zabierał głównemu żelazo na zbroję
   if (fur) { setText('odbieram rzeczy z pieca'); const r = await c.act.furnaceCollect(sig, { pos: fur.pos }); if (r.got) c.chat.say(`Odebrałem z pieca ${r.got}× ${fur.v.out || 'rzeczy'}.`); if (!r.ok || !r.got) c.world.setFurnace(fur.pos, r.ok ? Object.assign(fur.v, { ready: Date.now() + 60000 }) : null); return true }
   const drop = Object.values(bot.entities).find(e => c.act.reachableDrop(e) && e.position.distanceTo(me) < 12)
   if (drop && !c.creative() && bot.inventory.emptySlotCount() > 2 && Date.now() - (c._pickT || 0) > 15000) { c._pickT = Date.now(); setText('podnoszę rzeczy'); await c.act.pickup(sig, { radius: 12, maxMs: 12000 }); return true }

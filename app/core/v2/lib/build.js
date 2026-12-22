@@ -270,6 +270,93 @@ function findCaveSite (blockAt, near, dims, opts) {
   return { none: true, why: reason ? 'najbliższe zbocze odpada: ' + reason : 'nie widzę w pobliżu zbocza ze skały, w które zmieści się pokój' }
 }
 
+/** Ile desek pójdzie na schody (6 desek → 4) i półbloki (3 deski → 6). */
+const cutPlanks = (n) => Math.ceil(Math.max(0, n.STAIR || 0) / 4) * 6 + Math.ceil(Math.max(0, n.SLAB || 0) / 6) * 3
+/** Deski na część pomocnika: same deski + na schody i półbloki (wtedy też stół). TEN SAM wzór przy prośbie do głównego i przy
+ *  liczeniu braków – gdy się różniły o 6 desek, pomocnik zawsze szedł do lasu po 2 kłody. */
+// 3.7: który blok z listy zdjąć teraz: w zasięgu ręki – najwyższy, potem spod nóg, a dopiero potem dalsze – od najbliższego
+function nextToClear (list, me, reach) {
+  const f = me.floored(); const eye = me.offset(0, 1.62, 0)
+  const near = list.map((p, i) => ({ p, i, d: p.offset(0.5, 0.5, 0.5).distanceTo(eye), under: p.x === f.x && p.z === f.z && p.y < f.y }))
+  const hit = near.filter(e => e.d <= 5 && !e.under).sort((a, b) => b.p.y - a.p.y || a.d - b.d).find(e => reach(e.p))
+  if (hit) return hit.i
+  const step = near.find(e => e.under && e.p.y === f.y - 1); if (step) return step.i // z wysepki liści schodzi blok po bloku – drogi w dół by nie znalazł
+  return near.sort((a, b) => a.under - b.under || a.d - b.d)[0].i
+}
+const helperPlanks = (n, table) => (n.PLANKS || 0) + cutPlanks(n) + ((n.STAIR || n.SLAB) && !table ? 4 : 0)
+/** 3.7: podejdź do bota z drużyny i poproś o rzeczy; czekaj, aż odda (najwyżej 30 s). Czego nie dostanie, zdobędzie sam. */
+async function askMate (ctx, sig, mate, need, again = 1) {
+  const { bot, act, move, brain } = ctx; const me = bot.username
+  brain.step('biorę materiały od ' + mate)
+  const had = Object.fromEntries(Object.keys(need).map(it => [it, act.count(it)]))
+  KU.want(me, mate, need, 40000); const turn = 'odbior:' + mate.toLowerCase()
+  try {
+    let t0 = Date.now(); const start = t0; let gone = 0
+    while (Date.now() - t0 < 30000) {
+      U.check(sig)
+      const e = bot.players[mate] && bot.players[mate].entity
+      const at = e ? e.position : KU.leaderPos()
+      if (!at) break
+      // kolejka: gdy główny oddaje komuś przede mną, czekam z boku – stojąc obok, podnosilibyśmy sobie nawzajem rzeczy
+      // (jeden miał same kłody, drugi same deski i szedł do lasu)
+      const q = KU.wantsFor(mate); const first = q.length ? q[0].from.toLowerCase() : null
+      if (((first && first !== me.toLowerCase()) || KU.claimedByOther(turn, me)) && Date.now() - start < 60000) {
+        t0 = Date.now(); KU.want(me, mate, need, 40000)
+        if (at.distanceTo(bot.entity.position) < 6) { const d = bot.entity.position.minus(at); const l = Math.hypot(d.x, d.z) || 1; await move.goto(sig, [Math.floor(at.x + (d.x / l || 1) * 8), Math.floor(at.y), Math.floor(at.z + d.z / l * 8)], 2, { noCrumbs: true, maxMs: 6000 }).catch(err => { U.check(sig); return err }) }
+        await U.wait(sig, 500); continue
+      }
+      KU.claim(turn, me, 8000) // moja kolej, aż podniosę wszystko z ziemi
+      if (at.distanceTo(bot.entity.position) > 3) { await move.goto(sig, U.arr(at), 2, { noCrumbs: true, maxMs: 15000 }).catch(err => { U.check(sig); return err }) }
+      await act.pickup(sig, { radius: 5, maxMs: 3000, near: U.arr(bot.entity.position), accept: (i) => !!need[i.name] })
+      if (Object.keys(need).every(it => act.count(it) - had[it] >= need[it])) break
+      if (!KU.wants.has(mate.toLowerCase() + '|' + me.toLowerCase())) { if (!gone || KU.claimedByOther('zwrot:' + me.toLowerCase(), me)) gone = Date.now(); else if (Date.now() - gone > 3000) break } // oddał, co miał (3 s na podniesienie)
+      await U.wait(sig, 400)
+    }
+  } finally { KU.unwant(me, mate); KU.release(turn, me) }
+  for (const it of Object.keys(need)) {
+    const extra = act.count(it) - had[it] - need[it]; if (extra <= 0) continue
+    const o = KU.wantsFor(mate).find(w => w.from.toLowerCase() !== me.toLowerCase() && w.items[it]); const oe = o && bot.players[o.from] && bot.players[o.from].entity; if (!oe) continue
+    await move.goto(sig, U.arr(oe.position), 2, { noCrumbs: true, maxMs: 8000 }).catch(err => { U.check(sig); return err })
+    await act.drop(sig, { item: it, count: extra, toEntity: oe }).catch(err => { U.check(sig); return err })
+  }
+  const short = Object.fromEntries(Object.entries(need).map(([it, n]) => [it, n - (act.count(it) - had[it])]).filter(([, n]) => n > 0))
+  if (Object.keys(short).length && again > 0) return askMate(ctx, sig, mate, short, again - 1)
+  const got = Object.keys(need).filter(it => act.count(it) > had[it]).map(it => (act.count(it) - had[it]) + '× ' + it)
+  U.log(got.length ? 'Dostałem od ' + mate + ': ' + got.join(', ') + '.' : mate + ' nic mi nie dał – zbieram sam.')
+}
+/** 3.7: ktoś z drużyny prosi o materiały i stoi obok → oddaj. left(it) = ile tego wymaga jeszcze cały dom (razem z jego częścią). */
+async function handOver (ctx, sig, left) {
+  const { bot, act } = ctx
+  for (const w of KU.wantsFor(bot.username)) {
+    const e = bot.players[w.from] && bot.players[w.from].entity
+    if (!e || e.position.distanceTo(bot.entity.position) > 5) continue
+    // ktoś inny z drużyny stoi tuż obok → chwilę czekam, aż się odsunie (inaczej to on podniesie deski)
+    const crowd = () => [...KU.mates.values()].some(m => { const o = bot.players[m.nick] && bot.players[m.nick].entity; return o && o !== e && o !== bot.entity && o.position.distanceTo(e.position) < 4.5 })
+    for (let i = 0; i < 12 && crowd(); i++) await U.wait(sig, 400)
+    if (crowd() && (w.skips = (w.skips || 0) + 1) < 4) continue // spróbuję po następnym bloku
+    const ids = []
+    try { for (const [it, n] of Object.entries(w.items)) {
+      U.check(sig)
+      const own = Math.max(0, left(it) - n) // moja część domu
+      // desek za mało, a w plecaku leżą kłody ponad to, czego wymaga dom → najpierw deski z nadwyżki
+      if (/_planks$/.test(it)) {
+        const log = logName(woodOf(it)); const spare = act.count(log) - left(log); const short = n + own - act.count(it)
+        if (short > 0 && spare > 0) await act.craft(sig, { item: it, count: Math.min(spare * 4, Math.ceil(short / 4) * 4) }).catch(err => { U.check(sig); return err })
+      }
+      const have = act.count(it); if (!have) continue
+      const k = Math.min(n, Math.max(have - own, Math.floor(have * n / Math.max(1, left(it))))) // za mało na wszystko → po równo
+      if (k > 0) { const r = await act.drop(sig, { item: it, count: k, toEntity: e }); if (r && r.ids) ids.push(...r.ids) }
+    }
+    // krok w tył (rzuconą rzecz da się podnieść dopiero po 2 s, a wtedy bierze ją ten, kto stoi najbliżej)
+    if (ids.length) {
+      const me = bot.entity.position; const x = me.x - e.position.x; const z = me.z - e.position.z; const l = Math.hypot(x, z) || 1
+      await ctx.move.goto(sig, [Math.floor(me.x + (x / l || 1) * 4), Math.floor(me.y), Math.floor(me.z + z / l * 4)], 1, { noCrumbs: true, maxMs: 2500 }).catch(err => { U.check(sig); return err })
+    }
+    // stoję, aż podniesie – inaczej sam wchodziłem w swoje deski przy następnym bloku
+    for (let i = 0; i < 16 && ids.some(id => bot.entities[id]); i++) await U.wait(sig, 250)
+    } finally { KU.unwant(w.from, w.to) } // prośba znika dopiero PO oddaniu – inaczej pomocnik uznaje, że nic nie dostanie, i idzie do lasu
+  }
+}
 function createBuildJob () {
   const J = {}
   J.build = {
@@ -292,6 +379,8 @@ function createBuildJob () {
         // i sprawdzenie robi główny, więc te etapy pomocnik pomija
         if (a.part) Object.assign(cp, { cmdTried: true, trees: true, cleared: true, filled: true, table: true, chest: true, replanted: true })
       }
+      // 3.7: pomocnik bez zapisu o domu głównego (inny wątek, wiadomość jeszcze nie doszła) nie zaczyna własnego domu
+      if (a.part && !cp.origin) return { ok: false, why: 'nie znam jeszcze domu, przy którym mam pomóc' }
       if (!cp.origin && !cp.style) {
         const requestedStyle = STYLE_PL[a.style] || (a.palette && PALETTE_PL[a.palette] ? 'klasyczny' : null)
         if (requestedStyle) {
@@ -355,10 +444,31 @@ function createBuildJob () {
       // gotowe = właściwy blok I właściwy stan (schody odwrócone w złą stronę to nie dach)
       const isDone = (b, item, st) => { const x = bot.blockAt(U.v(b)); return x && (x.name === item || (GLASS_RE.test(item) && GLASS_RE.test(x.name))) && act.stateOk(x, st) }
       const hasGlass = () => free || act.count(GLASS_RE) > 0
-      const half = Math.floor(plan.W / 2)
-      const mine = (b) => !a.part || (b.p[0] >= half && b.p[1] > 0 && b.m !== 'FOUND') // pomocnik: prawa połowa ścian i dachu (podłogę robi główny)
+      // pomocnik: swój pas ścian i dachu (podłogę robi główny); 3.7: na dużym domu kilku – part = { i: który, n: na ile części }
+      const part = a.part && (typeof a.part === 'object' ? a.part : { i: 1, n: 2 })
+      const strip = part && [Math.floor(part.i * plan.W / part.n), Math.floor((part.i + 1) * plan.W / part.n)]
+      const mine = (b) => !part || (b.p[0] >= strip[0] && b.p[0] < strip[1] && b.p[1] > 0 && b.m !== 'FOUND')
       const todo = () => plan.blocks.filter(b => { if (!mine(b)) return false; const it = want(b.m); if (b.m === 'GLASS' && !hasGlass()) return false; return !isDone(O.offset(...b.p), it, b.s) })
 
+      // 3.7: pomocnik najpierw prosi głównego o materiały na swoją część – główny ma je policzone na cały dom
+      if (a.part && a.from && !cp.asked) {
+        cp.asked = true
+        // schody i półbloki robi się z desek – główny ma deski, nie gotowe schody (pomocnik prosił o schody i szedł do lasu)
+        const need = {}; const cut = {}
+        for (const b of todo()) { const it = want(b.m); if (!it) continue; if (b.m === 'STAIR' || b.m === 'SLAB') cut[b.m] = (cut[b.m] || 0) + 1; else need[it] = (need[it] || 0) + 1 }
+        if (cut.STAIR || cut.SLAB) need[W + '_planks'] = helperPlanks({ PLANKS: need[W + '_planks'], STAIR: cut.STAIR, SLAB: cut.SLAB }, act.count('crafting_table') || cp.table)
+        for (const it of Object.keys(need)) { need[it] -= act.count(it); if (need[it] <= 0) delete need[it] }
+        if (Object.keys(need).length) await askMate(ctx, sig, a.from, need)
+      }
+      // 3.7: ściany stawia się na podłodze głównego – gdy pomocnik dostał deski szybciej, niż stanął fundament, kończył od razu
+      // z „nie ma się czego zaczepić”. Czeka, aż pod jego częścią coś jest (do 2 min).
+      if (a.part && !cp.floor) {
+        const low = new Map(); for (const b of todo()) { const k = b.p[0] + ',' + b.p[2]; if (!low.has(k) || low.get(k).p[1] > b.p[1]) low.set(k, b) }
+        const base = [...low.values()].filter(b => b.p[1] <= 1)
+        const bare = () => base.some(b => { const x = bot.blockAt(O.offset(b.p[0], b.p[1] - 1, b.p[2])); return !x || x.boundingBox !== 'block' })
+        for (let i = 0; i < 120 && bare(); i++) { brain.step('czekam na fundament głównego'); await U.wait(sig, 1000) }
+        cp.floor = true
+      }
       // --- materiały (liczone tylko na BRAKI) ---
       for (let round = 0; round < 3; round++) {
         U.check(sig)
@@ -371,11 +481,23 @@ function createBuildJob () {
         const stairsMiss = Math.max(0, need.STAIR - act.count(pal.STAIR)), slabsMiss = Math.max(0, need.SLAB - act.count(pal.SLAB))
         let planks = need.PLANKS + (cp.found === 'planks' ? need.FOUND : 0) + Math.ceil(stairsMiss / 4) * 6 + Math.ceil(slabsMiss / 6) * 3
         if (!a.part && !act.count(/_door$/) && !doorPlaced(ctx, O, plan)) planks += 6 // drzwi robi główny
-        if (!act.count('crafting_table') && !cp.table) planks += 4
-        if (!act.count('chest') && !cp.chest) planks += 8
-        planks += 2 // patyki na pochodnie
+        if (!a.part && !act.count('crafting_table') && !cp.table) planks += 4
+        if (!a.part && !act.count('chest') && !cp.chest) planks += 8 // skrzynię stawia główny
+        if (!a.part) planks += 2 // patyki na pochodnie
+        else planks = helperPlanks({ PLANKS: need.PLANKS, STAIR: stairsMiss, SLAB: slabsMiss }, act.count('crafting_table') || cp.table)
         const logsNeed = need.LOG + Math.max(0, Math.ceil((planks - act.count(W + '_planks')) / 4))
-        const logsHave = act.count(logName(W))
+        let logsHave = act.count(logName(W))
+        // 3.7: drewno z wspólnego magazynu, zanim pójdzie do lasu
+        if (logsHave < logsNeed && ctx.magazyn && ctx.magazyn.count(logName(W))) { await ctx.magazyn.fetch(sig, logName(W), logsNeed - logsHave, job); logsHave = act.count(logName(W)) }
+        // 3.7: pomocnik ma co najmniej połowę materiału → najpierw stawia to, co ma (szedł do lasu przez 7 desek z 62 w plecaku);
+        // o resztę prosi głównego na końcu
+        const enough = a.part && !cp.second && act.count(W + '_planks') + logsHave * 4 >= (planks + need.LOG * 4) / 2
+        if (enough && logsHave < logsNeed) {
+          const can = Math.max(0, logsHave - need.LOG) * 4; const miss = Math.min(can, planks - act.count(W + '_planks'))
+          if (miss > 0) await act.craft(sig, { item: W + '_planks', count: Math.ceil(miss / 4) * 4 }, job).catch(err => { U.check(sig); return err })
+          if (stairsMiss) await act.craft(sig, { item: pal.STAIR, count: Math.max(4, Math.min(Math.ceil(stairsMiss / 4), Math.floor(act.count(W + '_planks') / 12)) * 4) }, job).catch(err => { U.check(sig); return err })
+          break
+        }
         if (logsHave < logsNeed) {
           brain.step(`brakuje ${logsNeed - logsHave} kłód ${W} — zbieram`)
           const sub = cp.sub || (cp.sub = { kind: 'collect', args: { count: logsNeed - logsHave + 2, species: W }, cp: {}, grants: {}, label: 'drewno na dom' })
@@ -458,7 +580,20 @@ function createBuildJob () {
         }
         // najpierw ocena, ile tego jest (drewno/kamień/ziemia) → odpowiednie narzędzie, potem kopanie
         act.planWork(rm.map(([p]) => U.arr(p)), job)
-        for (const [p, collect] of rm) { U.check(sig); await act.dig(sig, { pos: U.arr(p), collect }, job) }
+        const solid = rm.some(([, collect]) => collect)
+        // 3.7: rzeczy zbierane RAZ, na końcu – w lesie po każdej kłodzie z korony szedł po nią 7–9 s, choć nie było dojścia
+        // Kolejność jak człowiek: najpierw wszystko, czego sięga z miejsca, w którym stoi (od góry, spod nóg na końcu), potem najbliższe –
+        // wcześniej szedł warstwami przez całą działkę i w lesie do każdego liścia szukał osobnej drogi po koronach
+        const again = new Set()
+        while (rm.length) {
+          U.check(sig)
+          const i = nextToClear(rm.map(r => r[0]), bot.entity.position, (p) => act.reachOk(p))
+          const [p, collect] = rm.splice(i, 1)[0]
+          const f = bot.entity.position.floored(); const under = p.x === f.x && p.z === f.z && p.y === f.y - 1 && (act.safeUnder(p) || !act.fallRisk(p).bad)
+          const r = await act.dig(sig, { pos: U.arr(p), collect: false }, under ? Object.assign({}, job, { grants: Object.assign({}, job.grants, { digDown: true }) }) : job)
+          if (r && !r.ok && !r.protected && !again.has(U.key(p))) { again.add(U.key(p)); rm.push([p, collect]) }
+        }
+        if (solid) await act.pickup(sig, { near: [O.x + Math.floor(plan.W / 2), O.y, O.z + Math.floor(plan.D / 2)], radius: Math.max(plan.W, plan.D), maxMs: 20000, strictTime: true, retry: true })
         cp.cleared = true
       }
 
@@ -513,6 +648,7 @@ function createBuildJob () {
             for (const m of b.check.filter(q => !isDone(O.offset(...q.p), want(q.m), q.s) && act.count(want(q.m)))) { U.check(sig); await act.place(sig, { pos: U.arr(O.offset(...m.p)), item: want(m.m), state: m.s, tag: 'dom' }, job).catch(() => {}) }
             continue
           }
+          if (!a.part && !free) await handOver(ctx, sig, (it) => { const l = todo(); const n = l.filter(q => want(q.m) === it).length; return it === W + '_planks' ? n + cutPlanks({ STAIR: l.filter(q => q.m === 'STAIR').length - act.count(pal.STAIR), SLAB: l.filter(q => q.m === 'SLAB').length - act.count(pal.SLAB) }) : n })
           const item = want(b.m)
           if (!act.count(item)) { if (!failed['brak ' + item]) U.log('budowa: brak ' + item); failed['brak ' + item] = (failed['brak ' + item] || 0) + 1; continue }
           const p = O.offset(...b.p)
@@ -531,16 +667,12 @@ function createBuildJob () {
         await ctx.JOBS.cleanup.run(ctx, Object.assign({}, job, { args: { since: job.t, keep: keepP, quiet: true }, cp: job.cp }), sig).catch(() => {})
         ctx.move.noPlaceZone = null
         const leftP = todo()
+        if (leftP.length && !cp.second) { cp.second = true; cp.asked = false; return J.build.run(ctx, job, sig) } // drugie podejście: prosi o to, czego zabrakło
         return leftP.length ? { ok: false, why: `postawiłem swoją połowę, brakuje ${leftP.length} bloków: ` + (Object.keys(failed).join(', ') || 'nie wszystko się postawiło') } : { ok: true, say: 'Postawiłem swoją połowę domu.' }
       }
-      // --- drzwi i wyposażenie ---
-      if (!doorPlaced(ctx, O, plan) && act.count(/_door$/)) {
-        const dp = O.offset(...plan.door)
-        const out = O.offset(plan.door[0], 1, -2)
-        await ctx.move.goto(sig, out, 0).catch(() => {})
-        await act.place(sig, { pos: U.arr(dp), item: act.findItem(/_door$/).name, tag: 'dom' }, job)
-      }
-      for (const f of plan.furniture) {
+      // --- wyposażenie i drzwi: najpierw środek, potem drzwi (3.7: przez zamknięte drzwi bot prawie minutę szukał drogi do
+      // środka ze skrzynią), na końcu pochodnie na zewnątrz ---
+      const furnish = async (outside) => { for (const f of plan.furniture.filter(q => !!q.outside === outside)) {
         U.check(sig)
         const it = f.m === 'TABLE' ? 'crafting_table' : f.m === 'CHEST' ? 'chest' : f.m === 'FURNACE' ? 'furnace' : 'torch'
         if (f.outside) { const g = bot.blockAt(O.offset(f.p[0], 0, f.p[2])); if (!g || g.boundingBox !== 'block') continue } // pochodnia na zewnątrz tylko na gruncie
@@ -550,7 +682,16 @@ function createBuildJob () {
         const r = await act.place(sig, { pos: U.arr(p), item: it, tag: 'dom' }, job)
         if (r.ok && f.m === 'TABLE') cp.table = true
         if (r.ok && f.m === 'CHEST') cp.chest = true
+      } }
+      await furnish(false)
+      if (!doorPlaced(ctx, O, plan) && act.count(/_door$/)) {
+        const dp = O.offset(...plan.door)
+        const out = O.offset(plan.door[0], 1, -2)
+        // 3.7: zasięg 1, nie 0 – na płaskim to pole wisi blok nad ziemią i bot tracił 24 s, próbując w nie wejść
+        await ctx.move.goto(sig, out, 1, { maxMs: 8000 }).catch(err => { U.check(sig); return err })
+        await act.place(sig, { pos: U.arr(dp), item: act.findItem(/_door$/).name, tag: 'dom' }, job)
       }
+      await furnish(true)
       // --- za każde ścięte drzewo sadzonka kawałek od domu (wygląd), nie na drodze do drzwi ---
       if (cp.removedTrees?.length && !cp.replanted && ((ctx.settings && ctx.settings().behavior) || {}).replant !== false) {
         for (const t of cp.removedTrees) {
@@ -899,4 +1040,4 @@ function createBuildJob () {
   return J
 }
 
-module.exports = { createBuildJob, houseBlueprint, styledBlueprint, PLANS, STYLES, PALETTES, paletteFor, withState, findCaveSite, caveFrame, CAVE_SIZES }
+module.exports = { createBuildJob, helperPlanks, nextToClear, houseBlueprint, styledBlueprint, PLANS, STYLES, PALETTES, paletteFor, withState, findCaveSite, caveFrame, CAVE_SIZES }

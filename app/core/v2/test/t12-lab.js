@@ -67,6 +67,32 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     assert.strictEqual(c.combat.pickTarget(null, 12), sk)
     delete bot.entities[901]; delete bot.entities[902]
   })
+  await T('3.7: wróg, do którego nie da się dojść – po 12 s przerwa na 20 s; gdy podejdzie do gracza, znowu cel', () => {
+    bot.entity.position = new Vec3(0.5, 64, 0.5); const z = zombie(905, 9, 0); z.health = 20
+    const now = Date.now; let t = now(); Date.now = () => t; const pick = (o) => c.combat.pickTarget(o || null, 12)
+    try {
+      c.combat.chase = null; c.combat.skip.clear()
+      for (let i = 0; i < 12; i++) { assert.strictEqual(pick(), z, 'sekunda ' + i); t += 1000 }
+      t += 1000; assert.strictEqual(pick(), null, 'po 12 s bez zbliżenia – dość')
+      assert.strictEqual(pick({ position: new Vec3(8.5, 64, 2) }), z, 'przy graczu bronię zawsze')
+      t += 21000; assert.strictEqual(pick(), z, 'po przerwie próbuje znowu'); z.health = 12; t += 1000; for (let i = 0; i < 10; i++) { assert.strictEqual(pick(), z, 'trafiam go – walczę dalej'); z.health -= 1; t += 2000 }
+    } finally { Date.now = now; delete bot.entities[905]; c.combat.skip.clear(); c.combat.chase = null }
+  })
+  await T('3.7: urwisko w walce – nie cofa się ani nie krąży w przepaść; niski stopień, woda i ściana są w porządku', () => {
+    const y0 = bot.entity.yaw; const g0 = bot.entity.onGround; const p0 = bot.entity.position.clone(); const set = []; bot.entity.onGround = true; bot.entity.yaw = 0; bot.entity.position = new Vec3(300.5, 64, 300.5)
+    const put = (x, y, z, n) => { set.push(new Vec3(x, y, z)); bot.setBlock(new Vec3(x, y, z), n) }
+    const col = (x, z, top) => { for (let y = 40; y <= 64; y++) put(x, y, z, y <= top ? 'stone' : 'air') }
+    try {
+      for (let x = 297; x <= 303; x++) for (let z = 297; z <= 303; z++) col(x, z, 63)
+      for (const k of ['forward', 'back', 'left', 'right']) assert.strictEqual(c.combat.cliff(k), false, 'płasko: ' + k)
+      for (let z = 297; z <= 299; z++) for (let x = 297; x <= 303; x++) col(x, z, 45) // przed botem (yaw 0 = północ)
+      assert.strictEqual(c.combat.cliff('forward'), true); assert.strictEqual(c.combat.cliff('back'), false)
+      for (let z = 297; z <= 299; z++) for (let x = 297; x <= 303; x++) col(x, z, 60)
+      assert.strictEqual(c.combat.cliff('forward'), false, 'spadek 3 bloki – wolno')
+      for (let z = 297; z <= 299; z++) for (let x = 297; x <= 303; x++) { col(x, z, 45); put(x, 60, z, 'water') }
+      assert.strictEqual(c.combat.cliff('forward'), false, 'woda na dole')
+    } finally { bot.entity.yaw = y0; bot.entity.onGround = g0; bot.entity.position = p0; for (const p of set) bot.setBlock(p, 'air') }
+  })
   await T('nowe PvP: creeper z daleka – łuk (bierze łuk, naciąga, strzela z wyprzedzeniem), nie podchodzi', async () => {
     inv.clear(); give('bow', 1); give('arrow', 16); give('iron_sword', 1)
     let active = 0; let released = 0
@@ -573,6 +599,7 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
       assert.strictEqual(c.brain.get(accepted.result.id).status, 'gotowe')
       assert.strictEqual(movement, c.move.moves.walk)
       assert.deepStrictEqual(trace, ['start nóg', 'start bread', 'koniec bread', 'start stick', 'koniec stick', 'koniec nóg'])
+      for (let i = 0; i < 100 && Object.keys(c.channels.status()).length; i++) await sleep(20) // na wolnej maszynie chwilę zajmuje je jeszcze co innego
       assert.deepStrictEqual(c.channels.status(), {})
     } finally {
       finishWalk()

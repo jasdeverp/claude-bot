@@ -136,10 +136,9 @@ document.querySelectorAll('input[name=provider]').forEach(r => r.addEventListene
 // ---------- 3.5 DRUŻYNA BOTÓW ----------
 // EDIT = nick bota, którego AI i zachowanie teraz edytujesz ('' = główny). Przy „takich samych ustawieniach” zawsze główny.
 let EDIT = ''
-const teamOf = (x) => Object.assign({ sameSettings: true, greet: false, swarm: false, joinDelay: 5, aiCall: false, bots: [] }, x.team || {})
-// ile botów naraz (z rdzenia, zależy od pamięci Maca); bez danych: drużyna 5, rój 20
-let TEAM_MAX = { team: 11, swarm: 20 }
-const teamMax = (t) => t.swarm ? TEAM_MAX.swarm : TEAM_MAX.team
+const teamOf = (x) => Object.assign({ sameSettings: true, greet: false, joinDelay: 5, aiCall: false, bots: [] }, x.team || {})
+// ile botów naraz (z rdzenia, zależy od pamięci Maca)
+let TEAM_MAX = 20
 const NICK_RE = /^[A-Za-z0-9_]{3,16}$/
 function view () {
   const t = teamOf(S); const b = EDIT && !t.sameSettings ? t.bots.find(x => x.username === EDIT) : null
@@ -166,14 +165,17 @@ function renderTeam () {
     for (const [v, l] of [['gracz', 'Trzyma się gracza'], ['swobodnie', 'Chodzi swobodnie']]) { const o = document.createElement('option'); o.value = v; o.textContent = l; roam.append(o) }
     roam.value = b.roam || 'gracz'; const roamVis = () => { roam.style.visibility = mode.value === 'osobno' ? '' : 'hidden' }; roamVis()
     mode.onchange = roamVis
+    const rola = document.createElement('select'); rola.className = 'tb-rola'
+    for (const [v, l] of [['', 'Bez roli'], ['drwal', 'Drwal'], ['gornik', 'Górnik'], ['farmer', 'Farmer'], ['budowniczy', 'Budowniczy'], ['straznik', 'Strażnik']]) { const o = document.createElement('option'); o.value = v; o.textContent = l; rola.append(o) }
+    rola.value = b.rola || ''
     const on = document.createElement('label'); on.className = 'switch'; const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'tb-on'; cb.checked = b.enabled !== false; on.append(cb, document.createElement('span'))
     const del = document.createElement('button'); del.type = 'button'; del.className = 'tb-del'; del.textContent = 'Usuń'
     del.onclick = () => { S = collect(); const tt = teamOf(S); tt.bots.splice(i, 1); S.team = tt; if (!tt.bots.some(x => x.username === EDIT)) EDIT = ''; renderTeam() }
-    row.append(nick, mode, ai, roam, auth, on, del); box.append(row)
+    row.append(nick, mode, rola, ai, roam, auth, on, del); box.append(row)
   })
   if (!t.bots.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Na razie tylko jeden bot.'; box.append(p) }
   $('team-same').checked = t.sameSettings !== false; $('team-greet').checked = t.greet === true; $('team-aicall').checked = t.aiCall === true
-  $('team-swarm').checked = t.swarm === true; $('team-delay').value = t.joinDelay || 5; $('team-swarm-row').classList.toggle('hidden', t.swarm !== true)
+  $('team-delay').value = t.joinDelay || 5
   const sel = $('team-edit'); sel.innerHTML = ''
   for (const n of ['', ...t.bots.map(b => b.username).filter(Boolean)]) { const o = document.createElement('option'); o.value = n; o.textContent = n || (S.bot.username + ' (główny)'); sel.append(o) }
   sel.value = EDIT; $('team-edit-row').classList.toggle('hidden', t.sameSettings !== false || !t.bots.length)
@@ -186,41 +188,89 @@ function readTeam () {
     const old = t.bots[Number(row.dataset.i)] || {}
     const nick = row.querySelector('.tb-nick').value.trim()
     if (nick && !NICK_RE.test(nick)) bad.push(nick)
-    out.push({ ...old, username: nick, mode: row.querySelector('.tb-mode').value, ai: row.querySelector('.tb-ai').value, roam: row.querySelector('.tb-roam').value, auth: row.querySelector('.tb-auth').value, enabled: row.querySelector('.tb-on').checked })
+    out.push({ ...old, username: nick, mode: row.querySelector('.tb-mode').value, rola: row.querySelector('.tb-rola').value, ai: row.querySelector('.tb-ai').value, roam: row.querySelector('.tb-roam').value, auth: row.querySelector('.tb-auth').value, enabled: row.querySelector('.tb-on').checked })
   }
   $('team-note').textContent = bad.length ? 'Nick bota: 3–16 znaków, litery, cyfry i _ (' + bad.join(', ') + ')' : ''
-  return { ...t, sameSettings: chk('team-same'), greet: chk('team-greet'), aiCall: chk('team-aicall'), swarm: chk('team-swarm'), joinDelay: Math.max(2, Math.min(60, Number($('team-delay').value) || 5)), bots: out }
+  return { ...t, sameSettings: chk('team-same'), greet: chk('team-greet'), aiCall: chk('team-aicall'), joinDelay: Math.max(2, Math.min(60, Number($('team-delay').value) || 5)), bots: out }
 }
-const tooMany = (t) => { $('team-note').textContent = t.swarm ? `Najwyżej ${teamMax(t)} botów naraz na tym Macu (główny + ${teamMax(t) - 1}).` : 'Najwyżej 11 botów naraz (główny + 10). Więcej da się w roju.'; flash($('team-note')) }
-$('team-add').onclick = () => { S = collect(); const t = teamOf(S); if (t.bots.length >= teamMax(t) - 1) return tooMany(t); t.bots.push({ username: '', mode: 'razem', auth: 'offline', enabled: true }); S.team = t; renderTeam() }
-// rój: kilka botów naraz z nickami „<główny>_1”, „<główny>_2”… (nick najwyżej 16 znaków)
+const tooMany = () => { $('team-note').textContent = `Najwyżej ${TEAM_MAX} botów naraz na tym Macu (główny + ${TEAM_MAX - 1}).`; flash($('team-note')) }
+$('team-add').onclick = () => { S = collect(); const t = teamOf(S); if (t.bots.length >= TEAM_MAX - 1) return tooMany(); t.bots.push({ username: '', mode: 'razem', auth: 'offline', enabled: true }); S.team = t; renderTeam() }
+// kilka botów naraz z nickami „<główny>_1”, „<główny>_2”… (nick najwyżej 16 znaków)
 $('team-add-many').onclick = () => {
   S = collect(); const t = teamOf(S); const want = Math.max(1, Math.floor(Number($('team-many').value) || 1))
   const base = String((S.bot && S.bot.username) || 'Craftmate').replace(/[^A-Za-z0-9_]/g, '').slice(0, 12) || 'Bot'
   const taken = new Set([String(S.bot && S.bot.username).toLowerCase(), ...t.bots.map(b => String(b.username).toLowerCase())])
   let n = 1; let added = 0
-  while (added < want && t.bots.length < teamMax(t) - 1) { const nick = base + '_' + n++; if (taken.has(nick.toLowerCase())) continue; t.bots.push({ username: nick, mode: 'razem', auth: 'offline', enabled: true }); taken.add(nick.toLowerCase()); added++ }
-  S.team = t; renderTeam(); if (added < want) tooMany(t)
+  while (added < want && t.bots.length < TEAM_MAX - 1) { const nick = base + '_' + n++; if (taken.has(nick.toLowerCase())) continue; t.bots.push({ username: nick, mode: 'razem', auth: 'offline', enabled: true }); taken.add(nick.toLowerCase()); added++ }
+  S.team = t; renderTeam(); if (added < want) tooMany()
 }
-$('team-swarm').onchange = () => { S = collect(); renderTeam() }
 const flash = (el) => { if (!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash') }
 $('team-same').onchange = () => { S = collect(); if (chk('team-same')) EDIT = ''; fill() }
 $('team-edit').onchange = () => { S = collect(); EDIT = $('team-edit').value; fill() }
+const ROLE_PL = { drwal: 'drwal', gornik: 'górnik', farmer: 'farmer', budowniczy: 'budowniczy', straznik: 'strażnik' }
+const teamColor = (i) => `hsl(${(i * 137 + 200) % 360} 65% 50%)`
+async function teamCmd (nick, text) {
+  const r = await claude.invoke('team:cmd', nick, text).catch(e => ({ ok: false, error: e.message }))
+  $('team-answer').textContent = r && r.ok ? 'Wysłane.' : (r && r.error) || 'Nie wyszło.'; flash($('team-answer'))
+  return r
+}
+const sendTask = async () => { const el = $('team-task'); const v = el.value.trim(); if (!v || !$('team-to').value) return; const r = await teamCmd($('team-to').value, v); if (r && r.ok) el.value = '' }
+$('team-send').onclick = sendTask; $('team-task').onkeydown = (e) => { if (e.key === 'Enter') sendTask() }
+const allTeam = (cmd) => { for (const o of $('team-to').options) teamCmd(o.value, cmd) }
+$('team-all-come').onclick = () => allTeam('przyjdź'); $('team-all-stop').onclick = () => allTeam('stop')
+// mapka z góry: Ty (kwadrat), główny (duża kropka), pomocnicy, skrzynie magazynu; skala dopasowuje się do najdalszego
+function drawTeamMap (m, bots) {
+  const c = $('team-map'); c.classList.toggle('hidden', !m); if (!m || !c.clientWidth) return
+  const W = c.clientWidth; const H = c.clientHeight; const k = window.devicePixelRatio || 1; c.width = W * k; c.height = H * k
+  const g = c.getContext('2d'); g.scale(k, k); const css = getComputedStyle(document.documentElement); const col = (v) => css.getPropertyValue(v).trim()
+  const pts = [{ p: m.main.pos, n: m.main.nick, c: col('--accent'), r: 6 }]
+  if (m.owner) pts.push({ p: m.owner.pos, n: m.owner.nick, c: col('--text'), sq: true })
+  bots.forEach((b, i) => { const p = b.state === 'online' && String(b.pos || '').split(' ').map(Number); if (p && p.length === 3 && p.every(Number.isFinite)) pts.push({ p, n: b.nick, c: teamColor(i), r: 4 }) })
+  const mid = (m.owner || m.main).pos; const far = Math.max(24, ...pts.map(q => Math.max(Math.abs(q.p[0] - mid[0]) / (W / H), Math.abs(q.p[2] - mid[2])))) * 1.2
+  const s = H / 2 / far; const X = (p) => W / 2 + (p[0] - mid[0]) * s; const Y = (p) => H / 2 + (p[2] - mid[2]) * s
+  const step = [16, 32, 64, 128, 256, 512, 1024, 4096].find(q => q * s >= 28) || 8192
+  g.strokeStyle = col('--line'); g.lineWidth = 1; g.beginPath()
+  for (let x = Math.ceil((mid[0] - W / 2 / s) / step) * step; X([x]) < W; x += step) { g.moveTo(X([x]), 0); g.lineTo(X([x]), H) }
+  for (let z = Math.ceil((mid[2] - far) / step) * step; Y([0, 0, z]) < H; z += step) { g.moveTo(0, Y([0, 0, z])); g.lineTo(W, Y([0, 0, z])) }
+  g.stroke(); g.font = '11px -apple-system, sans-serif'; g.fillStyle = col('--muted'); g.fillText(step + ' m', 6, H - 6); g.fillText('N ↑', W - 24, 14)
+  g.fillStyle = '#a9743a'; for (const p of m.store) g.fillRect(X(p) - 3, Y(p) - 3, 6, 6)
+  for (const q of pts) { g.fillStyle = q.c; g.beginPath(); if (q.sq) g.rect(X(q.p) - 4, Y(q.p) - 4, 8, 8); else g.arc(X(q.p), Y(q.p), q.r, 0, 7); g.fill() }
+  // podpisy: bez zachodzenia na siebie (gdy boty stoją razem, zostają kropki, a nicki są na liście)
+  const used = []; g.fillStyle = col('--text')
+  for (const q of pts) { const x = X(q.p) + 8; const y = Y(q.p) + 4; const w = g.measureText(q.n).width; if (used.some(u => x < u.x + u.w && x + w > u.x && Math.abs(y - u.y) < 12)) continue; used.push({ x, y, w }); g.fillText(q.n, x, y) }
+}
 function renderTeamCard (t) {
-  if (t && t.limits) TEAM_MAX = { team: 11, swarm: t.limits.swarm ? t.limits.max : TEAM_MAX.swarm }
+  if (t && t.limits) TEAM_MAX = t.limits.max || TEAM_MAX
   const card = $('team-card'); const bots = (t && t.bots) || []; const fr = (t && t.friends) || []
   card.classList.toggle('hidden', !bots.length && !fr.length)
   const k = JSON.stringify(t || null); if (k === card.dataset.k) return; card.dataset.k = k
-  const ul = $('team-bots'); ul.innerHTML = ''
+  const ul = $('team-bots')
   const ST = { online: 'w grze', connecting: 'łączy się', offline: 'poza grą', watching: 'czeka' }
   // każdy kawałek osobnym węzłem – tłumaczy się sam (słowa stanu i trybu są w słowniku)
   const part = (x, t) => { const sp = document.createElement('span'); sp.textContent = t; x.append(sp) }
+  const dot = () => document.createTextNode(' · ')
+  // wiersze zostają te same (co 2 s zmienia się tylko tekst) – inaczej kliknięcie w „Wróć” trafiałoby w znikający przycisk
+  const rows = new Map([...ul.children].map(li => [li.dataset.nick, li])); const seen = new Set()
   for (const b of bots) {
-    const x = document.createElement('li'); x.append(document.createTextNode(b.nick + ' · '))
-    part(x, b.mode === 'osobno' ? 'osobno' : b.mode === 'zadanie' ? 'na żądanie' : 'razem'); x.append(document.createTextNode(' · ')); part(x, b.mode === 'zadanie' && b.state === 'offline' ? 'czeka na pracę' : ST[b.state] || b.state || '—')
-    if (b.state === 'online') { x.append(document.createTextNode(` · zdrowie ${b.health ?? '?'} · jedzenie ${b.food ?? '?'} · `)); part(x, b.doing || '—') } else if (b.lastKick && b.lastKick.why) { x.append(document.createTextNode(' · ')); part(x, b.lastKick.why) }
-    ul.append(x)
+    seen.add(b.nick); let li = rows.get(b.nick)
+    if (!li) {
+      li = document.createElement('li'); li.dataset.nick = b.nick
+      const txt = document.createElement('div'); txt.className = 'tp-text'; li.append(txt)
+      for (const [label, cmd] of [['Wróć', 'przyjdź'], ['Stop', 'stop']]) { const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = label; bt.onclick = () => teamCmd(b.nick, cmd); li.append(bt) }
+      ul.append(li)
+    }
+    const x = li.firstChild; x.textContent = ''; const sw = document.createElement('i'); sw.className = 'tp-dot'; sw.style.background = teamColor(bots.indexOf(b)); x.append(sw, document.createTextNode(b.nick)); x.append(dot())
+    part(x, ROLE_PL[b.rola] || (b.mode === 'osobno' ? 'osobno' : b.mode === 'zadanie' ? 'na żądanie' : 'razem')); x.append(dot()); part(x, b.mode === 'zadanie' && b.state === 'offline' ? 'czeka na pracę' : ST[b.state] || b.state || '—')
+    if (b.state === 'online') { x.append(document.createTextNode(` · zdrowie ${b.health ?? '?'} · jedzenie ${b.food ?? '?'} · `)); part(x, b.doing || '—') } else if (b.lastKick && b.lastKick.why) { x.append(dot()); part(x, b.lastKick.why) }
+    for (const bt of li.querySelectorAll('button')) bt.disabled = b.state !== 'online'
   }
+  for (const [n, li] of rows) if (!seen.has(n)) li.remove()
+  const sel = $('team-to'); const names = bots.filter(b => b.state === 'online').map(b => b.nick); const main = t && t.map && t.map.main
+  if (main) names.unshift(main.nick)
+  if (sel.dataset.k !== names.join()) { const was = sel.value; sel.dataset.k = names.join(); sel.innerHTML = ''; for (const n of names) { const o = document.createElement('option'); o.value = n; o.textContent = n; sel.append(o) } if (names.includes(was)) sel.value = was }
+  $('team-send').disabled = !names.length
+  $('team-stock').textContent = t && t.map && t.map.stock.length ? 'Magazyn: ' + t.map.stock.map(([k, v]) => v + ' ' + k).join(', ') : ''
+  drawTeamMap(t && t.map, bots)
   $('team-friends').textContent = fr.length ? 'Kumple (boty innych graczy): ' + fr.map(f => f.nick + (f.owner ? ' (' + f.owner + ')' : '')).join(', ') : ''
 }
 
@@ -228,7 +278,7 @@ function fill () {
   const { server, app } = S
   const { bot, ai, behavior } = view()
   $('lan').checked = !!server.lan
-  $('host').value = server.host; $('port').value = server.port; $('version').value = server.version || 'auto'; $('viewDistance').value = String(server.viewDistance ?? 12); $('auth').value = bot.auth || 'offline'
+  $('host').value = server.host; $('port').value = server.port; $('version').value = server.version || 'auto'; $('viewDistance').value = String(server.viewDistance ?? 12); $('autoView').checked = server.autoView !== false; $('auth').value = bot.auth || 'offline'
   $('username').value = bot.username; $('owner').value = bot.owner; $('obeyOthers').checked = bot.obeyOthers
   const models = ai.models || {}
   const keys = ai.keys || {}
@@ -300,7 +350,7 @@ function collectRaw () {
   const fbp = $('fb-provider').value
   return {
     ...S,
-    server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan'), viewDistance: Number.isFinite(Number($('viewDistance').value)) ? Number($('viewDistance').value) : 12 },
+    server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan'), viewDistance: Number.isFinite(Number($('viewDistance').value)) ? Number($('viewDistance').value) : 12, autoView: chk('autoView') },
     bot: { ...S.bot, username: val('username') || 'Craftmate', owner: val('owner'), obeyOthers: chk('obeyOthers'), auth: $('auth').value, aliases: list('aliases') },
     skin: { ...(S.skin || {}), mode: $('skin-mode').value, data: SKIN_DATA !== undefined ? SKIN_DATA : (S.skin || {}).data },
     ai: {

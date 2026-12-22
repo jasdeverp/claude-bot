@@ -2,6 +2,7 @@
 // Każda: async (sig, args, job) -> {ok, why?, ...}. Każda SPRAWDZA efekt w świecie (nie ma „zrobione” na słowo).
 // Każde kopanie/stawianie/atak przechodzi przez policy (zabezpieczenia + zgody z polecenia).
 'use strict'
+const LIGHT = require('./fizyka')
 const U = require('./util')
 const KU = require('./kumple')
 const { Vec3 } = U
@@ -92,7 +93,7 @@ function createActions (ctx) {
       spots.sort((a, b) => a.d - b.d)
       for (const s of spots.slice(0, 4)) {
         U.check(sig)
-        const r0 = await move.goto(sig, s.q, 0, { noCrumbs: true, maxMs: 20000 })
+        const r0 = await move.goto(sig, s.q, 0, { noCrumbs: true, maxMs: 12000, thinkMs: 1500 })
         if (r0.ok && bot.blockAt(p) && A.reachOk(p)) return { ok: true }
       }
     }
@@ -142,12 +143,14 @@ function createActions (ctx) {
 
   const naturalRock = /^(stone|deepslate|dirt|grass_block|coarse_dirt|rooted_dirt|podzol|mycelium|moss_block|clay|tuff|andesite|diorite|granite|calcite|(?:deepslate_)?(?:coal|iron|copper|gold|redstone|lapis|diamond|emerald)_ore)$/
 
+  // 3.7: z zamknięcia wychodzi też przez liście (bot stojący pod koroną drzewa nie miał żadnego „wyjścia”)
+  const escapeCell = (name) => naturalRock.test(name) || /_leaves$/.test(name)
   const rescueWork = { kind: 'escapeEnclosure', label: 'wykopuję wyjście z zamknięcia', by: 'bot', grants: {} }
   const sideways = FACES.filter(f => f.y === 0)
   const isWater = b => !!b && /^(water|bubble_column)$/.test(b.name)
   const safeWall = (p) => {
     const block = bot.blockAt(p)
-    if (!block || world.isProtected(p, block.name) || !naturalRock.test(block.name) || !policy.canBreak(p, rescueWork, block.name).ok) return false
+    if (!block || world.isProtected(p, block.name) || !escapeCell(block.name) || !policy.canBreak(p, rescueWork, block.name).ok) return false
     if (block.harvestTools && !block.harvestTools[bot.pathfinder.bestHarvestTool(block)?.type]) return false
     return FACES.every(face => {
       const neighbor = bot.blockAt(p.plus(face))
@@ -265,7 +268,7 @@ function createActions (ctx) {
         if (liquid(nearby)) return 'woda lub lawa obok schodów'
       }
       if (/^(sand|red_sand|gravel|suspicious_sand|suspicious_gravel|.*_concrete_powder|.*anvil|dragon_egg)$/.test(above.name)) return 'sypki blok nad schodami'
-      if (!AIR_RE.test(block.name) && (!naturalRock.test(block.name) || !policy.canBreak(pos, work, block.name).ok)) return 'nie mogę bezpiecznie wykopać ' + block.name
+      if (!AIR_RE.test(block.name) && (!escapeCell(block.name) || !policy.canBreak(pos, work, block.name).ok)) return 'nie mogę bezpiecznie wykopać ' + block.name
       return null
     }
     const checkFloor = (next) => {
@@ -388,7 +391,10 @@ function createActions (ctx) {
     // narzędzie: problem „nie mam właściwego” → rozwiązanie „zrób je” (z materiałów, które też zdobędzie)
     const tr = U.flag('tools') ? await A.ensureTool(sig, bl, job, a._chain) : oldToolCheck(bl)
     if (!tr.ok) return tr
+    // 3.7: narzędzie robił przy stole kilkanaście bloków dalej i kopał STAMTĄD – serwer odrzucał, a bot czekał do 20 s. Wraca do bloku.
+    if (!A.reachOk(p)) { const back = await A.goNear(sig, p, null, job); if (!back.ok) return back }
     bl = bot.blockAt(p) || bl
+    if (AIR_RE.test(bl.name)) return { ok: true, already: true }
     const tool = bot.pathfinder.bestHarvestTool(bl)
     if (tool) await bot.equip(tool, 'hand').catch(() => {})
     else if (bot.heldItem && /_(sword|pickaxe|axe|shovel|hoe)$/.test(bot.heldItem.name) === false) await bot.unequip('hand').catch(() => {})
@@ -610,18 +616,31 @@ function createActions (ctx) {
   })
 
   /** Wolne miejsce obok bota na postawienie bloku (na ziemi, nie w drzwiach, nie w budowli Piotrka). */
-  A.freeSpotNear = (center) => {
+  A.freeSpotNear = (center, skip) => {
     const c = U.v(center || bot.entity.position).floored()
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [0, 2], [-2, 0], [0, -2]]) {
       for (const dy of [0, 1, -1]) {
         const p = c.offset(dx, dy, dz)
         const b = bot.blockAt(p), u = bot.blockAt(p.offset(0, -1, 0)), h = bot.blockAt(p.offset(0, 1, 0))
         if (!b || !u || !REPLACEABLE_RE.test(b.name) || /water|lava/.test(b.name) || u.boundingBox !== 'block' || !h) continue
-        if (A.placementOccupied(p) || !policy.canPlace(p, null).ok) continue
+        if ((skip && skip.has(U.key(p))) || A.placementOccupied(p) || !policy.canPlace(p, null).ok) continue
         return p
       }
     }
     return null
+  }
+
+  /** 3.7: postaw stół/piec obok siebie; gdy jedno miejsce się nie nadaje, próbuje następnych (do 5) – wcześniej jedno złe
+   *  miejsce kończyło całą pracę („nie ma się czego zaczepić”), choć obok było wolne. */
+  A.placeNear = async (sig, item, tag, job) => {
+    const skip = new Set(); let last = null
+    for (let i = 0; i < 5; i++) {
+      U.check(sig)
+      const spot = A.freeSpotNear(null, skip); if (!spot) break
+      const r = await A.place(sig, { pos: U.arr(spot), item, tag }, job); if (r.ok) return { ok: true, spot }
+      last = r; skip.add(U.key(spot)); if (!A.count(item)) break
+    }
+    return last || fail('nie ma gdzie postawić: ' + tag)
   }
 
   // ---------- STÓŁ / CRAFTING ----------
@@ -639,9 +658,8 @@ function createActions (ctx) {
         if (A.count(/_planks$/) < 4) return fail('nie mam stołu ani 4 desek na stół')
         const r = await A.craft(sig, { item: 'crafting_table', count: 1 }, job); if (!r.ok) return r
       }
-      const spot = A.freeSpotNear(); if (!spot) return fail('nie ma gdzie postawić stołu')
-      const r = await A.place(sig, { pos: U.arr(spot), item: 'crafting_table', tag: 'stół' }, job); if (!r.ok) return r
-      t = bot.blockAt(spot)
+      const r = await A.placeNear(sig, 'crafting_table', 'stół', job); if (!r.ok) return r
+      t = bot.blockAt(r.spot)
     }
     if (!A.reachOk(t.position)) { const r = await A.goNear(sig, t.position, null, job); if (!r.ok) return r }
     return { ok: true, block: t }
@@ -728,6 +746,7 @@ function createActions (ctx) {
     return m
   })()
   const MAX_CHAIN = 6
+  const ORE_ITEM = { raw_iron: 'raw_iron_block', raw_gold: 'raw_gold_block', raw_copper: 'raw_copper_block', coal: 'coal_block', diamond: 'diamond_block', emerald: 'emerald_block', redstone: 'redstone_block', lapis_lazuli: 'lapis_block' }
   const BUILT_RE = /_planks$|_slab$|_stairs$|_wall$|_fence|glass|_wool$|_carpet$|bricks|_door$|_bed$|chest|barrel|furnace|crafting_table|bookshelf|_wood$|stripped_|polished_|smooth_|chiseled_|cut_|_concrete|terracotta|ladder|torch|lantern|sign|rail|scaffolding/
   const loopFail = (chain, item) => fail('kręcę się w kółko: ' + chain.concat([item]).join(' → '), { loop: true, chain: chain.concat([item]) })
 
@@ -788,8 +807,16 @@ function createActions (ctx) {
     if (A.count(a.item) >= want) return { ok: true }
     if (A.creative() && await A.creativeGive(a.item, want - A.count(a.item)) && A.count(a.item) >= Math.min(want, it.stackSize || 64)) return { ok: true }
     if (chain.includes(a.item)) return loopFail(chain, a.item)
+    // 3.7: wspólny magazyn drużyny – najpierw to, co już mamy (noStore: rola zbiera właśnie do magazynu)
+    if (!a.noStore && !(job && job.args && job.args.noStore) && ctx.magazyn && ctx.magazyn.count(a.item) > 0) {
+      await ctx.magazyn.fetch(sig, a.item, want - A.count(a.item), job)
+      if (A.count(a.item) >= want) return { ok: true }
+    }
     if (chain.length >= MAX_CHAIN) return fail('za długi łańcuch: ' + chain.concat([a.item]).join(' → '), { chain })
-    if (bot.recipesAll(it.id, null, true).length) {
+    // 3.7: surowiec z rudy można też „zrobić” z jego bloku – ale bot szedł wtedy szukać np. bloku surowego żelaza do 160 bloków
+    // dalej (głębokie żyły), choć ruda była obok. Rozkłada blok tylko, gdy ma go już w plecaku.
+    const pack = ORE_ITEM[a.item]; const fromOre = pack && !A.count(pack)
+    if (!fromOre && bot.recipesAll(it.id, null, true).length) {
       const r = await A.craft(sig, { item: a.item, count: want - A.count(a.item), _chain: chain }, job)
       if (r.ok || A.count(a.item) >= want) return { ok: true }
       // 3.6: przepis w kółko (raw_iron ↔ raw_iron_block, diament ↔ blok diamentów…) – gdy da się to wykopać, kopiemy rudę
@@ -811,7 +838,7 @@ function createActions (ctx) {
       for (const distance of [48, 96, 160]) {
         U.check(sig)
         if (distance > 48) step(`szukam ${a.item} do ${distance} bloków`)
-        b = bot.findBlocks({ matching: sources, maxDistance: distance, count: 64 }).map(p => bot.blockAt(p))
+        b = A.byEffort(bot.findBlocks({ matching: sources, maxDistance: distance, count: 64 })).map(p => bot.blockAt(p))
           .find(x => x && !failed.has(U.key(x.position)) && !KU.claimedByOther(U.key(x.position), bot.username) && policy.canBreak(x.position, job, x.name).ok && !world.isProtected(x.position, x.name) && (fast || !world.keepPretty || !world.keepPretty(x.position, x.name)))
         if (b) break
       }
@@ -823,6 +850,15 @@ function createActions (ctx) {
       if (!r.ok) { failed.add(U.key(b.position)); if (failed.size >= 3) return fail(`nie dochodzę do ${a.item} (3 miejsca) – ` + r.why) }
     }
     return A.count(a.item) >= want ? { ok: true } : fail(`zdobyłem tylko ${A.count(a.item)}/${want}× ${a.item}`)
+  }
+
+  /** 3.7: kolejność bloków do zdobycia według pracy, nie samej odległości. Ruda 14 bloków pod nogami była „bliżej” niż ta sama
+   *  na wierzchu 15 bloków dalej, więc bot kopał studnię. Zakopany blok i różnica wysokości kosztują dodatkowo. */
+  A.byEffort = (list) => {
+    const me = bot.entity.position
+    const open = (p) => [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some(d => { const n = LIGHT.block(bot, p.offset(...d)); return !!n && n.boundingBox === 'empty' && n.name !== 'lava' })
+    const cost = new Map(list.map(p => [p, p.distanceTo(me) + 1.5 * Math.max(0, Math.abs(p.y - me.y) - 3) + (open(p) ? 0 : 6)]))
+    return [...list].sort((a, b) => cost.get(a) - cost.get(b))
   }
 
   const TIERS = ['netherite', 'diamond', 'iron', 'copper', 'stone', 'golden', 'wooden']
@@ -898,9 +934,8 @@ function createActions (ctx) {
     if (f && !A.reachOk(f.position)) { const r = await A.goNear(sig, f.position, null, job); if (!r.ok) { U.log('piec ' + U.fmt(f.position) + ': ' + r.why + ' – stawiam własny'); f = null } } // 3.4.1 (#62)
     if (!f) {
       if (!A.count('furnace')) { const r = await A.craft(sig, { item: 'furnace', count: 1 }, job); if (!r.ok) return fail('nie mam pieca: ' + r.why, { blocked: r.blocked, loop: r.loop }) }
-      const spot = A.freeSpotNear(); if (!spot) return fail('nie ma gdzie postawić pieca')
-      const r = await A.place(sig, { pos: U.arr(spot), item: 'furnace', tag: 'piec' }, job); if (!r.ok) return r
-      f = bot.blockAt(spot)
+      const r = await A.placeNear(sig, 'furnace', 'piec', job); if (!r.ok) return r
+      f = bot.blockAt(r.spot)
     }
     if (!A.reachOk(f.position)) { const r = await A.goNear(sig, f.position, null, job); if (!r.ok) return r }
     const out = reg.itemsByName[a.item]
@@ -909,10 +944,13 @@ function createActions (ctx) {
     const fw = await bot.openFurnace(f)
     try {
       if (fw.outputItem()) await fw.takeOutput()
-      if (!fw.fuelItem()) { const per = /coal/.test(fuel.name) ? 8 : /_log$/.test(fuel.name) ? 1.5 : 1.5; await fw.putFuel(fuel.type, null, Math.min(fuel.count, Math.ceil(cnt / per))) }
+      // 3.7: dokładam paliwa także wtedy, gdy coś jeszcze leży w palenisku – jedna resztka deski gasiła piec w połowie wsadu
+      const per = (name) => /coal/.test(name) ? 8 : 1.5; const all = cnt + (fw.inputItem() ? fw.inputItem().count : 0)
+      let lies = fw.fuelItem(); if (lies && lies.name !== fuel.name && lies.count * per(lies.name) < all) { await fw.takeFuel(); lies = null }
+      if (!lies || lies.name === fuel.name) { const add = Math.min(A.count(fuel.name), Math.ceil(all / per(fuel.name)) - (lies ? lies.count : 0)); if (add > 0) await fw.putFuel(fuel.type, null, add) }
       if (!fw.fuelItem() && !(fw.fuel > 0)) return fail('paliwo nie weszło do pieca')
       await fw.putInput(inp.type, null, cnt)
-      world.setFurnace(f.position, { input: inp.name, count: cnt, out: a.item, t: Date.now(), ready: Date.now() + cnt * 10000 + 2000 })
+      world.setFurnace(f.position, { input: inp.name, count: cnt, out: a.item, by: bot.username, t: Date.now(), ready: Date.now() + cnt * 10000 + 2000 })
       // nie stój przy piecu długo: max ~25 s (albo a.waitMs); resztę odbiorę później (rutyna)
       const t0 = Date.now(); const maxW = Math.min(cnt * 10500 + 4000, a.waitMs != null ? a.waitMs : 25000)
       while (Date.now() - t0 < maxW) {
@@ -934,9 +972,16 @@ function createActions (ctx) {
     if (!A.reachOk(p)) { const r = await A.goNear(sig, p); if (!r.ok) return r }
     const b = bot.blockAt(p); if (!b || !/furnace|smoker/.test(b.name)) { world.setFurnace(p, null); return fail('pieca już tam nie ma') }
     const fw = await bot.openFurnace(b)
-    let got = 0
-    try { const o = fw.outputItem(); if (o) { got = o.count; await fw.takeOutput() } if (!fw.inputItem()) world.setFurnace(p, null) } finally { try { fw.close() } catch (e) {} }
-    return { ok: true, got }
+    let got = 0; let left = 0
+    try {
+      const o = fw.outputItem(); if (o) { got = o.count; await fw.takeOutput() }
+      const i = fw.inputItem(); left = i ? i.count : 0
+      if (!left) world.setFurnace(p, null)
+      else if (!fw.fuelItem() && !(fw.fuel > 0)) { // piec zgasł, a wsad został → dołóż paliwa (3.7)
+        const c = A.findItem(/^(coal|charcoal)$/) || A.findItem(/_planks$/); if (c) await fw.putFuel(c.type, null, Math.min(c.count, Math.ceil(left / (/coal/.test(c.name) ? 8 : 1.5))))
+      }
+    } finally { try { fw.close() } catch (e) {} }
+    return { ok: true, got, left }
   }
 
   // ---------- OTWÓRZ (skrzynia, drzwi, furtka, właz) ----------

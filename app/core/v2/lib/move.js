@@ -445,8 +445,11 @@ function createMove (bot, world, sharedTick) {
     if (bot.isSleeping) { await bot.wake().catch(() => {}); await U.sleep(400) } // najpierw wstań z łóżka
     bot.pathfinder.setMovements(moves || M.moves.safe)
     let last = bot.entity.position.clone(); let lastMove = Date.now(); let why = null
+    // 3.7: ile może się zastanawiać, zanim zrobi pierwszy krok (liczenie w toku, droga jeszcze pusta) – bliskie miejsce nie jest warte minuty
+    let way = false; const seen = (r) => { if (r.path.length || r.status !== 'partial') way = true }; bot.on?.('path_update', seen)
     const watch = setInterval(() => {
       if (sig && sig.aborted) { why = 'abort'; bot.pathfinder.setGoal(null); return }
+      if (!way && !why && Date.now() - t0 > (o.thinkMs || 10500) && bot.entity.position.distanceTo(last) <= 0.4) { why = 'nie wymyśliłem drogi na czas'; bot.pathfinder.setGoal(null); return }
       const p = bot.entity.position
       if (p.distanceTo(last) > 0.4) { last = p.clone(); lastMove = Date.now() } else if (Date.now() - lastMove > (o.stuckMs || 9000)) {
         why = 'utknąłem'; bot.pathfinder.setGoal(null)
@@ -459,7 +462,7 @@ function createMove (bot, world, sharedTick) {
     } catch (e) {
       if (why === 'abort') throw new U.Abort(sig.why)
       if (!why) why = e.name === 'NoPath' ? 'nie widzę drogi' : e.name === 'Timeout' ? 'nie wymyśliłem drogi na czas' : (e.message || 'przerwane')
-    } finally { clearInterval(watch); bot.clearControlStates() }
+    } finally { clearInterval(watch); bot.removeListener?.('path_update', seen); bot.clearControlStates() }
     if (sig && sig.aborted) throw new U.Abort(sig.why)
     const at = goal.isEnd(bot.entity.position.floored())
     if (!at && why === 'utknąłem' && !o.retried && moves !== M.moves.walk) { // zaciął się: zobacz, co blokuje, usuń to albo odklinuj się i spróbuj jeszcze raz
@@ -693,7 +696,7 @@ function createMove (bot, world, sharedTick) {
       }
       if (U.flag('kernel30') && !o.dig && !bot.isSleeping && !bot.entity.isInWater && !bot.pathfinder.isMoving() &&
         await walkLocal(sig, T)) return { ok: true, tried: tried.concat('trasa lokalna') }
-      let r = await PF(sig, goalFor(T, range), M.moves.safe, { maxMs: o.maxMs || 90000 })
+      let r = await PF(sig, goalFor(T, range), M.moves.safe, { maxMs: o.maxMs || 90000, thinkMs: o.thinkMs })
       if (r.ok) { tried.push('droga'); return { ok: true, tried } }
       tried.push('droga: ' + r.why)
       // 3.3 (nadzór): model podawał cele 14 bloków nad terenem (zła wysokość) i „idź” padało w sekundę. Brak drogi do punktu →

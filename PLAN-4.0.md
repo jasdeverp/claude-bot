@@ -18,7 +18,8 @@ Statusy: ✅ wydane · następna (potwierdzona) · plan (planowane – może si�
 | 3.6 | **Strona Craftmate na GitHubie**: pobieranie zwykłymi plikami – main (zalecane), jasdeverp (nightly), wersja deweloperska; starsze wersje na GitHubie; regulamin i prywatność | ✅ |
 | 3.6.3 | **Rój**: do 20 botów w osobnych wątkach, kolejka wejść, limit wg pamięci · strona: wyglad.css + projektant + animacja botów | ✅ |
 | 3.6.0–3.6.1 jasdeverp | **Multibot** (kanał jasdeverp, Jaś): pomocnicy na żądanie (do 10 – wchodzą do dużej pracy, oddają i wychodzą), jedno AI dla całej drużyny (także w roju), samodzielne boty bez AI (własna gra etapami, własny dom i skrzynie, krótkie wieści), wspólny teren i wiedza o świecie w jednym wątku, rezerwacje miejsc budowy, wspólne budowanie domu, podział farmy i kopalni, wspólne ostrzeżenia (lawa, urwisko) | ✅ jasdeverp |
-| 3.6.10 | **Instinct++**: mały własny model tylko do grania – douczony na dzienniku decyzji (udane próby), w ustawieniach „Pobierz dodatkowy model” (eksperymentalny); test A/B z Mindcraftem (MIT) | następna |
+| 3.6.12 | **Instinct++**: mały własny model tylko do grania – douczony na dzienniku decyzji (udane próby), w ustawieniach „Pobierz dodatkowy model” (eksperymentalny); test A/B z Mindcraftem (MIT) | następna |
+| 3.7.0 jasdeverp | **Multibot 2** (kanał jasdeverp, Jaś; numer 3.7.0 liczony w kanale jasdeverp, to nie jest 3.7 „Windows” z main): do 20 botów w jednym systemie, teren wczytany raz dla wszystkich (także między wątkami), dynamiczny zasięg widzenia, wspólny magazyn, ratowanie rzeczy, role, wspólny cel, strażnik, panel drużyny z mapką. Wspólny teren to część pracy pod własny silnik 4.0 – do uzgodnienia z Piotrkiem | ✅ |
 | 3.7 | **Windows** (instalator .exe, te same aktualizacje, już z Instinct++), potem Linux | plan |
 | 3.8 | **Tryb prosty i ekspercki** w ustawieniach, **rój** wszedł wcześniej, w 3.6.3 (eksperyment w wersji deweloperskiej), zgłaszanie błędów i kody błędów – tylko za zgodą | plan |
 | 3.9 | **Koniec nowości**: 3.9.0 ostatnia nowa funkcja, 3.9.1 zapomniane funkcje, potem 3.9.x tylko poprawki – aż błędy znikną | plan |
@@ -40,7 +41,7 @@ To lista do przemyślenia. Piotrek decyduje, co wchodzi; kolejność i zakres mo
   od bazy · kilka botów w jednej aplikacji · współpraca z botami innych graczy
 - **3.6 Strona:** pobieranie (main / jasdeverp / deweloperska) · regulamin i prywatność · tłumaczenia sprawdzane przy każdym wydaniu
 - **3.7 Windows:** instalator .exe w tym samym wyglądzie (z Instinct++) · wspólne ustawienia i pamięć świata · potem Linux (AppImage)
-- **3.6.10 Instinct++:** walka w grupie (ustawianie się, wybór celu) · test A/B z otwartym projektem AI do Minecrafta · bot sam proponuje
+- **3.6.12 Instinct++:** walka w grupie (ustawianie się, wybór celu) · test A/B z otwartym projektem AI do Minecrafta · bot sam proponuje
   ulepszenia z dziennika decyzji
 - **4.0 Własny silnik:** nazwa do wybrania (Mindwalker / Cubemind) · nowe wersje Minecrafta (np. 26.4) w dniu wydania · silnik jako osobna biblioteka MIT
 

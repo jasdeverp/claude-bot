@@ -33,8 +33,12 @@ function createCombat (bot, ctx) {
 
   /** Wybór celu: creeper blisko > moby blisko gracza > najbliższy wróg. */
   C.MAX_CHASE = 24
+  C.skip = new Map(); C.chase = null // wróg, do którego nie da się dojść → do kiedy go pomijam
   C.pickTarget = (owner, radius) => {
     let best = null, bestScore = 1e9
+    // 3.7: strażnik patrzy szerzej i osłania też rannych z drużyny; cała drużyna bije najpierw wspólny cel
+    if (ctx.guarding) radius = Math.max(radius, 14)
+    const wounded = ctx.guarding ? KU.hurtMates(bot.username) : []; const common = KU.focused(bot.username)
     const me = bot.entity.position
     for (const id in bot.entities) {
       const e = bot.entities[id]
@@ -43,13 +47,16 @@ function createCombat (bot, ctx) {
       const canShoot = U.flag('pvp2') && bot.inventory.items().some(i => i.name === 'bow') && bot.inventory.items().some(i => /arrow$/.test(i.name))
       if (e.name === 'creeper' && ctx.hasWeapon && !ctx.hasWeapon() && !canShoot) continue // bez broni nie walczymy z creeperem — ucieczka
       const d = e.position.distanceTo(me)
-      const dOwner = owner ? e.position.distanceTo(owner.position) : 99
+      let dOwner = owner ? e.position.distanceTo(owner.position) : 99
+      for (const m of wounded) dOwner = Math.min(dOwner, e.position.distanceTo(m.pos) + 1)
       if (d > radius && dOwner > radius) continue
       if (d > C.MAX_CHASE) continue // 3.4.1 (#48): walka i tak kończy się dalej niż 24 bloki – taki cel tylko co sekundę przerywał pracę
       if (Math.abs(e.position.y - me.y) > 6) continue // nie gonić w górę/dół po jaskiniach
+      if ((C.skip.get(e.id) || 0) > Date.now() && d > 3.5 && dOwner > 3.5) continue // nie da się do niego dojść
       let score = Math.min(d, dOwner + 2)
       if (e.name === 'creeper' && d < 6) score -= 8
       if (dOwner < 5) score -= 4
+      if (common === e.id) score -= 5
       if (C.senses && C.senses.attacker && C.senses.attacker.id === e.id && C.t - C.senses.attacker.t < 200) score -= 5 // ten, kto mnie właśnie zranił
       if (U.flag('pvp2')) { // nowe PvP: liczy się zagrożenie, nie tylko odległość
         if (dOwner < 3) score -= 4 // bije właściciela teraz
@@ -58,6 +65,14 @@ function createCombat (bot, ctx) {
         if (e.health != null && e.health <= 6) score -= 2 // dobij słabego
       }
       if (score < bestScore) { bestScore = score; best = e }
+    }
+    // 3.7: strażnik minutę stał na urwisku nad zombie, do których nie mógł zejść. Ten sam wróg przez 12 s ani razu
+    // w zasięgu ciosu → 20 s przerwy (chyba że podejdzie do mnie albo do gracza). Łucznicy ranią z daleka – bez przerwy.
+    const now = Date.now(); const w = C.chase
+    if (best && !K.RANGED.has(best.name)) {
+      const hp = best.health; const close = best.position.distanceTo(me) <= 3.5
+      if (!w || w.id !== best.id || now - w.t > 3000 || close || w.hp !== hp) C.chase = { id: best.id, t0: now, t: now, hp }
+      else { w.t = now; if (now - w.t0 > 12000) { C.skip.set(best.id, now + 20000); if (C.skip.size > 50) C.skip.clear(); C.chase = null; return C.pickTarget(owner, radius) } }
     }
     return best
   }
@@ -107,6 +122,7 @@ function createCombat (bot, ctx) {
   C.engage = (e, reason) => {
     if (C.target === e) return
     C.target = e; C.reason = reason || null; C.critAt = -1
+    if (KU.team() && e.type !== 'player') KU.focus(e.id, bot.username)
     C.equipBest()
   }
 
@@ -121,12 +137,24 @@ function createCombat (bot, ctx) {
 
   const ready = () => (C.t - C.lastAttack) >= K.cooldownTicks(heldName())
   // kierunek klawisza → pole obok; w krzak malin / kaktus / lawę się nie cofa ani nie krąży
-  const dirCell = (key) => {
+  const dirVec = (key) => {
     const y = bot.entity.yaw; const f = { x: -Math.sin(y), z: -Math.cos(y) }
-    const v = key === 'forward' ? f : key === 'back' ? { x: -f.x, z: -f.z } : key === 'right' ? { x: Math.cos(y), z: -Math.sin(y) } : { x: -Math.cos(y), z: Math.sin(y) }
-    return bot.entity.position.offset(Math.round(v.x), 0, Math.round(v.z))
+    return key === 'forward' ? f : key === 'back' ? { x: -f.x, z: -f.z } : key === 'right' ? { x: Math.cos(y), z: -Math.sin(y) } : { x: -Math.cos(y), z: Math.sin(y) }
   }
-  const unsafe = (key) => !!ctx.dangerAt && U.flag('danger') && ctx.dangerAt(dirCell(key)) > 0
+  const dirCell = (key) => { const v = dirVec(key); return bot.entity.position.offset(Math.round(v.x), 0, Math.round(v.z)) }
+  // 3.7: urwisko w kierunku ruchu (spadek ponad 3 bloki, nie do wody) – strażnik krążąc w walce spadł 39 bloków
+  C.cliff = (key) => {
+    const v = dirVec(key); const me = bot.entity.position
+    for (const k of [0.8, 1.6]) {
+      const at = me.offset(v.x * k, 0.01, v.z * k)
+      const feet = bot.blockAt(at); if (!feet || feet.boundingBox === 'block') return false // ściana albo teren niewczytany
+      let floor = false
+      for (let i = bot.entity.onGround === false ? 0 : 1; i <= 4 && !floor; i++) { const b = bot.blockAt(at.offset(0, -i, 0)); floor = !b || b.boundingBox === 'block' || b.name === 'water' }
+      if (!floor) return true
+    }
+    return false
+  }
+  const unsafe = (key) => C.cliff(key) || (!!ctx.dangerAt && U.flag('danger') && ctx.dangerAt(dirCell(key)) > 0)
   const press = (key, on) => bot.setControlState(key, !!on && !unsafe(key))
   const offhand = () => bot.inventory.slots[45]
   const hasShield = () => { const off = offhand(); return off && off.name === 'shield' }
@@ -172,6 +200,7 @@ function createCombat (bot, ctx) {
   C.tick = () => {
     C.t++
     C.gear()
+    if (C.target && C.t % 60 === 0 && C.target.type !== 'player' && KU.team()) KU.focus(C.target.id, bot.username) // wspólny cel wciąż żyje
     let e = C.target
     if (!e) return
     if (!e.isValid || !bot.entities[e.id]) { C.stop(); return }
@@ -265,7 +294,7 @@ function createCombat (bot, ctx) {
     // przy tłumie: cios ze sprintem (odrzut, "w-tap"), pojedynczo: krytyk (wyskok -> cios przy spadaniu)
     const inWater = bot.entity.isInWater
     if (crowd >= 2 || inWater || !ctx.critsEnabled()) {
-      if (C.wtap !== C.lastAttack) { C.wtap = C.lastAttack; bot.setControlState('forward', true); bot.setControlState('sprint', true); return }
+      if (C.wtap !== C.lastAttack) { C.wtap = C.lastAttack; press('forward', true); bot.setControlState('sprint', !unsafe('forward')); return }
       hit(e); bot.setControlState('forward', false); bot.setControlState('sprint', false); return
     }
     if (C.critAt < 0 && bot.entity.onGround) {
@@ -323,8 +352,8 @@ function createCombat (bot, ctx) {
     // zygzak przeciw łucznikom + tarcza
     if (K.RANGED.has(e.name) && d > 5) {
       shield(true)
-      if (C.t % 12 === 0) C.strafeDir = -C.strafeDir
-      bot.setControlState(C.strafeDir > 0 ? 'left' : 'right', true)
+      if (C.t % 12 === 0 || unsafe(C.strafeDir > 0 ? 'left' : 'right')) C.strafeDir = -C.strafeDir
+      press(C.strafeDir > 0 ? 'left' : 'right', true)
       bot.setControlState(C.strafeDir > 0 ? 'right' : 'left', false)
     } else { shield(false); bot.setControlState('left', false); bot.setControlState('right', false) }
   }

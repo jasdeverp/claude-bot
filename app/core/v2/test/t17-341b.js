@@ -104,6 +104,11 @@ const it = (name, count) => ({ name, count, type: reg.itemsByName[name].id, stac
     for (const k in inv) delete inv[k]; Object.assign(inv, { rabbit: 2, coal: 1 }); put.length = 0; fw._fuel = null
     await run('cooked_rabbit', 2)
     assert(put.some(p => p[0] === 'in' && p[1] === 'rabbit'), 'królik: ' + JSON.stringify(put))
+    // 3.7: w palenisku została 1 deska, a wsad to 12 → dokłada (wcześniej piec gasł w połowie); zgasły piec z wsadem dostaje paliwo
+    for (const k in inv) delete inv[k]; Object.assign(inv, { raw_iron: 12, oak_planks: 20 }); put.length = 0; fw._fuel = { name: 'oak_planks', count: 1 }
+    await run('iron_ingot', 12); assert.deepStrictEqual(put.filter(p => p[0] === 'fuel'), [['fuel', 'oak_planks', 7]], JSON.stringify(put))
+    put.length = 0; fw._fuel = null; fw.inputItem = () => ({ name: 'raw_iron', count: 6 })
+    const col = await A.furnaceCollect(null, { pos: [1, 64, 0] }); assert.strictEqual(col.left, 6); assert.deepStrictEqual(put, [['fuel', 'oak_planks', 4]]); fw.inputItem = () => null
   })
 
   await T('#62: stół za ścianą (nie dojdę) → stawiam własny zamiast przerywać', async () => {

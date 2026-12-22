@@ -1,13 +1,13 @@
 'use strict'
 // Domyślne ustawienia (aplikacja zapisuje własne w ~/Library/Application Support/Craftmate/settings.json).
 module.exports = () => ({
-  server: { host: '', port: 25565, version: 'auto', lan: false, viewDistance: 12 },   // host: IP albo domena; lan: szukaj otwartego świata LAN (port sam); viewDistance: 12 | 8 | 6 chunków
+  server: { host: '', port: 25565, version: 'auto', lan: false, viewDistance: 12, autoView: true },   // host: IP albo domena; lan: szukaj otwartego świata LAN (port sam); viewDistance: 12 | 8 | 6 chunków
   bot: { username: 'Craftmate', owner: '', obeyOthers: true, auth: 'offline', aliases: [] }, // auth: offline | microsoft
   // 3.5 drużyna: dodatkowe boty [{ username, mode: 'razem'|'osobno', auth, enabled, aliases, settings: { ai, behavior } }]
   skin: { mode: 'ai', variant: 'classic' }, // 3.6.7: skin bota z kontem Microsoft: 'ai' (robot Craftmate), 'plik' (data: base64 PNG), 'brak'
   legal: {}, // 3.6.4: { accepted: wersja dokumentów, at } – ustawia okno po akceptacji regulaminu i polityki prywatności
   privacy: { share: false }, // 3.6.4: udostępnianie danych o błędach – opcjonalne, domyślnie wyłączone (na razie nic nie wysyła)
-  team: { sameSettings: true, greet: false, swarm: false, joinDelay: 5, aiCall: false, bots: [] }, // 3.6.2: aiCall – AI może wołać pomocników na żądanie; // 3.6.3: rój (do 20 botów w osobnych wątkach) tylko po włączeniu; // 3.5: powitanie na czacie publicznym tylko na życzenie (na cudzych serwerach wygląda jak spam)
+  team: { sameSettings: true, greet: false, joinDelay: 5, aiCall: false, bots: [] }, // 3.6.2: aiCall – AI może wołać pomocników na żądanie; // 3.7: joinDelay – przerwa między wejściami botów (s)
   ai: {
     enabled: true,
     provider: 'ollama',          // ollama | openai | anthropic | claude-app (Claude w czacie przez folder-most)
@@ -64,7 +64,7 @@ module.exports.LAB = {
       ideas: ['Pobieranie zwykłymi plikami, starsze wersje na GitHubie', 'Regulamin i polityka prywatności w aplikacji', 'Sprawdzanie tłumaczeń przy każdym wydaniu'] },
     { v: '3.6.3', what: 'Rój: do 20 botów naraz, każdy w osobnym wątku, wchodzą na serwer po kolei', status: 'done',
       ideas: ['Limit botów zależny od pamięci Maca', '„Dodaj tyle botów” – kilka naraz z gotowymi nickami', 'Wspólne zajmowanie drzew i rud między wątkami'] },
-    { v: '3.6.10', what: 'Instinct++: własny mały model do grania (z dziennika decyzji), „Pobierz dodatkowy model”', status: 'next',
+    { v: '3.6.12', what: 'Instinct++: własny mały model do grania (z dziennika decyzji), „Pobierz dodatkowy model”', status: 'next',
       ideas: ['Walka w grupie: lepsze ustawianie się i wybór celu przeciw kilku graczom', 'Test A/B z otwartym projektem AI do Minecrafta – brać to, co lepsze', 'Bot sam proponuje ulepszenia z dziennika decyzji'] },
     { v: '3.7', what: 'Wersja na Windowsa (potem Linux)', status: 'planned',
       ideas: ['Instalator .exe z tym samym wyglądem', 'Wspólne ustawienia i pamięć świata między komputerami', 'Linux (AppImage) po Windowsie'] },

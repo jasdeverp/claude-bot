@@ -513,6 +513,7 @@ function createWorld (bot, store, opts) {
   const here = (k, def) => { const d = P.dims[k] || def; return !d || d === W.dim() }
   const tag = (k, pos) => { if (pos) P.dims[k] = W.dim(); else delete P.dims[k] }
   W.places = () => P
+  W.sharedStore = SH // 3.7: pamięć wspólna z drużyną (magazyn)
   W.base = () => P.base && here('base', 'overworld') ? U.v(P.base) : null
   W.setBase = (pos, why) => { P.base = U.arr(pos); tag('base', pos); P.baseWhy = why || ''; markP(); U.emit('base_set', { pos: P.base, why }) }
   W.bed = (who) => { const k = who === 'owner' ? 'owner' : 'mine'; return P.beds[k] && here('bed:' + k, 'overworld') ? U.v(P.beds[k]) : null }
@@ -797,4 +798,7 @@ function createWorld (bot, store, opts) {
   return W
 }
 
-module.exports = { createWorld, MANMADE_RE, DOOR_RE, OPENABLE_DOOR_RE, LOG_RE, AIR_RE }
+/** 3.7: chunki, które zapisał bot z innego wątku – są na dysku, a zdjęcie w pamięci (jeśli jest) może być stare. */
+function noteColumns (cdir, keys) { const s = SHARED_COLS.get(cdir); if (s) for (const k of keys) { s.colIndex.add(k); s.colCache.delete(k) } }
+
+module.exports = { createWorld, noteColumns, MANMADE_RE, DOOR_RE, OPENABLE_DOOR_RE, LOG_RE, AIR_RE }

@@ -55,6 +55,13 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
     assert(inv.get('wooden_pickaxe') === 1, 'kilof: ' + JSON.stringify([...inv]))
     assert(inv.get('cobblestone') >= 1)
   })
+  await T('narzędzie zrobione przy dalekim stole: bot wraca do bloku, zanim zacznie kopać (nie kopie z 15 bloków)', async () => {
+    inv.clear(); give('wooden_pickaxe', 1); bot.setBlock(new Vec3(3, 64, 0), 'stone')
+    const tool = c.act.ensureTool; const dig = bot.dig; let from = null
+    c.act.ensureTool = async () => { bot.entity.position = new Vec3(15.5, 64, 15.5); return { ok: true } }
+    bot.dig = async (b) => { from = bot.entity.position.distanceTo(b.position); return dig(b) }
+    try { const r = await c.act.dig(null, { pos: [3, 64, 0], collect: false }, job('prim')); assert(r.ok, JSON.stringify(r)); assert(from < 5, 'kopał z ' + from) } finally { c.act.ensureTool = tool; bot.dig = dig }
+  })
   await T('brak materiałów na kilof: łańcuch idzie dalej – sam zbiera drewno z drzewa obok', async () => {
     inv.clear(); tree(-4, -4, 5)
     bot.setBlock(new Vec3(3, 64, 2), 'stone')

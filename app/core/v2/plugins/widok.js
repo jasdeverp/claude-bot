@@ -19,7 +19,9 @@ module.exports = (ctx) => {
   const OUT = path.join(api.BRIDGE, 'widok')
   try { fs.mkdirSync(OUT, { recursive: true }) } catch (e) {}
   // blok na żywo, a gdy daleko — z pamięci świata (mapa także tam, gdzie bot był dawno)
-  const blockAt = (v) => { const b = bot.blockAt(v); if (b) return b; const m = world.blockAt(v); return m ? { name: m.name, boundingBox: /^(air|cave_air|void_air|water|lava|short_grass|tall_grass|fern|torch|wall_torch|.*_flower|dandelion|poppy|snow)$/.test(m.name) ? 'empty' : 'block' } : null }
+  // (3.7: lekki blok z szablonu – zdjęcie zawieszonego bota to ~200 tys. pól i zacinało wszystkie boty na 0,4 s)
+  const LIGHT = require('../lib/fizyka')
+  const blockAt = (v) => { const b = LIGHT.block(bot, v); if (b) return b; const m = world.blockAt(v); return m ? { name: m.name, boundingBox: /^(air|cave_air|void_air|water|lava|short_grass|tall_grass|fern|torch|wall_torch|.*_flower|dandelion|poppy|snow)$/.test(m.name) ? 'empty' : 'block' } : null }
 
   function centerOf (at) {
     if (Array.isArray(at)) return new Vec3(at[0], at[1], at[2])

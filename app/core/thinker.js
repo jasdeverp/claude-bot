@@ -149,7 +149,7 @@ Reply with ONE JSON object only:
 - Max 6 ops per reply. Use only the ops below.
 
 OPS
-{"op":"job","kind":"<one of: ${jobs.join(', ')}>","args":{...}}  ready jobs, e.g. collect {count,species}, build {plan:"dom"|"duzy"|"wielki",wood?}, farm {harvest?}, goto {pos,range} or {name}, stairs {depth}, deposit, cleanup, recover, cave {size?:"duzy",planks?:true} (dom wykopany w skale/zboczu), schem {name,origin}; build też {style?,palette?} (paleta tylko w kreatywnym)
+{"op":"job","kind":"<one of: ${jobs.join(', ')}>","args":{...}}  ready jobs, e.g. collect {count,species}, build {plan:"dom"|"duzy"|"wielki",wood?}, farm {harvest?}, goto {pos,range} or {name}, stairs {depth}, deposit, cleanup, recover, guard (stay with the owner and fight), teamGoal {goal:"zbroja"|"narzedzia"} (iron armor/tools, the whole team helps), cave {size?:"duzy",planks?:true} (dom wykopany w skale/zboczu), schem {name,origin}; build też {style?,palette?} (paleta tylko w kreatywnym)
 {"op":"plan","goal":"...","steps":[{"do":...},...],"done":"Polish text after success"}  for anything else, built from simple steps:
   goto pos,range | dig pos | digArea from,to,only? | place pos,item | placeArea from,to,item,hollow? | craft item,count | smelt item,count
   open pos | take/put pos,item,count | equip item,dest? | use item?/pos?/entity? | drop item,count,toOwner? | pickup radius,item?

@@ -74,7 +74,7 @@ cfg.server.host = 'mojserwer.pl'; cfg.bot.owner = 'Piotrek'; cfg.ai.bridgeDir = 
     r2._serverView = 16 // serwer: view-distance=16
     for (const [v, want] of [[20, 16], [32, 16], [16, 16], [12, 12], [4, 4], [0, 16]]) { cfg.server.viewDistance = v; assert.strictEqual(r2._view(), want, 'serwer 16, wybrane ' + v) }
     cfg.server.viewDistance = 20
-    assert.deepStrictEqual(r2.viewInfo(), { chosen: 20, server: 16, used: 16 })
+    assert.deepStrictEqual(r2.viewInfo(), { chosen: 20, server: 16, used: 16, auto: null })
     r2.applyView(); r2.applyView()
     cfg.server.viewDistance = 6; r2.applyView()
     assert.deepStrictEqual(sent, [16, 6], 'wysłane tylko przy zmianie, 20 przycięte do 16')

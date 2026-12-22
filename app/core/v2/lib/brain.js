@@ -115,7 +115,7 @@ function createBrain (ctx) {
     // 3.5: krok tylko świeży i tylko w trakcie zadania (po końcu zadania panel pokazywał „nic” + stary krok)
     step: B.cur && B.cur.type === 'job' && B.stepText && Date.now() - B.stepT < 20000 ? B.stepText : null,
     paused: S.jobs.filter(j => j.status === 'wstrzymane' && (!B.cur || B.cur.job !== j)).map(j => j.label),
-    queue: S.jobs.filter(j => OPEN.has(j.status) || j.status === 'pyta').map(j => ({ id: j.id, label: j.label, status: j.status })),
+    queue: S.jobs.filter(j => OPEN.has(j.status) || j.status === 'pyta').map(j => ({ id: j.id, label: j.label, status: j.status, by: j.by })),
     last_fail: B.lastFail, text: B.describe(),
     ...(U.flag('channels29') && ctx.channels ? { channels: { chat: ctx.chat.activity?.() || null, ...ctx.channels.status() } } : {})
   })

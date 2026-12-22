@@ -5,9 +5,44 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: aktualizacja
-wersja: 3.6.2
+wersja: 3.7.0
 
-# Co nowego – Craftmate 3.6.2 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.7.0 „multibot 2” (kanał jasdeverp, autor: Jaś)
+- Do 20 botów naraz: aplikacja sama rozkłada boty na osobne wątki (przełącznik „rój” zniknął). Teren jest w pamięci
+  tylko raz, wspólny dla wszystkich botów także między wątkami – 20 botów zajmuje ok. 1,1–1,4 GB zamiast 3 GB
+- Dynamiczny zasięg widzenia: bot przy zwykłej pracy widzi tyle, ile potrzebuje, a dalej patrzy, gdy szuka lub idzie
+  (przełącznik w ustawieniach)
+- Wspólny magazyn drużyny: stań przy skrzyni i napisz „wspólny magazyn”; stan pokazuje „co jest
+  w magazynie”. Boty odkładają tam rzeczy i biorą stamtąd, zanim pójdą kopać
+- Ratowanie rzeczy: gdy bot zginie, najbliższy wolny z drużyny zbiera jego rzeczy i mu je oddaje
+- Role botów: drwal, górnik, farmer, strażnik, budowniczy – wybór przy każdym bocie w Drużynie botów
+- Wspólny cel: „zróbcie mi żelazną zbroję” – pomocnicy kopią żelazo i węgiel, główny przetapia i robi
+- Większe domy stawia 2–4 budowniczych, a główny najpierw rozdaje im drewno, które już ma
+- Panel drużyny: mapka z botami, praca i życie każdego, zawartość magazynu, przyciski „do mnie”, „stop” i zadanie
+- „daj mi 4 deski” (patyki, pochodnie, skrzynię, węgiel…) działa bez AI: bot bierze z plecaka albo magazynu, robi
+  albo zdobywa i przynosi
+- Szukanie bloków (stół, rośliny) nie zacina już wszystkich botów – wcześniej nawet ponad sekunda (#116)
+- Bot nie rezygnuje z drogi, zanim skończy ją liczyć (#117), i nie zastanawia się nad bliskim miejscem całą minutę
+- Po zrobieniu narzędzia przy dalekim stole wraca do bloku, zamiast kopać z daleka (#118)
+- Duży dom w gęstym lesie: szybsze czyszczenie działki, bez utykania na liściach (#119)
+- Przy wielu botach aplikacja oddaje zużytą pamięć (#120)
+- Dużo mniej zacięć przy wielu botach (#113): szukanie bloków, ruch i zmiany bloków liczą się lżej. Próba: 20 botów
+  pracowało godzinę bez rozłączenia, zwykłe zacięcie ok. 30 ms (pojedyncze nadal do ok. 1 s)
+- Duży dom w trzy boty na płaskim terenie: ok. 70–105 s razem ze sprzątaniem (wcześniej ok. 250 s)
+- Poprawka (#104): pomocnik nie stoi już przy jednej kłodzie z odruchem „zamknięcie” powtarzanym setki razy
+- Poprawka (#105): szybsze sprzątanie rusztowania – bloki zbierane po drodze, nie w kolejności stawiania
+- Poprawka (#106): pomocnik z osobnego wątku nie wygląda już zawsze na zajętego i dostaje pracę
+- Poprawka (#107): gdy jeden bot zmieni blok, pozostałe od razu to widzą i poprawiają drogę
+- Poprawka (#108): jedno zacięcie przy wejściu botów nie blokuje już wołania pomocników
+- Poprawka (#109): pomocnicy przy budowie nie idą do lasu, gdy główny ma całe drewno; rzeczy trafiają do tego bota,
+  który o nie prosił
+- Poprawka (#110): bot wybiera rudę, do której jest najmniej kopania, i nie szuka bloków surowca daleko pod ziemią
+- Poprawka (#111): gdy stół albo piec nie pasuje w jednym miejscu, bot próbuje obok zamiast porzucać pracę
+- Poprawka (#112): bot nie stoi już nad mobem, do którego nie da się dojść
+- Poprawka (#114): w walce bot nie cofa się i nie krąży w przepaść
+- Poprawka (#115): pomocnik nie zabiera wsadu z cudzego pieca, a piec nie gaśnie w połowie
+
+# Wcześniej – Craftmate 3.6.2 (kanał jasdeverp, autor: Jaś)
 - AI może wołać pomocników: nowy przełącznik w Bot → Drużyna botów – „AI może wołać pomocników na żądanie do zadań”
   (domyślnie wyłączony). Gdy jest włączony, AI samo decyduje, kiedy przyda się dodatkowy bot, i woła go do jednego
   zadania (np. „zbierz 32 drewna”, „zdobądź 20 kamienia”, „zrób pole”). Pomocnik wchodzi do gry, robi zadanie i sam

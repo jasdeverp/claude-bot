@@ -5,6 +5,7 @@
 //  • zajęte miejsca (drzewo, ruda): dwa boty z drużyny nie biorą tego samego drzewa;
 //  • powitanie: „[Craftmate 3.5.0] boty gracza jas985: Claude, Pomocnik – cześć!” – inny Craftmate je rozpoznaje.
 'use strict'
+const { Vec3 } = require('vec3')
 const lc = (s) => String(s || '').toLowerCase()
 
 const K = { local: new Map(), friends: new Map(), claims: new Map(), version: '' }
@@ -19,10 +20,12 @@ K.addFriend = (n, info) => { if (n && !K.local.has(lc(n))) { const f = Object.as
 K.friendList = () => [...K.friends.values()]
 // 3.5.2: gdzie ostatnio widziano gracza (dowolny bot z drużyny) i gdzie jest główny bot – pomocnik, który
 // sam gracza nie widzi (wszedł setki bloków dalej), wie, dokąd iść
+let seenT = 0
 K.seen = new Map()
-K.sawOwner = (name, pos, dim) => { if (name && pos) K.seen.set(lc(name), { pos: pos.clone ? pos.clone() : pos, dim, t: Date.now() }) }
+K.sawOwner = (name, pos, dim) => { if (name && pos) K.seen.set(lc(name), { pos: pos.clone ? pos.clone() : pos, dim, t: Date.now() }); const n = Date.now(); if (name && pos && sink && n - seenT > 2000) { seenT = n; share({ op: 'seen', name, pos: [pos.x, pos.y, pos.z], dim }) } }
 K.ownerSeen = (name, dim, ms = 120000) => { const s = K.seen.get(lc(name)); return s && Date.now() - s.t < ms && (!dim || !s.dim || s.dim === dim) ? s : null }
-K.leaderPos = () => null // ustawia drużyna (team.js)
+let lead = null
+K.leaderPos = () => (lead && Date.now() - lead.t < 15000 ? lead.pos : null) // w wątku głównym podmienia drużyna (team.js); w innych – ostatnia pozycja z wiadomości
 K.pathing = new Set() // 3.6: boty z drużyny, które właśnie liczą/idą trasą (wspólny czas na szukanie drogi)
 K.others = (me) => [...K.local.values()].filter(b => lc(b.nick) !== lc(me)).map(b => b.nick)
 
@@ -61,6 +64,29 @@ K.dangers = (near, r = 32) => {
   return out
 }
 
+// 3.7 PROŚBA O RZECZY: pomocnik mówi, czego potrzebuje do swojej części (np. desek na pół domu), a ten, kto to ma,
+// oddaje mu do ręki, gdy stoją obok siebie. Płynie też między wątkami. items: { nazwa: ile }
+K.wants = new Map() // „do|od” → { from, to, items, until }
+K.want = (from, to, items, ms = 60000) => { const w = { from, to, items, until: Date.now() + ms }; K.wants.set(lc(to) + '|' + lc(from), w); share({ op: 'want', w }) }
+K.unwant = (from, to) => { if (K.wants.delete(lc(to) + '|' + lc(from))) share({ op: 'unwant', from, to }) }
+K.wantsFor = (me) => { const now = Date.now(); const out = []; for (const [k, w] of K.wants) { if (w.until < now) K.wants.delete(k); else if (lc(w.to) === lc(me)) out.push(w) } return out }
+
+// 3.7 DRUŻYNA NA ŻYWO: gdzie są pozostałe boty i ile mają życia (rozsyła team.js co 2 s, także do innych wątków)
+K.mates = new Map()
+K.setMates = (list) => { const t = Date.now(); K.mates = new Map(list.map(m => [lc(m.nick), { nick: m.nick, pos: new Vec3(...m.pos), hp: m.hp, fight: !!m.fight, t }])) }
+K.mate = (nick) => { const m = K.mates.get(lc(nick)); return m && Date.now() - m.t < 10000 ? m : null }
+/** Ranni, którzy właśnie walczą albo uciekają – strażnik ich osłania. */
+K.hurtMates = (me) => [...K.mates.values()].filter(m => m.fight && m.hp <= 14 && lc(m.nick) !== lc(me) && Date.now() - m.t < 6000)
+// wspólny cel: mob, którego ktoś z drużyny już bije (id moba jest to samo dla wszystkich botów na serwerze)
+let goal = null
+K.focus = (id, by) => { if (goal && goal.id !== id && goal.by !== lc(by) && goal.until > Date.now()) return; goal = { id, by: lc(by), until: Date.now() + 6000 }; share({ op: 'focus', g: goal }) }
+K.focused = (me) => (goal && goal.until > Date.now() && goal.by !== lc(me) ? goal.id : null)
+// rzeczy po śmierci: kto z drużyny po nie idzie („idzie”) albo już je ma („mam”) – właściciel rzeczy wtedy nie goni czasu
+const LOOT = 'zguba:'; const lootKey = (p) => LOOT + (Array.isArray(p) ? p : [p.x, p.y, p.z]).map(Math.floor).join(',')
+K.loot = (pos, by, state, ms = 120000) => { const key = lootKey(pos); const c = { by: lc(by), state, until: Date.now() + ms }; K.claims.set(key, c); share({ op: 'claim', key, c }) }
+K.unloot = (pos, by) => K.release(lootKey(pos), by)
+K.lootBy = (pos, me) => { const c = K.claims.get(lootKey(pos)); return c && c.until > Date.now() && c.by !== lc(me) ? c : null }
+
 const HELLO_RE = /^\[Craftmate (\d+(?:\.\d+){1,2})\] boty? gracza (\S+): ([^–]+?) – cześć!$/
 K.hello = (owner, bots) => `[Craftmate ${K.version || '3.5'}] ${bots.length > 1 ? 'boty' : 'bot'} gracza ${owner}: ${bots.join(', ')} – cześć!`
 K.parseHello = (text) => {
@@ -76,10 +102,16 @@ K.apply = (m) => {
   if (!m) return
   if (m.op === 'claim') K.claims.set(m.key, m.c)
   else if (m.op === 'release') { const c = K.claims.get(m.key); if (c && c.by === m.by) K.claims.delete(m.key) }
+  else if (m.op === 'lead') lead = { pos: new Vec3(...m.pos), t: Date.now() }
+  else if (m.op === 'seen') K.seen.set(lc(m.name), { pos: new Vec3(...m.pos), dim: m.dim, t: Date.now() })
+  else if (m.op === 'mates') K.setMates(m.list)
+  else if (m.op === 'focus') goal = m.g
+  else if (m.op === 'want') K.wants.set(lc(m.w.to) + '|' + lc(m.w.from), m.w)
+  else if (m.op === 'unwant') K.wants.delete(lc(m.to) + '|' + lc(m.from))
   else if (m.op === 'local') K.local = new Map(m.list.map(b => [lc(b.nick), b]))
   else if (m.op === 'friend') { if (!K.local.has(lc(m.nick))) K.friends.set(lc(m.nick), m.info) }
 }
 K.snapshot = () => ({ op: 'local', list: [...K.local.values()] })
-K.reset = () => { K.local.clear(); K.friends.clear(); K.claims.clear() }
+K.reset = () => { K.local.clear(); K.friends.clear(); K.claims.clear(); K.wants.clear(); K.mates.clear(); goal = null }
 
 module.exports = K
