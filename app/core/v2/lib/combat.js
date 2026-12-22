@@ -137,12 +137,24 @@ function createCombat (bot, ctx) {
 
   const ready = () => (C.t - C.lastAttack) >= K.cooldownTicks(heldName())
   // kierunek klawisza → pole obok; w krzak malin / kaktus / lawę się nie cofa ani nie krąży
-  const dirCell = (key) => {
+  const dirVec = (key) => {
     const y = bot.entity.yaw; const f = { x: -Math.sin(y), z: -Math.cos(y) }
-    const v = key === 'forward' ? f : key === 'back' ? { x: -f.x, z: -f.z } : key === 'right' ? { x: Math.cos(y), z: -Math.sin(y) } : { x: -Math.cos(y), z: Math.sin(y) }
-    return bot.entity.position.offset(Math.round(v.x), 0, Math.round(v.z))
+    return key === 'forward' ? f : key === 'back' ? { x: -f.x, z: -f.z } : key === 'right' ? { x: Math.cos(y), z: -Math.sin(y) } : { x: -Math.cos(y), z: Math.sin(y) }
   }
-  const unsafe = (key) => !!ctx.dangerAt && U.flag('danger') && ctx.dangerAt(dirCell(key)) > 0
+  const dirCell = (key) => { const v = dirVec(key); return bot.entity.position.offset(Math.round(v.x), 0, Math.round(v.z)) }
+  // 3.7: urwisko w kierunku ruchu (spadek ponad 3 bloki, nie do wody) – strażnik krążąc w walce spadł 39 bloków
+  C.cliff = (key) => {
+    const v = dirVec(key); const me = bot.entity.position
+    for (const k of [0.8, 1.6]) {
+      const at = me.offset(v.x * k, 0.01, v.z * k)
+      const feet = bot.blockAt(at); if (!feet || feet.boundingBox === 'block') return false // ściana albo teren niewczytany
+      let floor = false
+      for (let i = bot.entity.onGround === false ? 0 : 1; i <= 4 && !floor; i++) { const b = bot.blockAt(at.offset(0, -i, 0)); floor = !b || b.boundingBox === 'block' || b.name === 'water' }
+      if (!floor) return true
+    }
+    return false
+  }
+  const unsafe = (key) => C.cliff(key) || (!!ctx.dangerAt && U.flag('danger') && ctx.dangerAt(dirCell(key)) > 0)
   const press = (key, on) => bot.setControlState(key, !!on && !unsafe(key))
   const offhand = () => bot.inventory.slots[45]
   const hasShield = () => { const off = offhand(); return off && off.name === 'shield' }
@@ -282,7 +294,7 @@ function createCombat (bot, ctx) {
     // przy tłumie: cios ze sprintem (odrzut, "w-tap"), pojedynczo: krytyk (wyskok -> cios przy spadaniu)
     const inWater = bot.entity.isInWater
     if (crowd >= 2 || inWater || !ctx.critsEnabled()) {
-      if (C.wtap !== C.lastAttack) { C.wtap = C.lastAttack; bot.setControlState('forward', true); bot.setControlState('sprint', true); return }
+      if (C.wtap !== C.lastAttack) { C.wtap = C.lastAttack; press('forward', true); bot.setControlState('sprint', !unsafe('forward')); return }
       hit(e); bot.setControlState('forward', false); bot.setControlState('sprint', false); return
     }
     if (C.critAt < 0 && bot.entity.onGround) {
@@ -340,8 +352,8 @@ function createCombat (bot, ctx) {
     // zygzak przeciw łucznikom + tarcza
     if (K.RANGED.has(e.name) && d > 5) {
       shield(true)
-      if (C.t % 12 === 0) C.strafeDir = -C.strafeDir
-      bot.setControlState(C.strafeDir > 0 ? 'left' : 'right', true)
+      if (C.t % 12 === 0 || unsafe(C.strafeDir > 0 ? 'left' : 'right')) C.strafeDir = -C.strafeDir
+      press(C.strafeDir > 0 ? 'left' : 'right', true)
       bot.setControlState(C.strafeDir > 0 ? 'right' : 'left', false)
     } else { shield(false); bot.setControlState('left', false); bot.setControlState('right', false) }
   }

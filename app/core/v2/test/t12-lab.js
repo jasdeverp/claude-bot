@@ -78,6 +78,21 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
       t += 21000; assert.strictEqual(pick(), z, 'po przerwie próbuje znowu'); z.health = 12; t += 1000; for (let i = 0; i < 10; i++) { assert.strictEqual(pick(), z, 'trafiam go – walczę dalej'); z.health -= 1; t += 2000 }
     } finally { Date.now = now; delete bot.entities[905]; c.combat.skip.clear(); c.combat.chase = null }
   })
+  await T('3.7: urwisko w walce – nie cofa się ani nie krąży w przepaść; niski stopień, woda i ściana są w porządku', () => {
+    const y0 = bot.entity.yaw; const g0 = bot.entity.onGround; const p0 = bot.entity.position.clone(); const set = []; bot.entity.onGround = true; bot.entity.yaw = 0; bot.entity.position = new Vec3(300.5, 64, 300.5)
+    const put = (x, y, z, n) => { set.push(new Vec3(x, y, z)); bot.setBlock(new Vec3(x, y, z), n) }
+    const col = (x, z, top) => { for (let y = 40; y <= 64; y++) put(x, y, z, y <= top ? 'stone' : 'air') }
+    try {
+      for (let x = 297; x <= 303; x++) for (let z = 297; z <= 303; z++) col(x, z, 63)
+      for (const k of ['forward', 'back', 'left', 'right']) assert.strictEqual(c.combat.cliff(k), false, 'płasko: ' + k)
+      for (let z = 297; z <= 299; z++) for (let x = 297; x <= 303; x++) col(x, z, 45) // przed botem (yaw 0 = północ)
+      assert.strictEqual(c.combat.cliff('forward'), true); assert.strictEqual(c.combat.cliff('back'), false)
+      for (let z = 297; z <= 299; z++) for (let x = 297; x <= 303; x++) col(x, z, 60)
+      assert.strictEqual(c.combat.cliff('forward'), false, 'spadek 3 bloki – wolno')
+      for (let z = 297; z <= 299; z++) for (let x = 297; x <= 303; x++) { col(x, z, 45); put(x, 60, z, 'water') }
+      assert.strictEqual(c.combat.cliff('forward'), false, 'woda na dole')
+    } finally { bot.entity.yaw = y0; bot.entity.onGround = g0; bot.entity.position = p0; for (const p of set) bot.setBlock(p, 'air') }
+  })
   await T('nowe PvP: creeper z daleka – łuk (bierze łuk, naciąga, strzela z wyprzedzeniem), nie podchodzi', async () => {
     inv.clear(); give('bow', 1); give('arrow', 16); give('iron_sword', 1)
     let active = 0; let released = 0

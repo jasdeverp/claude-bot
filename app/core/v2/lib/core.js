@@ -159,6 +159,7 @@ function createCore (bot, store, o) {
   const VALUE = { diamond: 10, emerald: 8, ancient_debris: 10, netherite_scrap: 10, netherite_ingot: 10, totem_of_undying: 10, enchanted_golden_apple: 10, enchanted_book: 6, golden_apple: 5, raw_gold: 4, gold_ingot: 4, raw_iron: 2, iron_ingot: 2, lapis_lazuli: 2, redstone: 1, saddle: 5, name_tag: 5, music_disc: 6, heart_of_the_sea: 10, trident: 10, elytra: 10, nautilus_shell: 4, echo_shard: 8, ender_pearl: 4, blaze_rod: 4, nether_star: 10 }
   let lastInv = c.act.inventory(); const firstSeen = c.store.get('zdobycze', () => ({}))
   c.gainTimer = setInterval(() => {
+    try { ZESPOL.aside(c) } catch (e) { U.log('robię miejsce: ' + e.message) } // 3.7: kolega odbiera rzeczy – nie stoję mu na drodze
     if (!bot.entity) return
     const inv = c.act.inventory()
     for (const [n, v] of Object.entries(inv)) {

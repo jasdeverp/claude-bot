@@ -310,6 +310,9 @@ async function handOver (ctx, sig, left) {
   for (const w of KU.wantsFor(bot.username)) {
     const e = bot.players[w.from] && bot.players[w.from].entity
     if (!e || e.position.distanceTo(bot.entity.position) > 5) continue
+    // ktoś inny z drużyny stoi tuż obok → chwilę czekam, aż się odsunie (inaczej to on podniesie deski)
+    const crowd = () => [...KU.mates.values()].some(m => { const o = bot.players[m.nick] && bot.players[m.nick].entity; return o && o !== e && o !== bot.entity && o.position.distanceTo(e.position) < 3.5 })
+    for (let i = 0; i < 12 && crowd(); i++) await U.wait(sig, 400)
     try { for (const [it, n] of Object.entries(w.items)) {
       U.check(sig)
       const own = Math.max(0, left(it) - n) // moja część domu

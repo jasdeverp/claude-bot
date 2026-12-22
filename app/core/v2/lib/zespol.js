@@ -92,6 +92,53 @@ J.rescue = {
   }
 }
 
+// ---------- „DAJ MI 4 DESKI”: weź z plecaka, magazynu albo zrób/zdobądź i przynieś graczowi ----------
+const GIVE = [
+  [/desk(?:i|ę|e|a)|desek/u, 'PLANKS', 'deski'], [/patyk\p{L}*/u, 'stick', 'patyki'], [/pochodni\p{L}*/u, 'torch', 'pochodnie'], [/skrzyni\p{L}*|skrzyń/u, 'chest', 'skrzynię'],
+  [/st[óo][łl]\p{L}*/u, 'crafting_table', 'stół'], [/piec\p{L}*/u, 'furnace', 'piec'], [/drabin\p{L}*/u, 'ladder', 'drabiny'],
+  [/drewn\p{L}*|k[łl][óo]d\p{L}*/u, 'LOG', 'drewno'], [/bruk\p{L}*|kamieni\p{L}*|kamień/u, 'cobblestone', 'kamień'], [/w[ęe]g(?:iel|la)/u, 'coal', 'węgiel'],
+  [/[żz]elaz\p{L}*/u, 'iron_ingot', 'żelazo'], [/ziemi\p{L}*/u, 'dirt', 'ziemię'], [/pias(?:ek|ku)/u, 'sand', 'piasek'], [/diament\p{L}*/u, 'diamond', 'diamenty']
+]
+J.give = {
+  open: true,
+  label: (a) => 'przynoszę: ' + a.what,
+  run: async (ctx, job, sig) => {
+    const { act } = ctx; const a = job.args
+    // „deski”/„drewno” bez gatunku: ten, który już jest w plecaku albo w magazynie; inaczej dąb
+    let item = a.item
+    if (item === 'PLANKS' || item === 'LOG') {
+      if (act.count(item) < a.count) {
+        const have = (re) => { const i = act.findItem(re); if (i) return i.name; const m = Object.keys(ctx.magazyn ? ctx.magazyn.totals() : {}).filter(n => re.test(n)); return m[0] }
+        const plank = have(/_planks$/); const log = have(/_(log|stem)$/)
+        const w = item === 'LOG' ? log : log ? log.replace(/^stripped_/, '').replace(/_(log|stem)$/, '_planks') : plank
+        item = w || (item === 'LOG' ? 'oak_log' : 'oak_planks')
+      }
+    }
+    if (act.count(item) < a.count) { const r = await act.obtain(sig, { item, count: a.count }, job); if (!r.ok && !act.count(item)) return { ok: false, why: r.why } }
+    return ctx.JOBS.deliver.run(ctx, { id: job.id, kind: 'deliver', args: { item, count: Math.min(a.count, act.count(item)), what: a.what }, cp: {}, grants: job.grants || {}, for: job.for, by: job.by }, sig)
+  }
+}
+
+// ---------- MIEJSCE: ktoś odbiera rzeczy od kolegi, a ja stoję obok i nic nie robię → odsuwam się, bo podniósłbym je sam ----------
+J.aside = {
+  label: () => 'robię miejsce',
+  run: async (ctx, job, sig) => {
+    const me = ctx.bot.entity.position; const c = U.v(job.args.from); const x = me.x - c.x; const z = me.z - c.z; const l = Math.hypot(x, z) || 1
+    const r = await ctx.move.goto(sig, [Math.floor(c.x + (x / l || 1) * 8), Math.floor(me.y), Math.floor(c.z + z / l * 8)], 2, { noCrumbs: true, maxMs: 6000 }).catch(e => { U.check(sig); return { ok: false, why: e.message } })
+    return { ok: true, moved: !!r.ok }
+  }
+}
+const lc = (x) => String(x || '').toLowerCase()
+function aside (ctx) {
+  const { bot, brain } = ctx; const me = bot.username; if (!bot.entity || brain.top() || !KU.wants.size) return false
+  for (const w of KU.wants.values()) {
+    if (w.until < Date.now() || lc(w.from) === lc(me) || lc(w.to) === lc(me)) continue
+    const e = bot.players[w.to] && bot.players[w.to].entity
+    if (e && e.position.distanceTo(bot.entity.position) < 5) { brain.add('aside', { from: U.arr(e.position) }, { by: 'bot-local', why: 'kolega odbiera rzeczy' }); return true }
+  }
+  return false
+}
+
 // ---------- STRAŻNIK: chodzi z Tobą, bije razem z innymi tego samego moba, pomaga rannym ----------
 J.guard = {
   open: true,
@@ -177,6 +224,12 @@ function commands (on, ctx, L) {
   const owner = () => !ctx._asker || U.isOwner(ctx._asker)
   const spot = () => { const o = ctx.ownerPos && ctx.ownerPos(); return o ? o.pos : bot.entity.position }
   const chestNear = () => bot.findBlock({ matching: ['chest', 'barrel', 'trapped_chest'].map(n => bot.registry.blocksByName[n]?.id).filter(Number.isInteger), maxDistance: 5, point: spot() })
+  // 3.7: „daj mi 4 deski” – bez AI bot odpowiadał, że nie ma głowy do rozmowy
+  on(new RegExp('^(?:daj|podaj|przynie[śs])(?: mi| nam) (?:(\\d+) ?(?:szt\\.?|sztuk)? ?)?(?:troch[ęe] )?(' + GIVE.map(g => g[0].source).join('|') + ')[.!]*$', 'iu'), (m) => {
+    const g = GIVE.find(x => new RegExp('^(?:' + x[0].source + ')$', 'iu').test(m[2])); if (!g) return null
+    const count = Math.min(256, Math.max(1, parseInt(m[1] || (/^(chest|crafting_table|furnace)$/.test(g[1]) ? '1' : '16'), 10)))
+    brain.add('give', { item: g[1], count, what: g[2] }, L()); return `Przyniosę ${g[2]} (${count}).`
+  })
   on(/^(?:(?:tu|to|tutaj)(?: jest)? )?(?:nasz |ten )?wsp[óo]ln(?:y magazyn|a skrzynia)[.!]*$/iu, () => {
     if (!owner()) return 'Magazyn wyznacza tylko ' + U.owner() + '.'
     const b = chestNear(); if (!b) return 'Nie widzę skrzyni przy tobie – stań obok niej i napisz jeszcze raz.'
@@ -202,4 +255,4 @@ function commands (on, ctx, L) {
   })
 }
 
-module.exports = { createStorage, JOBS: J, GOALS, ironOf, commands }
+module.exports = { createStorage, aside, JOBS: J, GOALS, ironOf, commands }

@@ -42,6 +42,24 @@ function kit (opt = {}) {
     const r = await ctx.magazyn.store(U.signal(), 'LOG'); assert(r.ok); assert.strictEqual(r.put, 20)
     inv.oak_log = 40; const r2 = await ctx.magazyn.store(U.signal(), 'LOG'); assert(!r2.ok && r2.put > 0 && /pełny/.test(r2.why), JSON.stringify(r2))
   })
+  await T('„daj mi 4 deski”: rozpoznaje rzecz i liczbę, bierze gatunek z magazynu, oddaje graczowi', async () => {
+    const { ctx, bot, log } = kit({ boxes: { '3,64,0': { dark_oak_log: 5 } } }); ctx.magazyn.add([3, 64, 0]); const R = []
+    ctx.act.findItem = () => null; Z.commands((re, fn) => R.push([re, fn]), ctx, (x) => x || {})
+    const say = (t) => { for (const [re, fn] of R) { const m = re.exec(t); if (m) return fn(m, t) } return null }
+    assert.strictEqual(say('daj mi 4 deski'), 'Przyniosę deski (4).'); assert.strictEqual(say('przynieś mi 10 pochodni'), 'Przyniosę pochodnie (10).'); assert.strictEqual(say('daj mi stół'), 'Przyniosę stół (1).')
+    assert.strictEqual(say('daj mi spokój'), null); assert.strictEqual(say('daj mi znać jak skończysz'), null)
+    const given = []; ctx.JOBS = { deliver: { run: async (c, j) => { given.push(j.args); return { ok: true } } } }
+    const r = await Z.JOBS.give.run(ctx, { args: { item: 'PLANKS', count: 4, what: 'deski' }, cp: {} }, U.signal()); assert(r.ok, r.why)
+    assert(log.includes('obtain dark_oak_planks 4'), log.join(' | ')); assert.deepStrictEqual(given, [{ item: 'dark_oak_planks', count: 4, what: 'deski' }]); assert(bot)
+  })
+  await T('bezczynny bot obok oddającego odsuwa się; zajęty, odbierający i daleki – nie', () => {
+    const { ctx, bot, log } = kit(); bot.username = 'Bud3'; bot.entity.position = new Vec3(2.5, 64, 0.5); bot.players = { Glowny: { entity: { position: new Vec3(0.5, 64, 0.5) } } }
+    let busy = null; ctx.brain.top = () => busy; K.wants.clear()
+    assert.strictEqual(Z.aside(ctx), false, 'nikt o nic nie prosi'); K.want('Bud1', 'Glowny', { oak_planks: 60 })
+    busy = {}; assert.strictEqual(Z.aside(ctx), false); busy = null; assert.strictEqual(Z.aside(ctx), true); assert(/^add aside/.test(log[0]), log[0])
+    bot.entity.position = new Vec3(12.5, 64, 0.5); assert.strictEqual(Z.aside(ctx), false)
+    bot.entity.position = new Vec3(2.5, 64, 0.5); bot.username = 'Bud1'; assert.strictEqual(Z.aside(ctx), false); K.wants.clear()
+  })
   await T('magazyn: rozebrana skrzynia znika z listy', async () => {
     const { ctx, bot, boxes } = kit({ boxes: { '3,64,0': { coal: 5 } } }); ctx.magazyn.add([3, 64, 0])
     bot.setBlock(new Vec3(3, 64, 0), 'air'); boxes['3,64,0'] = {}

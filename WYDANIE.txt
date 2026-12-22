@@ -5,9 +5,25 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: aktualizacja
-wersja: 3.6.2
+wersja: 3.7.0
 
-# Co nowego – Craftmate 3.6.2 (kanał jasdeverp, autor: Jaś)
+# Co nowego – Craftmate 3.7.0 „multibot 2” (kanał jasdeverp, autor: Jaś)
+- Do 20 botów naraz: aplikacja sama rozkłada boty na osobne wątki (przełącznik „rój” zniknął). Teren jest w pamięci
+  tylko raz, wspólny dla wszystkich botów także między wątkami – 20 botów zajmuje ok. 1,1–1,4 GB zamiast 3 GB
+- Dynamiczny zasięg widzenia: bot przy zwykłej pracy widzi tyle, ile potrzebuje, a dalej patrzy, gdy szuka lub idzie
+  (przełącznik w ustawieniach)
+- Wspólny magazyn drużyny: stań przy skrzyni i napisz „wspólny magazyn”, potem, „co jest w magazynie”. Boty odkładają tam nadwyżki
+  i biorą stamtąd, zanim pójdą kopać
+- Ratowanie rzeczy: gdy bot zginie, najbliższy wolny z drużyny zbiera jego rzeczy i mu je oddaje
+- Role botów: drwal, górnik, rolnik, strażnik, budowniczy – wybór przy każdym bocie w Drużynie botów
+- Wspólny cel: „zróbcie mi żelazną zbroję” – pomocnicy kopią żelazo i węgiel, główny przetapia i robi
+- Większe domy stawia 2–4 budowniczych, a główny najpierw rozdaje im drewno, które już ma
+- Panel drużyny: mapka z botami, praca i życie każdego, zawartość magazynu, przyciski „do mnie”, „stop” i zadanie
+- Bot wybiera rudę, do której jest najmniej kopania, a nie najbliższą w linii prostej (zakopaną pod nogami)
+- Lżejsze liczenie ruchu i zmian bloków – krótsze zacięcia przy wielu botach
+- Poprawki: BLEDY
+
+# Wcześniej – Craftmate 3.6.2 (kanał jasdeverp, autor: Jaś)
 - AI może wołać pomocników: nowy przełącznik w Bot → Drużyna botów – „AI może wołać pomocników na żądanie do zadań”
   (domyślnie wyłączony). Gdy jest włączony, AI samo decyduje, kiedy przyda się dodatkowy bot, i woła go do jednego
   zadania (np. „zbierz 32 drewna”, „zdobądź 20 kamienia”, „zrób pole”). Pomocnik wchodzi do gry, robi zadanie i sam
