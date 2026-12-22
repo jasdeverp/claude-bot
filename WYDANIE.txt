@@ -26,9 +26,9 @@ wersja: 3.7.0
 - Po zrobieniu narzędzia przy dalekim stole wraca do bloku, zamiast kopać z daleka (#118)
 - Duży dom w gęstym lesie: szybsze czyszczenie działki, bez utykania na liściach (#119)
 - Przy wielu botach aplikacja oddaje zużytą pamięć (#120)
-- Dużo mniej zacięć przy wielu botach (#113): szukanie bloków, ruch i zmiany bloków liczą się lżej – w próbie z 20
-  pracującymi botami zwykłe zacięcie to kilkanaście ms, a procesor pracuje o ok. 40% mniej
-- Duży dom w trzy boty na płaskim terenie: ok. 105 s razem ze sprzątaniem (wcześniej ok. 250 s)
+- Dużo mniej zacięć przy wielu botach (#113): szukanie bloków, ruch i zmiany bloków liczą się lżej. Próba: 20 botów
+  pracowało godzinę bez rozłączenia, zwykłe zacięcie ok. 30 ms (pojedyncze nadal do ok. 1 s)
+- Duży dom w trzy boty na płaskim terenie: ok. 70–105 s razem ze sprzątaniem (wcześniej ok. 250 s)
 - Poprawka (#104): pomocnik nie stoi już przy jednej kłodzie z odruchem „zamknięcie” powtarzanym setki razy
 - Poprawka (#105): szybsze sprzątanie rusztowania – bloki zbierane po drodze, nie w kolejności stawiania
 - Poprawka (#106): pomocnik z osobnego wątku nie wygląda już zawsze na zajętego i dostaje pracę
