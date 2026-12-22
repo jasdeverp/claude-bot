@@ -108,6 +108,7 @@ T('policy: domyślne zabezpieczenia i zgody', () => {
 // ---- ruch: ścieżka przez ZAMKNIĘTE drzwi bez kopania ----
 pathfinder(bot)
 const M = createMove(bot, W)
+bot.pathfinder.tickTimeout = 5000 // getPathTo oddaje tylko pierwszą porcję liczenia (15 ms) – na wolnej maszynie droga byłaby „partial”
 T('pathfinding wchodzi do domu przez zamknięte drzwi (bez kopania)', () => {
   bot.entity.position = new Vec3(H.door[0] + 0.5, 64, H.door[2] - 4 + 0.5)
   const res = bot.pathfinder.getPathTo(M.moves.safe, new goals.GoalBlock(4, 64, 6))
