@@ -4,6 +4,7 @@
 // Fizyka potrzebuje tylko kształtu, rodzaju i miejsca bloku, więc dostaje blok z gotowego szablonu dla danego stanu.
 // Nakładane w patches.js (mineflayer/physics.js i mineflayer-pathfinder/physics.js).
 const { Vec3 } = require('vec3')
+const TEREN = require('./teren')
 
 const templates = new WeakMap() // registry → Map(stan bloku → gotowy blok)
 const perBot = new WeakMap() // bot → ostatni chunk (fizyka pyta w kółko o te same okolice)
@@ -58,12 +59,16 @@ function straight (ph, target, sprint, reached) {
 // zmiana bloku od serwera: biblioteka budowała 4 pełne bloki na każdy zmieniony (i to w każdym bocie). Zdarzenie „blockUpdate”
 // potrzebuje rodzaju, stanu i miejsca – szablon na stan, wspólny dla tego samego typu chunka
 const updates = new WeakMap() // klasa chunka → Map(stan → blok)
-function stateBlock (chunk, p) {
-  const sid = chunk.getBlockStateId(p)
-  let m = updates.get(chunk.constructor); if (!m) updates.set(chunk.constructor, m = new Map())
-  let t = m.get(sid)
-  if (!t) { t = chunk.getBlock(p); t.entity = undefined; t.position = null; m.set(sid, t) }
+function stateBlock (chunk, p, sid = chunk.getBlockStateId(p)) {
+  let m = updates.get(chunk.constructor); if (!m) updates.set(chunk.constructor, m = { tpl: new Map(), Block: chunk.getBlock(p).constructor })
+  let t = m.tpl.get(sid); if (!t) m.tpl.set(sid, t = m.Block.fromStateId(sid, 0))
   return Object.create(t)
 }
+// blok sprzed zmiany – także wtedy, gdy inny bot zapisał ją już we wspólnym chunku (dziennik w teren.js)
+function oldBlock (world, chunk, p, pos, to) {
+  let from = chunk.getBlockStateId(p)
+  if (from === to) { const b = TEREN.before(world, pos, to); if (b != null) from = b } else TEREN.change(world, pos, from, to)
+  return stateBlock(chunk, p, from)
+}
 
-module.exports = { block, straight, stateBlock }
+module.exports = { block, straight, stateBlock, oldBlock }

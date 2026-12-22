@@ -55,6 +55,21 @@ T('zmiana bloku: zdarzenie ma stary i nowy blok z miejscem, bez budowania pełny
   assert.deepStrictEqual(got.map(g => g.slice(0, 2)), [['air', 'oak_log'], ['air', 'oak_log'], ['oak_log', 'air'], ['oak_log', 'air']])
   assert.strictEqual(got[0][4], '(4, 71, 4)'); assert.strictEqual(got[1][4], '(5, 71, 4)'); assert.strictEqual(got[0][5], '(4, 71, 4)'); assert.strictEqual(got[0][3], id('oak_log'))
 })
+T('wspólny teren: każdy bot dowiaduje się o zmianie dokładnie raz, kto pierwszy – bez znaczenia; powtórka i odrzucony blok to nie zmiana', () => {
+  const TW = require('../lib/teren-wspolny'); const TEREN = require('../lib/teren')
+  for (const shared of [false, true]) { // dziennik w jednym wątku i w pamięci dzielonej
+    TEREN.wspolny = shared ? TW.open(TW.create({ cols: 8, slots: 16 }), 0) : null
+    const col = new Chunk({ minY: -64, worldHeight: 384 }); const got = []
+    const w = ['A', 'B', 'C'].map(n => { const s = new World().sync; s.setColumn(0, 0, col); s.on('blockUpdate', (o, b) => got.push(n + ' ' + o.name + '>' + b.name)); return s })
+    const p = new Vec3(1, 70, 1); const stone = id('stone'); const air = id('air')
+    w[1].setBlockStateId(p, stone); w[0].setBlockStateId(p, stone); w[2].setBlockStateId(p, stone)
+    assert.deepStrictEqual(got.splice(0), ['B air>stone', 'A air>stone', 'C air>stone'])
+    w[1].setBlockStateId(p, stone); w[0].setBlockStateId(p, stone); assert.deepStrictEqual(got.splice(0), ['B stone>stone', 'A stone>stone'])
+    w[0].setBlockStateId(p, air); w[1].setBlockStateId(p, air); assert.deepStrictEqual(got.splice(0), ['A stone>air', 'B stone>air'])
+    w[2].setBlockStateId(new Vec3(2, 70, 2), air); assert.deepStrictEqual(got.splice(0), ['C air>air'], 'serwer odrzucił postawienie')
+  }
+  TEREN.wspolny = null
+})
 T('„czy dojdę prosto”: ten sam wynik co w bibliotece dla 480 prób, ani jednego pełnego bloku, ściana kończy od razu', () => {
   let yes = 0; let n = 0; full = 0
   for (const [px, pz] of [[0.5, 0.5], [-4.5, 0.5], [2.5, 4.5], [8.5, 3.5]]) for (let dx = -7; dx <= 7; dx += 1) for (const dz of [-4, -1, 0, 3]) for (const sprint of [true, false]) {

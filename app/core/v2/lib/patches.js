@@ -45,7 +45,7 @@ const RULES = [
   // 3.7 (zacięcia przy wielu botach): lekkie bloki do fizyki i krótsze „czy dojdę prosto” – patrz fizyka.js
   { end: 'mineflayer-pathfinder/lib/physics.js', fn: (s) => useFizyka(s).replace('{ return bot.blockAt(pos, false) }', '{ return ' + FIZYKA + '.block(bot, pos) }')
     .replace('this.simulateUntil(reached, this.getController(path[0], false, sprint), 200)', FIZYKA + '.straight(this, path[0], sprint, reached)') },
-  { end: 'prismarine-world/src/worldsync.js', fn: (s) => useFizyka(s).replace(/(  setBlockStateId \(pos, stateId\) \{[\s\S]*?\n  \}\n)/, (m) => m.split('chunk.getBlock(pInChunk)').join(FIZYKA + '.stateBlock(chunk, pInChunk)')) },
+  { end: 'prismarine-world/src/worldsync.js', fn: (s) => useFizyka(s).replace(/(  setBlockStateId \(pos, stateId\) \{[\s\S]*?\n  \}\n)/, (m) => m.replace('const oldBlock = chunk.getBlock(pInChunk)', 'const oldBlock = ' + FIZYKA + '.oldBlock(this, chunk, pInChunk, pos, stateId)').replace('chunk.getBlock(pInChunk)', FIZYKA + '.stateBlock(chunk, pInChunk)')) },
   // tlen bota był nadpisywany powietrzem INNYCH istot (ryby itd.) → fałszywe „tonę”
   { end: 'mineflayer/lib/plugins/entities.js', fn: rep('if (metas.air_supply != null) {', 'if (metas.air_supply != null && packet.entityId === bot.entity?.id) {') }
 ]

@@ -18,12 +18,13 @@ const ENT = 5 // wpis spisu: stan (0 pusty, 1 zajęty, 2 zwolniony), świat, x, 
 const CB = 4 + SECS * 3 // kolumna: maska wątków, minY, wysokość, sekcji | na sekcję: kratka+1 albo 0, wartość, niepuste
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h | 0 }
 
+const LOG_BYTES = (1 + 1024 * 8) * 4 // dziennik ostatnich zmian bloków (teren.js: change/before)
 /** Nowa pamięć dzielona (tworzy ją główny wątek i daje wątkom w workerData). */
 function create ({ cols = 4096, slots = 20480 } = {}) {
   const buckets = cols * 2
   const bytes = [HDR * 4, buckets * ENT * 4, cols * CB * 4, (cols + slots) * 4, cols * SECS * 64 * 2, slots * (PAL + 1) * 4, slots * 8192]
   const sab = new SharedArrayBuffer(bytes.reduce((a, b) => a + Math.ceil(b / 8) * 8, 0))
-  const g = { sab, cols, slots, buckets, bytes }
+  const g = { log: new SharedArrayBuffer(LOG_BYTES), sab, cols, slots, buckets, bytes }
   const v = views(g)
   for (let i = 0; i < cols; i++) v.free[i] = cols - 1 - i
   for (let i = 0; i < slots; i++) v.free[cols + i] = slots - 1 - i
@@ -67,7 +68,7 @@ class SharedBiome {
 /** Dostęp jednego wątku do wspólnej pamięci (nr 0–30). */
 function open (g, thread) {
   const v = views(g); const BIT = 1 << thread; const { h, dir, col, free, bio, pal, data } = v
-  const S = { thread }
+  const S = { thread, log: g.log ? new Int32Array(g.log) : null }
   function lock () {
     const t0 = Date.now()
     while (Atomics.compareExchange(h, 0, 0, thread + 1) !== 0) {
