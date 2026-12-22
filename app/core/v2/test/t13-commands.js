@@ -254,15 +254,17 @@ c.chat.cmdGap = 1
     const cmds = (...names) => ({ rootIndex: 0, nodes: [{ children: names.map((_, i) => i + 1) }, ...names.map(name => ({ children: [], extraNodeData: { name } }))] })
     const sb = settings.behavior; settings.behavior = { whisper: true }
     bot.players.Piotrek = bot.players.Piotrek || { username: 'Piotrek' }
-    const said = () => (bot._said || []).slice(-1)[0]
+    // wcześniejsze odpowiedzi mogą jeszcze stać w kolejce czatu – czekamy na TĘ wiadomość, nie na ostatnią po 30 ms
+    const n0 = (bot._said || []).length
+    const said = async (re) => { let x; for (let i = 0; i < 250 && !(x = (bot._said || []).slice(n0).find(t => re.test(t))); i++) await sleep(20); return x }
     const w0 = bot.whisper; bot.whisper = (to, t) => { bot._said = (bot._said || []).concat(['/tell ' + to + ' ' + t]) }
     try {
-      bot._client.emit('declare_commands', cmds('help', 'msg', 'w')); c.chat.say('raz', { to: 'Piotrek' }); await sleep(30)
-      assert.strictEqual(said(), '/msg Piotrek Raz')
-      bot._client.emit('declare_commands', cmds('help', 'spawn')); c.chat.say('dwa', { to: 'Piotrek' }); await sleep(30)
-      assert.strictEqual(said(), 'Dwa', 'bez komendy szeptu → publicznie')
-      bot._client.emit('declare_commands', cmds('tell', 'msg')); c.chat.say('trzy', { to: 'Piotrek' }); await sleep(30)
-      assert.strictEqual(said(), '/tell Piotrek Trzy')
+      bot._client.emit('declare_commands', cmds('help', 'msg', 'w')); c.chat.say('raz', { to: 'Piotrek' })
+      assert.strictEqual(await said(/raz$/i), '/msg Piotrek Raz')
+      bot._client.emit('declare_commands', cmds('help', 'spawn')); c.chat.say('dwa', { to: 'Piotrek' })
+      assert.strictEqual(await said(/dwa$/i), 'Dwa', 'bez komendy szeptu → publicznie')
+      bot._client.emit('declare_commands', cmds('tell', 'msg')); c.chat.say('trzy', { to: 'Piotrek' })
+      assert.strictEqual(await said(/trzy$/i), '/tell Piotrek Trzy')
     } finally { settings.behavior = sb; bot.whisper = w0 }
   })
   console.log(`\n${ok} testów OK`)

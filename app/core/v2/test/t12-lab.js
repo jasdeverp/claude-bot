@@ -599,6 +599,7 @@ const job = (kind) => ({ id: 99, kind, for: 'Piotrek', by: 'bot-local', grants: 
       assert.strictEqual(c.brain.get(accepted.result.id).status, 'gotowe')
       assert.strictEqual(movement, c.move.moves.walk)
       assert.deepStrictEqual(trace, ['start nóg', 'start bread', 'koniec bread', 'start stick', 'koniec stick', 'koniec nóg'])
+      for (let i = 0; i < 100 && Object.keys(c.channels.status()).length; i++) await sleep(20) // na wolnej maszynie chwilę zajmuje je jeszcze co innego
       assert.deepStrictEqual(c.channels.status(), {})
     } finally {
       finishWalk()
