@@ -513,7 +513,14 @@ function createTeam ({ S, main, makeRunner, send, mainExtra = MAIN_EXTRA, stagge
   T.limits = () => ({ max: maxExtra(S().team) + 1, threads: groups.size, memGB: Math.round(os.totalmem() / 1073741824) })
   T.member = (nick) => T.members.get(lc(nick)) || null
   T.say = (nick, text) => { const m = T.member(nick); if (m) m.call('say', text) }
-  T.summary = () => ({ bots: [...T.members.values()].map(m => T.status[lc(m.nick)] || { nick: m.nick, state: m.raw.state }), friends: K.friendList(), limits: T.limits() })
+  T.summary = () => ({ bots: [...T.members.values()].map(m => T.status[lc(m.nick)] || { nick: m.nick, state: m.raw.state }), friends: K.friendList(), limits: T.limits(), map: mapInfo() })
+  // 3.7: dane do mapki w oknie – gdzie jest główny i Ty, ile rzeczy w magazynie
+  function mapInfo () {
+    const c = main.state === 'online' && main.c; const e = c && c.bot && c.bot.entity; if (!e) return null
+    const o = c.ownerPos && c.ownerPos(); const at = (p) => [Math.round(p.x), Math.round(p.y), Math.round(p.z)]
+    const chests = c.magazyn ? c.magazyn.list() : []
+    return { main: { nick: mainNick(), pos: at(e.position) }, owner: o && o.pos ? { nick: U.owner(), pos: at(o.pos) } : null, store: chests.filter(x => x.pos).slice(0, 20).map(x => x.pos), stock: chests.length && c.magazyn.totals ? Object.entries(c.magazyn.totals()).sort((a, b) => b[1] - a[1]).slice(0, 6) : [] }
+  }
   T.onSuspend = () => { for (const m of T.members.values()) m.call('onSuspend') }
   T.onResume = () => { for (const m of T.members.values()) m.call('onResume') }
   T.dispose = () => { clearInterval(leadTimer); clearInterval(matesTimer); clearInterval(roleTimer); if (mem) mem.sync.stop(); clearInterval(idleTimer); clearInterval(lagTimer); lagH.disable(); for (const k of [...T.members.keys()]) remove(k); K.setLocal([]); K.link(null); require('./thinker').team.remoteTell = null; require('./thinker').team.callHelper = null; require('./thinker').team.canCallHelper = () => false; K.seen.clear(); K.leaderPos = () => null }

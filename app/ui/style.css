@@ -349,9 +349,25 @@ button, input, select, textarea { font-size: inherit; }
 #road-steps ul.ideas li { display: flex; gap: 8px; align-items: baseline; font-size: calc(12px * var(--fs)); color: var(--muted); border: 0; padding: 0; background: none; }
 #road-steps ul.ideas i { font-style: normal; font-size: calc(10px * var(--fs));  padding: 1px 6px; border-radius: 99px; border: 1px dashed var(--line); color: var(--muted); flex: none; }
 /* 3.5 drużyna botów */
-.team-row { display: grid; grid-template-columns: 1.2fr 1.5fr 0.9fr 1.1fr 1fr auto auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+.team-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; align-items: center; padding: 8px 0; }
+.team-row + .team-row { border-top: 1px solid var(--line); }
+.team-row select, .team-row input[type=text] { width: 100%; min-width: 0; max-width: none; }
+.team-row .tb-del { justify-self: end; }
 .team-row input[type=text] { min-width: 0; }
 .team-row .tb-del { padding: 4px 10px; }
+
+/* 3.7 panel drużyny: mapka i lista z przyciskami */
+#team-card { grid-column: 1 / -1; }
+.team-panel { display: grid; grid-template-columns: minmax(220px, 2fr) 3fr; gap: 14px; }
+#team-map { width: 100%; height: 220px; border: 1px solid var(--line); border-radius: 10px; }
+#team-map.hidden + .team-side { grid-column: 1 / -1; }
+.team-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+#team-bots { max-height: 260px; overflow-y: auto; }
+#team-bots li { display: flex; gap: 6px; align-items: center; }
+#team-bots .tp-text { flex: 1; min-width: 0; }
+#team-bots button { padding: 3px 9px; }
+.tp-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+#team-task { flex: 1; min-width: 120px; }
 
 /* 3.6.3: mignięcie podpowiedzi (np. „najwyżej 20 botów”) i wjazd nowego bota na listę drużyny */
 .flash { animation: flash 0.9s ease }

@@ -57,8 +57,16 @@
       </div>
       <div class="card hidden" id="team-card">
         <div class="card-title">Drużyna</div>
-        <ul class="mini" id="team-bots"></ul>
-        <div class="muted small" id="team-friends"></div>
+        <div class="team-panel">
+          <canvas id="team-map" aria-label="Mapa drużyny"></canvas>
+          <div class="team-side">
+            <ul class="mini" id="team-bots"></ul>
+            <div class="muted small" id="team-stock"></div>
+            <div class="row"><select id="team-to"></select><input id="team-task" type="text" maxlength="200" placeholder="np. zbierz drewno 32"/><button type="button" id="team-send">Daj zadanie</button></div>
+            <div class="row"><button type="button" id="team-all-come">Wszyscy do mnie</button><button type="button" id="team-all-stop">Wszyscy stop</button><span class="muted small" id="team-answer"></span></div>
+            <div class="muted small" id="team-friends"></div>
+          </div>
+        </div>
       </div>
       <div class="card">
         <div class="card-title">Serwer</div>
@@ -281,6 +289,7 @@
       <div class="group-body">
         <p class="muted hint">Kilka botów naraz na tym samym serwerze (razem do 20, zależnie od pamięci Maca). „Razem” – wchodzi z głównym i pomaga mu (bierze część pracy i Ci ją przynosi, trzyma się Ciebie). „Na żądanie” – wchodzi do gry tylko przy dużej pracy (drewno, surowce, budowa), robi swoją część i po minucie bez pracy wychodzi. „Osobno” – gra sam i krótko mówi o postępach. Do wszystkich naraz: „wszyscy …”.</p>
         <div id="team-list"></div>
+        <p class="muted hint">Role: drwal, górnik i farmer dostają pasujące prace i bez zajęcia uzupełniają wspólny magazyn; budowniczy pomaga przy domu; strażnik chodzi z Tobą i walczy. Wspólny magazyn: stań przy skrzyni i napisz na czacie „wspólny magazyn”.</p>
         <div class="row"><button type="button" id="team-add">Dodaj bota</button><span class="muted" id="team-note"></span></div>
         <div class="row"><input id="team-many" type="number" min="1" max="19" value="5" style="width:5em"/><button type="button" id="team-add-many">Dodaj tyle botów</button>
           <label class="field" style="margin:0"><em class="f-name">Przerwa między wejściami (s)</em><input id="team-delay" type="number" min="2" max="60" value="5" style="width:5em"/></label></div>
