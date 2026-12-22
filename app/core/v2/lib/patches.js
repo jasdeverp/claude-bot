@@ -39,6 +39,7 @@ const RULES = [
       "    const TEREN = __cmTeren\n    const shared = TEREN.take(bot, args.x, args.z, Chunk)\n    if (shared) { bot.world.setColumn(args.x, args.z, shared); return }\n    let column = bot.world.getColumn(args.x, args.z)\n    if (!column) {")
     .replace('      bot.world.setColumn(args.x, args.z, column)\n    } catch (e) {', '      bot.world.setColumn(args.x, args.z, column)\n      TEREN.put(bot, args.x, args.z, column)\n    } catch (e) {')
     .replace('  function delColumn (chunkX, chunkZ) {\n', "  function delColumn (chunkX, chunkZ) {\n    __cmTeren.drop(bot, chunkX, chunkZ)\n")
+    .replace('  bot.findBlocks = (options) => {\n', '  bot.findBlocks = (options) => {\n    const quick = ' + FIZYKA + '.find(bot, options)\n    if (quick) return quick\n')
     .replace('  async function switchWorld () {\n', "  async function switchWorld () {\n    __cmTeren.dropAll(bot)\n") },
   // 3.4 (CPU): fizyka przy każdym ticku (20×/s, też na postoju) od nowa szukała i wczytywała dane gry – raz na wersję wystarczy
   { end: 'prismarine-physics/index.js', fn: rep("const mcData = require('minecraft-data')(bot.version)", "const mcData = (PlayerState.mcData ||= {})[bot.version] ||= require('minecraft-data')(bot.version)") },

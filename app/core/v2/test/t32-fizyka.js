@@ -81,4 +81,19 @@ T('„czy dojdę prosto”: ten sam wynik co w bibliotece dla 480 prób, ani jed
   bot.entity.position = new Vec3(9.5, 64, 0.5); assert.strictEqual(now(new Vec3(12.5, 64, 0.5), true), false); bot.physics.simulatePlayer = sim
   assert(ticks < 60, 'ticków przy ścianie: ' + ticks)
 })
+T('szukanie bloków: ten sam wynik i kolejność co w bibliotece (numery, lista, warunek, dodatkowe dane), dużo mniej pracy', () => {
+  const EventEmitter = require('events'); const b2 = Object.assign(new EventEmitter(), { registry, version: '1.21.4', supportFeature: registry.supportFeature.bind(registry), game: { minY: -64, height: 384, dimension: 'overworld' }, _client: new EventEmitter(), entity: { position: new Vec3(0.5, 64, 0.5) } })
+  require('mineflayer/lib/plugins/blocks')(b2, { hideErrors: true, storageBuilder: null }); b2.world = world
+  assert(/quick/.test(String(b2.findBlocks)), 'łata weszła')
+  const slow = (o) => { const f = F.find; F.find = () => null; try { return b2.findBlocks(o) } finally { F.find = f } }
+  const n = (x) => registry.blocksByName[x].id; let seed = 7; const rnd = (k) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % k }
+  for (let i = 0; i < 60; i++) set(rnd(44) - 15, 60 + rnd(12), rnd(44) - 15, ['crafting_table', 'oak_log', 'furnace', 'iron_ore'][rnd(4)])
+  const asks = []
+  const cases = [{ matching: n('crafting_table'), maxDistance: 32 }, { matching: [n('oak_log'), n('iron_ore')], maxDistance: 20, count: 64 }, { matching: b => /_ore$|furnace/.test(b.name), maxDistance: 24, count: 12 }, { matching: n('diamond_ore'), maxDistance: 32 },
+    { matching: n('oak_log'), useExtraInfo: b => b.position.y > 64, maxDistance: 32, count: 9 }, { matching: n('furnace'), useExtraInfo: true, maxDistance: 16, count: 5 }, { matching: n('stone'), maxDistance: 6, count: 200, point: new Vec3(9, 66, 3) }]
+  for (const [i, o] of cases.entries()) { const a = b2.findBlocks(o).map(String); assert.deepStrictEqual(a, slow(o).map(String), 'przypadek ' + i); asks.push(a.length) }
+  assert(asks[0] === 1 && asks[1] > 5 && asks[3] === 0 && asks[4] > 0 && asks[5] > 0 && asks[6] > 100, asks.join())
+  const t = (f) => { const s = process.hrtime.bigint(); for (let i = 0; i < 3; i++) f(cases[3]); return Number(process.hrtime.bigint() - s) / 3e6 }
+  const fast = t(b2.findBlocks); const old = t(slow); console.log(`  brak bloku w promieniu 32: ${old.toFixed(1)} → ${fast.toFixed(1)} ms`); assert(fast * 5 < old, fast + ' ' + old)
+})
 console.log(`\n${ok} testów OK`)

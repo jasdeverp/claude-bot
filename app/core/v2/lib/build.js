@@ -480,6 +480,15 @@ function createBuildJob () {
         let logsHave = act.count(logName(W))
         // 3.7: drewno z wspólnego magazynu, zanim pójdzie do lasu
         if (logsHave < logsNeed && ctx.magazyn && ctx.magazyn.count(logName(W))) { await ctx.magazyn.fetch(sig, logName(W), logsNeed - logsHave, job); logsHave = act.count(logName(W)) }
+        // 3.7: pomocnik ma co najmniej połowę materiału → najpierw stawia to, co ma (szedł do lasu przez 7 desek z 62 w plecaku);
+        // o resztę prosi głównego na końcu
+        const enough = a.part && !cp.second && act.count(W + '_planks') + logsHave * 4 >= (planks + need.LOG * 4) / 2
+        if (enough && logsHave < logsNeed) {
+          const can = Math.max(0, logsHave - need.LOG) * 4; const miss = Math.min(can, planks - act.count(W + '_planks'))
+          if (miss > 0) await act.craft(sig, { item: W + '_planks', count: Math.ceil(miss / 4) * 4 }, job).catch(err => { U.check(sig); return err })
+          if (stairsMiss) await act.craft(sig, { item: pal.STAIR, count: Math.max(4, Math.min(Math.ceil(stairsMiss / 4), Math.floor(act.count(W + '_planks') / 12)) * 4) }, job).catch(err => { U.check(sig); return err })
+          break
+        }
         if (logsHave < logsNeed) {
           brain.step(`brakuje ${logsNeed - logsHave} kłód ${W} — zbieram`)
           const sub = cp.sub || (cp.sub = { kind: 'collect', args: { count: logsNeed - logsHave + 2, species: W }, cp: {}, grants: {}, label: 'drewno na dom' })
@@ -636,16 +645,12 @@ function createBuildJob () {
         await ctx.JOBS.cleanup.run(ctx, Object.assign({}, job, { args: { since: job.t, keep: keepP, quiet: true }, cp: job.cp }), sig).catch(() => {})
         ctx.move.noPlaceZone = null
         const leftP = todo()
+        if (leftP.length && !cp.second) { cp.second = true; cp.asked = false; return J.build.run(ctx, job, sig) } // drugie podejście: prosi o to, czego zabrakło
         return leftP.length ? { ok: false, why: `postawiłem swoją połowę, brakuje ${leftP.length} bloków: ` + (Object.keys(failed).join(', ') || 'nie wszystko się postawiło') } : { ok: true, say: 'Postawiłem swoją połowę domu.' }
       }
-      // --- drzwi i wyposażenie ---
-      if (!doorPlaced(ctx, O, plan) && act.count(/_door$/)) {
-        const dp = O.offset(...plan.door)
-        const out = O.offset(plan.door[0], 1, -2)
-        await ctx.move.goto(sig, out, 0).catch(() => {})
-        await act.place(sig, { pos: U.arr(dp), item: act.findItem(/_door$/).name, tag: 'dom' }, job)
-      }
-      for (const f of plan.furniture) {
+      // --- wyposażenie i drzwi: najpierw środek, potem drzwi (3.7: przez zamknięte drzwi bot prawie minutę szukał drogi do
+      // środka ze skrzynią), na końcu pochodnie na zewnątrz ---
+      const furnish = async (outside) => { for (const f of plan.furniture.filter(q => !!q.outside === outside)) {
         U.check(sig)
         const it = f.m === 'TABLE' ? 'crafting_table' : f.m === 'CHEST' ? 'chest' : f.m === 'FURNACE' ? 'furnace' : 'torch'
         if (f.outside) { const g = bot.blockAt(O.offset(f.p[0], 0, f.p[2])); if (!g || g.boundingBox !== 'block') continue } // pochodnia na zewnątrz tylko na gruncie
@@ -655,7 +660,16 @@ function createBuildJob () {
         const r = await act.place(sig, { pos: U.arr(p), item: it, tag: 'dom' }, job)
         if (r.ok && f.m === 'TABLE') cp.table = true
         if (r.ok && f.m === 'CHEST') cp.chest = true
+      } }
+      await furnish(false)
+      if (!doorPlaced(ctx, O, plan) && act.count(/_door$/)) {
+        const dp = O.offset(...plan.door)
+        const out = O.offset(plan.door[0], 1, -2)
+        // 3.7: zasięg 1, nie 0 – na płaskim to pole wisi blok nad ziemią i bot tracił 24 s, próbując w nie wejść
+        await ctx.move.goto(sig, out, 1, { maxMs: 8000 }).catch(err => { U.check(sig); return err })
+        await act.place(sig, { pos: U.arr(dp), item: act.findItem(/_door$/).name, tag: 'dom' }, job)
       }
+      await furnish(true)
       // --- za każde ścięte drzewo sadzonka kawałek od domu (wygląd), nie na drodze do drzwi ---
       if (cp.removedTrees?.length && !cp.replanted && ((ctx.settings && ctx.settings().behavior) || {}).replant !== false) {
         for (const t of cp.removedTrees) {

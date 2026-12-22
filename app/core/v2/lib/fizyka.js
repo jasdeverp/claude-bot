@@ -71,4 +71,67 @@ function oldBlock (world, chunk, p, pos, to) {
   return stateBlock(chunk, p, from)
 }
 
-module.exports = { block, straight, stateBlock, oldBlock }
+// SZUKANIE BLOKÓW (bot.findBlocks): biblioteka tworzyła pełny blok dla KAŻDEGO z 4096 pól sekcji, także jednolitych (samo
+// powietrze, sam kamień – jej skrót przez paletę ich nie obejmuje), więc „gdzie jest stół” zacinało wszystkie boty na 0,5–1,4 s. Tu: najpierw paleta
+// sekcji, potem same numery stanów. Ta sama kolejność i ten sam wynik. Zwraca null, gdy trzeba szukać po staremu
+// (useExtraInfo: true albo warunek pyta o miejsce, biom, światło lub dane bloku – szablon ich nie ma).
+const NEEDS = ['position', 'biome', 'light', 'skyLight', 'blockEntity', 'entity', 'signText', 'painting']
+let Octa = null
+function find (bot, o) {
+  const w = bot.world; const extra = o.useExtraInfo || false
+  if (extra === true || !w || !w.getColumn || !bot.registry || !bot.game || bot.game.minY == null) return null
+  const m = perBot.get(bot) || setup(bot)
+  const fn = typeof o.matching === 'function' ? o.matching : null; const ids = fn ? null : [].concat(o.matching)
+  let asks = false
+  const known = new Map() // stan → pasuje?
+  const fits = (sid) => {
+    let r = known.get(sid); if (r !== undefined) return r
+    let t = m.tpl.get(sid); if (!t) m.tpl.set(sid, t = m.Block.fromStateId(sid, 0))
+    if (!fn) r = ids.indexOf(t.type) >= 0
+    else { const b = Object.create(t); for (const k of NEEDS) Object.defineProperty(b, k, { get () { asks = true; return undefined } }); try { r = !!fn(b) } catch (e) { asks = true; r = false } }
+    known.set(sid, r); return r
+  }
+  const at = (o.point || bot.entity.position).floored(); const max = o.maxDistance || 16; const count = o.count || 1; const max2 = max * max
+  Octa = Octa || require('prismarine-world').iterators.OctahedronIterator
+  const start = new Vec3(Math.floor(at.x / 16), Math.floor(at.y / 16), Math.floor(at.z / 16))
+  const it = new Octa(start, Math.ceil((max + 8) / 16)); const seen = new Set()
+  const minY = bot.game.minY; const low = Math.abs(minY >> 4); const total = bot.game.height >> 4
+  const out = []; let layer = 0
+  for (let next = start; next; next = it.next()) {
+    const sy = next.y + low; const key = next.x + ',' + next.y + ',' + next.z
+    if (sy >= 0 && sy < total && !seen.has(key)) {
+      seen.add(key)
+      const col = w.getColumn(next.x, next.z); const sec = col && col.sections && col.sections[sy]
+      if (col && !col.sections) return null
+      const d = sec && sec.data
+      if (sec && (!d || !d.get)) return null
+      if (d) {
+        const pal = d.palette || (d.value !== undefined ? [d.value] : null)
+        let any = !pal; if (pal) for (const sid of pal) if (fits(sid)) { any = true; break }
+        if (asks) return null
+        if (any) {
+          const bx = next.x * 16; const by = sy * 16 + minY; const bz = next.z * 16
+          for (let x = 0; x < 16; x++) {
+            const dx = bx + x - at.x; const dx2 = dx * dx; if (dx2 > max2) continue
+            for (let y = 0; y < 16; y++) {
+              const dy = by + y - at.y; const dxy = dx2 + dy * dy; if (dxy > max2) continue
+              for (let z = 0; z < 16; z++) {
+                const dz = bz + z - at.z; const d2 = dxy + dz * dz
+                if (d2 > max2 || !fits(d.get((y << 8) | (z << 4) | x))) continue
+                const p = new Vec3(bx + x, by + y, bz + z)
+                if (extra && !extra(bot.blockAt(p, true))) continue
+                out.push({ p, d2 })
+              }
+            }
+          }
+          if (asks) return null
+        }
+      }
+    }
+    if (layer !== it.apothem && out.length >= count) break // zaczęta warstwa do końca – inaczej ominąłby bliższe
+    layer = it.apothem
+  }
+  return out.sort((a, b) => a.d2 - b.d2).slice(0, count).map(e => e.p)
+}
+
+module.exports = { block, straight, stateBlock, oldBlock, find }
