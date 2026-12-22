@@ -941,10 +941,13 @@ function createActions (ctx) {
     const fw = await bot.openFurnace(f)
     try {
       if (fw.outputItem()) await fw.takeOutput()
-      if (!fw.fuelItem()) { const per = /coal/.test(fuel.name) ? 8 : /_log$/.test(fuel.name) ? 1.5 : 1.5; await fw.putFuel(fuel.type, null, Math.min(fuel.count, Math.ceil(cnt / per))) }
+      // 3.7: dokładam paliwa także wtedy, gdy coś jeszcze leży w palenisku – jedna resztka deski gasiła piec w połowie wsadu
+      const per = (name) => /coal/.test(name) ? 8 : 1.5; const all = cnt + (fw.inputItem() ? fw.inputItem().count : 0)
+      let lies = fw.fuelItem(); if (lies && lies.name !== fuel.name && lies.count * per(lies.name) < all) { await fw.takeFuel(); lies = null }
+      if (!lies || lies.name === fuel.name) { const add = Math.min(A.count(fuel.name), Math.ceil(all / per(fuel.name)) - (lies ? lies.count : 0)); if (add > 0) await fw.putFuel(fuel.type, null, add) }
       if (!fw.fuelItem() && !(fw.fuel > 0)) return fail('paliwo nie weszło do pieca')
       await fw.putInput(inp.type, null, cnt)
-      world.setFurnace(f.position, { input: inp.name, count: cnt, out: a.item, t: Date.now(), ready: Date.now() + cnt * 10000 + 2000 })
+      world.setFurnace(f.position, { input: inp.name, count: cnt, out: a.item, by: bot.username, t: Date.now(), ready: Date.now() + cnt * 10000 + 2000 })
       // nie stój przy piecu długo: max ~25 s (albo a.waitMs); resztę odbiorę później (rutyna)
       const t0 = Date.now(); const maxW = Math.min(cnt * 10500 + 4000, a.waitMs != null ? a.waitMs : 25000)
       while (Date.now() - t0 < maxW) {
@@ -966,9 +969,16 @@ function createActions (ctx) {
     if (!A.reachOk(p)) { const r = await A.goNear(sig, p); if (!r.ok) return r }
     const b = bot.blockAt(p); if (!b || !/furnace|smoker/.test(b.name)) { world.setFurnace(p, null); return fail('pieca już tam nie ma') }
     const fw = await bot.openFurnace(b)
-    let got = 0
-    try { const o = fw.outputItem(); if (o) { got = o.count; await fw.takeOutput() } if (!fw.inputItem()) world.setFurnace(p, null) } finally { try { fw.close() } catch (e) {} }
-    return { ok: true, got }
+    let got = 0; let left = 0
+    try {
+      const o = fw.outputItem(); if (o) { got = o.count; await fw.takeOutput() }
+      const i = fw.inputItem(); left = i ? i.count : 0
+      if (!left) world.setFurnace(p, null)
+      else if (!fw.fuelItem() && !(fw.fuel > 0)) { // piec zgasł, a wsad został → dołóż paliwa (3.7)
+        const c = A.findItem(/^(coal|charcoal)$/) || A.findItem(/_planks$/); if (c) await fw.putFuel(c.type, null, Math.min(c.count, Math.ceil(left / (/coal/.test(c.name) ? 8 : 1.5))))
+      }
+    } finally { try { fw.close() } catch (e) {} }
+    return { ok: true, got, left }
   }
 
   // ---------- OTWÓRZ (skrzynia, drzwi, furtka, właz) ----------

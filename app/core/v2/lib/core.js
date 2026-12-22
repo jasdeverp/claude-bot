@@ -527,7 +527,7 @@ async function routineStep (c, sig, setText) {
   }
   const base = together ? null : c.world.base()
   if (base && base.distanceTo(me) > 10) { setText('wracam do bazy'); const r = await c.move.goto(sig, base, 3); if (!r.ok) await U.wait(sig, 10000); return true }
-  const fur = Object.entries(c.world.places().furnaces || {}).map(([k, v]) => ({ pos: k.split(',').map(Number), v })).find(x => x.v.ready && Date.now() > x.v.ready && U.v(x.pos).distanceTo(me) < 48)
+  const fur = Object.entries(c.world.places().furnaces || {}).map(([k, v]) => ({ pos: k.split(',').map(Number), v })).find(x => x.v.ready && Date.now() > x.v.ready && (!x.v.by || x.v.by === bot.username || Date.now() - x.v.ready > 600000) && U.v(x.pos).distanceTo(me) < 48) // 3.7: cudzy wsad (innego bota) – nie ruszam; pomocnik zabierał głównemu żelazo na zbroję
   if (fur) { setText('odbieram rzeczy z pieca'); const r = await c.act.furnaceCollect(sig, { pos: fur.pos }); if (r.got) c.chat.say(`Odebrałem z pieca ${r.got}× ${fur.v.out || 'rzeczy'}.`); if (!r.ok || !r.got) c.world.setFurnace(fur.pos, r.ok ? Object.assign(fur.v, { ready: Date.now() + 60000 }) : null); return true }
   const drop = Object.values(bot.entities).find(e => c.act.reachableDrop(e) && e.position.distanceTo(me) < 12)
   if (drop && !c.creative() && bot.inventory.emptySlotCount() > 2 && Date.now() - (c._pickT || 0) > 15000) { c._pickT = Date.now(); setText('podnoszę rzeczy'); await c.act.pickup(sig, { radius: 12, maxMs: 12000 }); return true }

@@ -191,7 +191,11 @@ J.teamGoal = {
         await U.wait(sig, 1000); continue
       }
       // z pieca, który już skończył
-      if (cp.furnace && Date.now() > cp.furnace.ready) { const f = cp.furnace; cp.furnace = null; await act.furnaceCollect(sig, { pos: f.pos }); continue }
+      if (cp.furnace && Date.now() > cp.furnace.ready) { const f = cp.furnace; cp.furnace = null; const r = await act.furnaceCollect(sig, { pos: f.pos })
+        // część wsadu jeszcze w piecu → wracam po nią, zamiast kopać to samo drugi raz
+        if (r.ok && r.left && (f.again || 0) < 6) cp.furnace = { pos: f.pos, n: r.left, ready: Date.now() + Math.min(r.left, 8) * 10000 + 1000, again: (f.again || 0) + 1 }
+        continue
+      }
       const missing = need - ingots - (cp.furnace ? cp.furnace.n : 0)
       if (!cp.furnace && raw > 0 && (raw >= 4 || raw >= missing)) {
         const r = await act.smelt(sig, { item: 'iron_ingot', count: Math.min(raw, 32) }, job)
