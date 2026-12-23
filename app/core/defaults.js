@@ -1,7 +1,7 @@
 'use strict'
 // Domyślne ustawienia (aplikacja zapisuje własne w ~/Library/Application Support/Craftmate/settings.json).
 module.exports = () => ({
-  server: { host: '', port: 25565, version: 'auto', lan: false, viewDistance: 12, autoView: true },   // host: IP albo domena; lan: szukaj otwartego świata LAN (port sam); viewDistance: 12 | 8 | 6 chunków
+  server: { host: '', port: 25565, version: 'auto', lan: false, viewDistance: 12, autoView: true, password: '' },   // host: IP albo domena; lan: szukaj otwartego świata LAN (port sam); viewDistance: 12 | 8 | 6 chunków
   bot: { username: 'Craftmate', owner: '', obeyOthers: true, auth: 'offline', aliases: [] }, // auth: offline | microsoft
   // 3.5 drużyna: dodatkowe boty [{ username, mode: 'razem'|'osobno', auth, enabled, aliases, settings: { ai, behavior } }]
   skin: { mode: 'ai', variant: 'classic' }, // 3.6.7: skin bota z kontem Microsoft: 'ai' (robot Craftmate), 'plik' (data: base64 PNG), 'brak'
