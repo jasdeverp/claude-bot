@@ -147,7 +147,7 @@ function styledBlueprint (W, D, styleId) {
 const SIZES = { dom: [[7, 5], [7, 5], [9, 5]], duzy: [[9, 7], [9, 7], [11, 7]], wielki: [[11, 7], [11, 9], [13, 9]] }
 const PLANS = { dom: (v2, st, sz) => v2 ? styledBlueprint(...(sz || [5, 5]), st) : houseBlueprint(5, 5, v2), duzy: (v2, st, sz) => v2 ? styledBlueprint(...(sz || [7, 7]), st) : houseBlueprint(7, 7, v2), wielki: (v2, st, sz) => v2 ? styledBlueprint(...(sz || [9, 7]), st) : houseBlueprint(9, 7, v2) }
 const PLAN_PL = { dom: 'mały dom', duzy: 'duży dom', wielki: 'wielki dom' }
-const WOOD_PL = { oak: 'dąb', spruce: 'świerk', birch: 'brzoza', jungle: 'drewno z dżungli', acacia: 'akacja', dark_oak: 'ciemny dąb', mangrove: 'namorzyn', cherry: 'wiśnia', pale_oak: 'blady dąb', bamboo: 'bambus', crimson: 'szkarłat', warped: 'spaczone drewno' }
+const WOOD_PL = { oak: 'dąb', spruce: 'świerk', birch: 'brzoza', jungle: 'drewno z dżungli', acacia: 'akacja', dark_oak: 'ciemny dąb', mangrove: 'namorzyn', cherry: 'wiśnia', pale_oak: 'blady dąb', poplar: 'topola', bamboo: 'bambus', crimson: 'szkarłat', warped: 'spaczone drewno' }
 
 const woodOf = (n) => n.replace(/^stripped_/, '').replace(/_(log|stem|wood|hyphae|planks)$/, '')
 const logName = (w) => /^(crimson|warped)$/.test(w) ? w + '_stem' : w + '_log'

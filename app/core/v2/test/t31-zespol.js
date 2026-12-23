@@ -182,6 +182,24 @@ function kit (opt = {}) {
     U.runAs(team.member('Drwal').ctx, () => { assert(team.command('Claude', 'chodź').ok) }); assert.deepStrictEqual(main.cmds.at(-1), [null, 'chodź'])
     assert.strictEqual(team.command('Nikt', 'chodź').ok, false)
   })
+  await T('3.8: oddawanie – rzecz, która wróciła do bota, idzie jeszcze raz; „Oddałem” tylko, gdy ktoś ją wziął', async () => {
+    const { EventEmitter } = require('events'); const { JOBS } = require('../lib/jobs'); const { Vec3 } = require('vec3')
+    const give = async (backs) => { // backs: ile pierwszych rzutów wraca do bota
+      const bot = Object.assign(new EventEmitter(), { username: 'Gor1', entity: { id: 1, position: new Vec3(0, 64, 0) }, entities: {}, players: { Glowny: { entity: { id: 2, position: new Vec3(1, 64, 0) } } } })
+      let id = 10; const drops = []
+      const act = { goto: async () => ({ ok: true }), drop: async (sig, a) => {
+        const it = { id: id++, getDroppedItem: () => ({ count: 14 }) }; drops.push(a.count); bot.entities[it.id] = it
+        const who = drops.length <= backs ? bot.entity : bot.players.Glowny.entity
+        setTimeout(() => { bot.emit('playerCollect', who, it); delete bot.entities[it.id] }, 20)
+        return { ok: true, dropped: 14, ids: [it.id] }
+      } }
+      const r = await JOBS.deliver.run({ bot, act, ownerPos: () => null }, { args: { item: 'raw_iron', count: 14, to: 'Glowny', what: 'żelazo' }, cp: {} }, { aborted: false })
+      assert.strictEqual(bot.listenerCount('playerCollect'), 0); return { r, drops }
+    }
+    const a = await give(0); assert(a.r.ok && a.drops.length === 1); assert.strictEqual(a.r.say, 'Oddałem Glowny: żelazo (14).')
+    const b = await give(1); assert(b.r.ok, JSON.stringify(b.r)); assert.deepStrictEqual(b.drops, [14, 14]); assert.strictEqual(b.r.say, 'Oddałem Glowny: żelazo (14).')
+    const n = await give(9); assert.strictEqual(n.r.ok, false); assert.strictEqual(n.drops.length, 3); assert.match(n.r.why, /nie udało mi się oddać/)
+  })
   team.dispose()
   console.log(`${ok} testów OK`); setTimeout(() => process.exit(), 100)
 })()

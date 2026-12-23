@@ -11,7 +11,7 @@ function walk (dir) {
   for (const e of fs.readdirSync(path.join(ROOT, 'app', dir), { withFileTypes: true })) {
     const rel = dir + '/' + e.name
     if (e.isDirectory()) { if (!/^(test|data)$/.test(e.name)) walk(rel); continue }
-    if (/\.(js|html|css|json|py|skill|png|svg|md)$/.test(e.name)) files[rel] = fs.readFileSync(path.join(ROOT, 'app', rel)).toString('base64')
+    if (/\.(js|html|css|json|py|skill|png|svg|md|br)$/.test(e.name)) files[rel] = fs.readFileSync(path.join(ROOT, 'app', rel)).toString('base64')
   }
 }
 walk('core'); walk('ui')

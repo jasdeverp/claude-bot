@@ -18,7 +18,7 @@ const https = require('https')
 const { spawn } = require('child_process')
 
 const ROOT = path.join(__dirname, '..')
-const PORT = 25599
+const PORT = Number(process.env.PORT_TESTU) || 25599
 const NAME = 'TestBot'
 const out = { version: null, checks: {}, notes: [] }
 const ok = (k, v, note) => { out.checks[k] = { ok: !!v, note: note || '' }; console.log((v ? '✓ ' : '✗ ') + k + (note ? ' – ' + note : '')) }
@@ -47,7 +47,7 @@ async function main () {
   fs.writeFileSync(path.join(dir, 'eula.txt'), 'eula=true\n')
   fs.writeFileSync(path.join(dir, 'server.properties'), [
     'online-mode=false', 'server-ip=127.0.0.1', 'server-port=' + PORT, 'level-type=minecraft\\:flat', 'spawn-protection=0', 'difficulty=easy',
-    'spawn-monsters=false', 'generate-structures=false', 'view-distance=4', 'simulation-distance=4', 'gamemode=survival', 'motd=craftmate-test'
+    'spawn-monsters=false', 'generate-structures=false', 'view-distance=4', 'simulation-distance=4', 'gamemode=survival', 'white-list=false', 'motd=craftmate-test'
   ].join('\n') + '\n')
   const srv = spawn('java', ['-Xmx1500M', '-jar', 'server.jar', 'nogui'], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] })
   let log = ''

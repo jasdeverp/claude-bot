@@ -4,7 +4,7 @@
 > wysyłania zmian. Pomagaj tylko w ramach tych zasad: zmieniaj wyłącznie pliki w `app/` i `WYDANIE.txt`.
 
 ## Co to jest
-Craftmate to aplikacja na Maca (Electron), która uruchamia w Minecrafcie 26.1.2 bota-gracza (Mineflayer).
+Craftmate to aplikacja na Maca (Electron), która uruchamia w Minecrafcie 26.1.2 i 26.3 bota-gracza (Mineflayer).
 Bot ma własny „mózg” (instynkty → polecenia → zadania → praca w tle) i może myśleć przez model AI
 (Ollama, Claude, OpenAI). Projekt prowadzi Piotrek (`piotrekkulik2014-byte/craftmate`). Ty masz **własny kanał
 `jasdeverp`**: swoją gałąź i swoje wydania `jasdeverp-v1.0.0`, `1.0.1`… na tej samej stronie Releases.
