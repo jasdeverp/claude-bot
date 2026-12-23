@@ -15,7 +15,7 @@ const KU = require('./kumple')
 const { Vec3 } = U
 
 const NOTABLE_RE = /(_ore$|^ancient_debris$|^chest$|^trapped_chest$|^barrel$|_bed$|^crafting_table$|^furnace$|^blast_furnace$|^smoker$|^anvil$|^enchanting_table$|^spawner$|^trial_spawner$|^vault$|^nether_portal$|^bell$|_door$|^brewing_stand$|^end_portal_frame$)/
-const LOG_RE = /^(oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry|pale_oak)_log$|^(crimson|warped)_stem$/
+const LOG_RE = /^(oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry|pale_oak|poplar)_log$|^(crimson|warped)_stem$/
 const DOOR_RE = /_door$/
 const OPENABLE_DOOR_RE = /^(?!iron_door$).*_door$/
 const MANMADE_RE = /(_planks$|glass|_door$|_trapdoor$|_fence$|_fence_gate$|_stairs$|_slab$|_wall$|^bricks$|_bricks$|_wool$|_carpet$|_concrete$|terracotta$|_bed$|^crafting_table$|^furnace$|^chest$|^trapped_chest$|^barrel$|torch$|lantern$|^ladder$|^bookshelf$|^cobblestone$|^mossy_cobblestone$|^smooth_|^polished_|^stripped_|^quartz_|_pillar$|^chiseled_|^cut_|^hay_block$|_sign$|^lectern$|^smoker$|^blast_furnace$|^anvil$|^iron_bars$|^scaffolding$|_banner$|^flower_pot$|^bell$|^campfire$|^composter$|^cartography_table$|^fletching_table$|^loom$|^stonecutter$|^grindstone$|^smithing_table$|^enchanting_table$|^brewing_stand$|^cauldron$|^rail$|_rail$)/

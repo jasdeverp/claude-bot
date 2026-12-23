@@ -7,8 +7,8 @@ const KU = require('./kumple')
 const { Vec3 } = U
 const { goals } = require('mineflayer-pathfinder')
 
-const LOG_RE = /^(oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry|pale_oak)_log$|^(crimson|warped)_stem$/
-const PL_WOOD = { oak: 'dębu', spruce: 'świerku', birch: 'brzozy', jungle: 'dżungli', acacia: 'akacji', dark_oak: 'ciemnego dębu', mangrove: 'namorzynu', cherry: 'wiśni', pale_oak: 'bladego dębu', crimson: 'szkarłatu', warped: 'spaczonego' }
+const LOG_RE = /^(oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry|pale_oak|poplar)_log$|^(crimson|warped)_stem$/
+const PL_WOOD = { oak: 'dębu', spruce: 'świerku', birch: 'brzozy', jungle: 'dżungli', acacia: 'akacji', dark_oak: 'ciemnego dębu', mangrove: 'namorzynu', cherry: 'wiśni', pale_oak: 'bladego dębu', poplar: 'topoli', crimson: 'szkarłatu', warped: 'spaczonego' }
 
 const J = {}
 
@@ -90,21 +90,37 @@ J.deliver = {
     }
     const target = () => to ? (ctx.bot.players[to] && ctx.bot.players[to].entity) || null : ctx.ownerEntity()
     const where = () => { const e = target(); if (e) return e.position; if (to) return KU.leaderPos(); const o = ctx.ownerPos(); return o && o.pos }
-    const near = () => { const e = target(); return e && e.position.distanceTo(ctx.bot.entity.position) <= 2.6 }
-    for (let i = 0; i < 3 && !near(); i++) {
-      const p = where(); if (!p) return { ok: false, why: to ? 'nie wiem, gdzie jest ' + to : 'nie wiem, gdzie jesteś' }
-      const r = await ctx.act.goto(sig, { pos: U.arr(p), range: 1 }, job); if (!r.ok && i === 2) return r
-    }
-    if (!target()) return { ok: false, why: to ? 'nie widzę ' + to : 'nie widzę cię – nie mam komu oddać' }
-    const d = await ctx.act.drop(sig, { item: job.args.item, count: job.args.count, toOwner: !to, toEntity: to ? target() : null })
-    if (!d.ok) return d
     const what = job.args.what || 'rzeczy'
-    // 3.5: „masz” dopiero, gdy gracz to podniósł (rzucone da się podnieść po ~2 s); inaczej mówi prawdę, gdzie leży
-    const ids = d.ids || []; const t0 = Date.now()
-    while (ids.some(id => ctx.bot.entities[id]) && Date.now() - t0 < 5000) { U.check(sig); await U.sleep(250) }
-    const left = ids.filter(id => ctx.bot.entities[id]).length
-    if (to) return { ok: true, say: `Oddałem ${to}: ${what} (${d.dropped}).` }
-    return { ok: true, teamSay: true, say: !left ? `Masz ${d.dropped} – ${what}.` : `Położyłem przy tobie ${what} (${d.dropped}) – podejdź i podnieś.` }
+    const wants = job.args.count || 9999; let given = 0; let left = 0
+    // 3.8: rzucona rzecz potrafiła wrócić do bota (stał bliżej niż odbiorca), a on i tak pisał „Oddałem” – teraz patrzy,
+    // kto ją podniósł; wróciła → podchodzi bliżej i oddaje jeszcze raz (do 3 razy)
+    for (let round = 0; round < 3 && given < wants; round++) {
+      const near = () => { const e = target(); if (!e) return false; const me = ctx.bot.entity.position // wyżej albo po nieudanym rzucie – z bliska
+        return e.position.distanceTo(me) <= 2.6 && (!(round || e.position.y - me.y > 0.5) || Math.hypot(e.position.x - me.x, e.position.z - me.z) <= 1.7) }
+      for (let i = 0; i < 3 && !near(); i++) {
+        const p = where(); if (!p) return { ok: false, why: to ? 'nie wiem, gdzie jest ' + to : 'nie wiem, gdzie jesteś' }
+        const r = await ctx.act.goto(sig, { pos: U.arr(p), range: 1 }, job); if (!r.ok && i === 2 && !round) return r
+      }
+      if (!target()) { if (given) break; return { ok: false, why: to ? 'nie widzę ' + to : 'nie widzę cię – nie mam komu oddać' } }
+      const mine = new Map() // przedmioty podniesione przeze mnie: id → ile
+      const onCollect = (who, it) => { if (who && it && who.id === ctx.bot.entity.id) { let n = 0; try { n = (it.getDroppedItem() || {}).count || 0 } catch (e) {} mine.set(it.id, n) } }
+      ctx.bot.on('playerCollect', onCollect)
+      let d; let ids = []
+      try {
+        d = await ctx.act.drop(sig, { item: job.args.item, count: wants - given, toOwner: !to, toEntity: to ? target() : null })
+        if (!d.ok) { if (given) break; return d }
+        // 3.5: „masz” dopiero, gdy gracz to podniósł (rzucone da się podnieść po ~2 s); inaczej mówi prawdę, gdzie leży
+        ids = d.ids || []; const t0 = Date.now()
+        while (ids.some(id => ctx.bot.entities[id]) && Date.now() - t0 < 5000) { U.check(sig); await U.sleep(250) }
+      } finally { ctx.bot.removeListener('playerCollect', onCollect) }
+      left += ids.filter(id => ctx.bot.entities[id] && !mine.has(id)).length
+      const back = ids.reduce((n, id) => n + (mine.get(id) || 0), 0)
+      given += Math.max(0, d.dropped - back)
+      if (!back) break
+    }
+    if (given <= 0) return { ok: false, why: `nie udało mi się oddać: ${what} – rzucone wraca do mnie` }
+    if (to) return { ok: true, say: `Oddałem ${to}: ${what} (${given}).` }
+    return { ok: true, teamSay: true, say: !left ? `Masz ${given} – ${what}.` : `Położyłem przy tobie ${what} (${given}) – podejdź i podnieś.` }
   }
 }
 J.escapeUp = {

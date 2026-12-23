@@ -115,9 +115,10 @@ const wh = () => bot._whispers || []
     stop()
   })
 
-  await T('poprawki bibliotek nałożone w pamięci (9 plików, w tym bez światła bloków i z danymi gry raz na wersję)', () => {
-    require('mineflayer'); const { applied } = require('../lib/patches')
-    assert.strictEqual(applied.size, 10); for (const f of ['mineflayer-pathfinder/lib/goto.js', 'mineflayer/lib/plugins/blocks.js', 'mineflayer-pathfinder/lib/physics.js', 'prismarine-world/src/worldsync.js']) assert.ok(applied.has(f), f)
+  await T('poprawki bibliotek nałożone w pamięci (wszystkie wczytane pliki, w tym bez światła bloków i z danymi gry raz na wersję)', () => {
+    require('mineflayer'); const { applied, RULES } = require('../lib/patches')
+    // kompilator protokołu wczytuje się dopiero przy łączeniu – sprawdza go t33
+    assert.deepStrictEqual(RULES.map(r => r.end).filter(e => !applied.has(e)), ['minecraft-protocol/src/datatypes/compiler-minecraft.js']); for (const f of ['mineflayer-pathfinder/lib/goto.js', 'mineflayer/lib/plugins/blocks.js', 'mineflayer-pathfinder/lib/physics.js', 'prismarine-world/src/worldsync.js']) assert.ok(applied.has(f), f)
   })
 
   await T('3.2.5: „słyszę, myślę” przychodzi zawsze, gdy pytanie idzie do AI – inna wiadomość bota go nie kasuje', async () => {

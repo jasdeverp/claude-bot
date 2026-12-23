@@ -1065,12 +1065,15 @@ function createActions (ctx) {
     try { await U.wait(sig, a.ms || 1600) } finally { bot.deactivateItem() }
     return { ok: true }
   }
+  // 3.8 (zmierzone na serwerze): odbiorca stoi wyżej → rzut w nogi odbija się od stopnia i wraca do bota, więc celuje
+  // ponad niego; tuż obok na równym rzut w nogi też wraca
+  A.tossAim = (me, him) => him.y - me.y > 0.5 ? 3 : Math.hypot(him.x - me.x, him.z - me.z) < 1.3 && Math.abs(him.y - me.y) <= 0.5 ? 1 : 0.2
   A.drop = async (sig, a) => {
     const m = A.matcher(a.item); let left = a.count || 9999; let n = 0
     // 3.5: celuje w nogi gracza (rzut „w oczy” leci łukiem i ląduje za graczem – nie podnosi go sam)
     // obrót dociera do serwera z najbliższym ruchem (co 50 ms) – rzut od razu poleciałby w starą stronę
     const aim = a.toEntity || (a.toOwner && ctx.ownerEntity())
-    if (aim) { await bot.lookAt(aim.position.offset(0, 0.2, 0), true); await U.sleep(200) }
+    if (aim) { await bot.lookAt(aim.position.offset(0, A.tossAim(bot.entity.position, aim.position), 0), true); await U.sleep(200) }
     const before = aim ? new Set(Object.values(bot.entities).filter(e => e.name === 'item').map(e => e.id)) : null
     for (const it of items().filter(i => m(i.name))) { if (left <= 0) break; const k = Math.min(left, it.count); await bot.toss(it.type, null, k); left -= k; n += k }
     // 3.5: rzeczy oddane graczowi – nie podnosić ich z powrotem przy zbieraniu z ziemi (5 min)

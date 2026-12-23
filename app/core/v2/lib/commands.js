@@ -5,7 +5,7 @@
 const U = require('./util')
 const { PL_WOOD } = require('./jobs')
 
-const WOOD = [[/ciemn\w* d[ęe]b/, 'dark_oak'], [/blad\w* d[ęe]b/, 'pale_oak'], [/d[ęe]b/, 'oak'], [/[śs]wierk/, 'spruce'], [/brzoz/, 'birch'], [/d[żz]ungl/, 'jungle'], [/akacj|sawann/, 'acacia'], [/namorzyn|mangrow/, 'mangrove'], [/wi[śs]n/, 'cherry']]
+const WOOD = [[/ciemn\w* d[ęe]b/, 'dark_oak'], [/blad\w* d[ęe]b/, 'pale_oak'], [/d[ęe]b/, 'oak'], [/[śs]wierk/, 'spruce'], [/brzoz/, 'birch'], [/d[żz]ungl/, 'jungle'], [/akacj|sawann/, 'acacia'], [/namorzyn|mangrow/, 'mangrove'], [/wi[śs]n/, 'cherry'], [/topol/, 'poplar']]
 const wood = (t) => { for (const [re, w] of WOOD) if (re.test(t)) return w; return null }
 // 3.6: surowce do „zdobądź N …” (nazwa → przedmiot)
 const GATHER = [

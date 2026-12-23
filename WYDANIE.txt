@@ -5,7 +5,15 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: aktualizacja
-wersja: 3.7.1
+wersja: 3.8.0
+
+# Co nowego – Craftmate 3.8.0 (kanał jasdeverp, autor: Jaś)
+- Bot gra w Minecraft 26.3. Wersję wykrywa sam, możesz ją też wybrać w ustawieniach. Starsze wersje (także 26.1.2)
+  działają jak dotąd
+- Nowości z 26.3: bot zna nowe bloki, przedmioty i moby, ścina topolę i buduje z niej („zbuduj dom z topoli”)
+- Świat w wersji, której bot nie zna (26.2, 26.4 i nowsze): od razu jasna wiadomość, w jakiej wersji go otworzyć
+- Oddawanie rzeczy: rzut do kogoś stojącego wyżej nie odbija się już od stopnia, a bot pisze „Oddałem” dopiero, gdy
+  rzecz do niego nie wróciła (wcześniej drużyna traciła tak żelazo na zbroję)
 
 # Co nowego – Craftmate 3.7.1 „multibot 2” (kanał jasdeverp, autor: Jaś)
 - Do 20 botów naraz: aplikacja sama rozkłada boty na osobne wątki (przełącznik „rój” zniknął). Teren jest w pamięci

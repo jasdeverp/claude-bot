@@ -61,7 +61,7 @@ async function pingServer (host, port) {
 }
 
 /** Pamięć świata osobno dla każdego serwera (adres + port); świat LAN po nazwie (port LAN jest losowy). */
-// 3.4.1 (#73): wersja Minecrafta, w której bot nie umie grać (np. świat z 26.4.1, bot zna do 26.1.2). Biblioteka sama
+// 3.4.1 (#73): wersja Minecrafta, w której bot nie umie grać (np. świat z 26.4.1, bot zna do 26.3). Biblioteka sama
 // tylko rzucała „Unsupported protocol version '779'”, wisiała 30 s i aplikacja łączyła w kółko. Sprawdzamy przed wejściem.
 function versionProblem (s) {
   const p = Number(s && s.protocol); if (!p) return null
@@ -73,6 +73,8 @@ function versionProblem (s) {
     const known = (mcd.postNettyVersionsByProtocolVersion.pc[p] || [])[0]
     const ver = String(s.version || (known && known.minecraftVersion) || '?').replace(/^\D+/, '') || '?'
     if (p > hi.version) return `Ten świat jest w Minecraft ${ver}, a bot umie grać najwyżej w ${name(hi)}. Otwórz świat w ${name(hi)} (launcher → Instalacje → Nowa instalacja) i kliknij „Dołącz”.`
+    // 3.8: 26.2 leży między znanymi wersjami, ale jego danych nie mamy
+    if (known && !mcd(known.minecraftVersion)) return `Ten świat jest w Minecraft ${ver}, a tej wersji bot nie zna. Otwórz świat w ${name(hi)} (launcher → Instalacje → Nowa instalacja) i kliknij „Dołącz”.`
     if (p < lo.version) return `Ten świat jest w Minecraft ${ver}, a bot umie grać od wersji ${name(lo)}.`
   } catch (e) {}
   return null
@@ -497,7 +499,7 @@ class BotRunner extends EventEmitter {
       if (/Unsupported protocol version|is not supported|reading 'minecraftVersion'/.test(err.message)) {
         if (bot._cmVersion) return
         bot._cmVersion = true
-        this._wrongVersion('Ten świat jest w wersji Minecrafta, w której bot nie umie grać – otwórz go w 26.1.2 i kliknij „Dołącz”.')
+        this._wrongVersion('Ten świat jest w wersji Minecrafta, w której bot nie umie grać – otwórz go w 26.3 i kliknij „Dołącz”.')
         try { bot._client.end('wersja') } catch (e) {}
         return setTimeout(() => onEnd('niezgodna wersja'), 0)
       }

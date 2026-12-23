@@ -14,8 +14,8 @@ cfg.server.host = 'mojserwer.pl'; cfg.bot.owner = 'Piotrek'; cfg.ai.bridgeDir = 
 const logs = []; U.bus.on('log', l => logs.push(l))
 ;(async () => {
   await T('#73: wersja świata – za nowa, za stara, w sam raz', () => {
-    assert.match(versionProblem({ protocol: 779, version: '26.4.1' }), /Minecraft 26\.4\.1, a bot umie grać najwyżej w 26\.1\.2/)
-    assert.match(versionProblem({ protocol: 777, version: '26.3' }), /najwyżej w 26\.1\.2/)
+    assert.match(versionProblem({ protocol: 779, version: '26.4.1' }), /Minecraft 26\.4\.1, a bot umie grać najwyżej w 26\.3/)
+    assert.strictEqual(versionProblem({ protocol: 777, version: '26.3' }), null, '3.8: bot umie 26.3')
     assert.match(versionProblem({ protocol: 1073742168, version: '26.4-snapshot-6' }), /najwyżej/)
     assert.match(versionProblem({ protocol: 5, version: '1.7.10' }), /od wersji/)
     assert.strictEqual(versionProblem({ protocol: 775, version: '26.1.2' }), null)
@@ -68,8 +68,8 @@ const logs = []; U.bus.on('log', l => logs.push(l))
   await T('#73: wiadomości o wersji przetłumaczone (EN/DE/ES)', () => {
     const box = { window: {}, document: { documentElement: {} }, NodeFilter: {} }; vm.createContext(box)
     vm.runInContext(fs.readFileSync(path.join(APP, 'ui', 'i18n.js'), 'utf8'), box)
-    for (const t of [versionProblem({ protocol: 779, version: '26.4.1' }), versionProblem({ protocol: 5, version: '1.7.10' }),
-      'Ten świat jest w wersji Minecrafta, w której bot nie umie grać – otwórz go w 26.1.2 i kliknij „Dołącz”.']) assert(box.window.i18n.has(t), t)
+    for (const t of [versionProblem({ protocol: 779, version: '26.4.1' }), versionProblem({ protocol: 5, version: '1.7.10' }), versionProblem({ protocol: 776, version: '26.2' }),
+      'Ten świat jest w wersji Minecrafta, w której bot nie umie grać – otwórz go w 26.3 i kliknij „Dołącz”.']) assert(box.window.i18n.has(t), t)
   })
   console.log(`\n${ok} testów OK`)
   setTimeout(() => process.exit(process.exitCode || 0), 100)
