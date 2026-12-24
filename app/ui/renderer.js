@@ -278,7 +278,7 @@ function fill () {
   const { server, app } = S
   const { bot, ai, behavior } = view()
   $('lan').checked = !!server.lan
-  $('host').value = server.host; $('port').value = server.port; $('version').value = server.version || 'auto'; $('viewDistance').value = String(server.viewDistance ?? 12); $('autoView').checked = server.autoView !== false; $('auth').value = bot.auth || 'offline'
+  $('host').value = server.host; $('port').value = server.port; $('version').value = server.version || 'auto'; $('viewDistance').value = String(server.viewDistance ?? 12); $('autoView').checked = server.autoView !== false; $('serverPassword').value = server.password || ''; $('auth').value = bot.auth || 'offline'
   $('username').value = bot.username; $('owner').value = bot.owner; $('obeyOthers').checked = bot.obeyOthers
   const models = ai.models || {}
   const keys = ai.keys || {}
@@ -350,7 +350,7 @@ function collectRaw () {
   const fbp = $('fb-provider').value
   return {
     ...S,
-    server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan'), viewDistance: Number.isFinite(Number($('viewDistance').value)) ? Number($('viewDistance').value) : 12, autoView: chk('autoView') },
+    server: { host: val('host'), port: num('port') || 25565, version: $('version').value || 'auto', lan: chk('lan'), viewDistance: Number.isFinite(Number($('viewDistance').value)) ? Number($('viewDistance').value) : 12, autoView: chk('autoView'), password: val('serverPassword') },
     bot: { ...S.bot, username: val('username') || 'Craftmate', owner: val('owner'), obeyOthers: chk('obeyOthers'), auth: $('auth').value, aliases: list('aliases') },
     skin: { ...(S.skin || {}), mode: $('skin-mode').value, data: SKIN_DATA !== undefined ? SKIN_DATA : (S.skin || {}).data },
     ai: {

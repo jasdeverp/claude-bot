@@ -52,6 +52,11 @@ function loadSettings () {
     try { s.ai.keys = JSON.parse(safeStorage.decryptString(Buffer.from(raw.ai.keysEnc, 'base64'))) } catch (e) { s.ai.keys = {} }
   }
   delete s.ai.keysEnc
+  s.server.password = ''
+  if (raw.server && raw.server.passwordEnc && safeStorage.isEncryptionAvailable()) {
+    try { s.server.password = safeStorage.decryptString(Buffer.from(raw.server.passwordEnc, 'base64')) } catch (e) {}
+  }
+  delete s.server.passwordEnc
   return withActiveKey(s)
 }
 function saveSettings (s) {
@@ -63,6 +68,8 @@ function saveSettings (s) {
     disk.ai.keysEnc = safeStorage.encryptString(JSON.stringify(disk.ai.keys)).toString('base64')
   }
   delete disk.ai.keys // nigdy jawnym tekstem na dysku
+  if (disk.server.password && safeStorage.isEncryptionAvailable()) disk.server.passwordEnc = safeStorage.encryptString(disk.server.password).toString('base64')
+  delete disk.server.password
   fs.mkdirSync(path.dirname(SETTINGS), { recursive: true })
   writeSettings(disk)
 }

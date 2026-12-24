@@ -5,7 +5,11 @@
 #   kanal: jasdeverp → wersje kolegi (gałąź jasdeverp, jasdeverp-v1.x); bez tej linijki = kanał główny (main, v2.x)
 kanal: jasdeverp
 rodzaj: aktualizacja
-wersja: 3.8.0
+
+# Co nowego – logowanie na serwerach (kanał jasdeverp, autor: Jaś)
+
+- Serwery z /register i /login: wpisz hasło bota w Ustawienia → Serwer, a bot sam się zarejestruje i zaloguje.
+  Hasło jest szyfrowane na Macu. Ta wersja wymaga pobrania całej aplikacji.
 
 # Co nowego – Craftmate 3.8.0 (kanał jasdeverp, autor: Jaś)
 - Bot gra w Minecraft 26.3. Wersję wykrywa sam, możesz ją też wybrać w ustawieniach. Starsze wersje (także 26.1.2)

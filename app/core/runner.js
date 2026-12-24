@@ -82,6 +82,32 @@ function versionProblem (s) {
 
 const worldKey = (s, lanWorld) => (lanWorld ? 'lan_' + lanWorld.motd : String(s.host || 'serwer') + '_' + (Number(s.port) || 25565)).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9._]+/g, '-').replace(/^-+|-+$/g, '')
 
+// 3.9: serwery z logowaniem (AuthMe itp.) – bot sam odpowiada na prośbę o /register albo /login hasłem z ustawień.
+// Komenda idzie tylko do serwera (nie widać jej na czacie); każda najwyżej raz na połączenie i tylko tuż po wejściu.
+const AUTH_WINDOW_MS = 180000
+const authAsk = (text) => {
+  const find = (names) => { const m = new RegExp('(?<![\\w./-])/(' + names + ')(?![\\w-])', 'i').exec(String(text || '')); return m ? m[1].toLowerCase() : null }
+  const login = find('login|zaloguj|l')
+  if (login) return { kind: 'login', cmd: login }
+  const reg = find('register|zarejestruj|reg')
+  return reg ? { kind: 'register', cmd: reg } : null
+}
+
+function autoLogin (bot, getPassword, log, now = Date.now) {
+  const start = now(); const done = new Set()
+  bot.on('messagestr', (text, position) => {
+    if (position === 'chat' || now() - start > AUTH_WINDOW_MS) return // zwykły czat graczy się nie liczy
+    const ask = authAsk(text)
+    if (!ask || done.has(ask.kind)) return
+    done.add(ask.kind)
+    const pass = String(getPassword() || '').trim()
+    if (!pass) return log('Serwer prosi o /' + ask.cmd + ' – wpisz hasło bota w Ustawienia → Serwer i dołącz jeszcze raz.')
+    if (/\s/.test(pass)) return log('Hasło do serwera nie może mieć spacji – popraw je w Ustawienia → Serwer.')
+    bot.chat('/' + ask.cmd + ' ' + (ask.kind === 'register' ? pass + ' ' + pass : pass))
+    log(ask.kind === 'register' ? 'Rejestruję bota na serwerze.' : 'Loguję bota na serwerze.')
+  })
+}
+
 class BotRunner extends EventEmitter {
   constructor (getCfg, opts = {}) {
     super()
@@ -449,6 +475,7 @@ class BotRunner extends EventEmitter {
       logErrors: false
     })
     this.bot = bot
+    autoLogin(bot, () => (this.getCfg().server || {}).password, (m) => U.log(m))
     // „odcisk” świata z pakietu logowania (skrót ziarna) – ten sam świat pod innym adresem = ta sama pamięć
     this._seed = null
     this._serverView = null
@@ -598,4 +625,4 @@ class BotRunner extends EventEmitter {
   }
 }
 
-module.exports = { explainKick, kickRemedy, BotRunner, pingServer, worldKey, versionProblem }
+module.exports = { authAsk, autoLogin, explainKick, kickRemedy, BotRunner, pingServer, worldKey, versionProblem }
